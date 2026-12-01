@@ -38,69 +38,71 @@ class _JoinLedgerScreenState extends ConsumerState<JoinLedgerScreen> {
     final notifier = ref.read(ledgerStartNotifierProvider.notifier);
     listenLedgerStartFailure(context, ref);
     final codeProblem = state.codeProblem;
-    return Scaffold(
-      backgroundColor: theme.colorScheme.surfaceContainerLowest,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(
-              children: [
-                const FormNavBar(
-                  title: '초대 코드로 입장',
-                  closeKey: Key('join-back'),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                    children: [
-                      Text(
-                        keepAll('상대에게 받은 초대 코드를 넣어 주세요.'),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          height: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      LabeledField(
-                        label: '초대 코드',
-                        child: TextField(
-                          key: const Key('invite-code'),
-                          controller: _code,
-                          enabled: !state.busy,
-                          decoration: InputDecoration(
-                            hintText: '받은 코드를 붙여 넣어 주세요',
-                            errorText: codeProblem == null
-                                ? null
-                                : keepAll(
-                                    inviteCodeProblemMessage(codeProblem),
-                                  ),
-                          ),
-                          textCapitalization: TextCapitalization.characters,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          textInputAction: TextInputAction.done,
-                          onChanged: (_) => notifier.codeEdited(),
-                          onSubmitted: (_) => _join(),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        keepAll('초대 코드는 만든 날부터 7일 동안 쓸 수 있어요.'),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: context.appColors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 28),
-                      FilledButton(
-                        key: const Key('join-ledger'),
-                        onPressed: state.busy ? null : _join,
-                        child: const Text('입장하기'),
-                      ),
-                    ],
+    return DismissKeyboardOnBack(
+      child: Scaffold(
+        backgroundColor: theme.colorScheme.surfaceContainerLowest,
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                children: [
+                  const FormNavBar(
+                    title: '초대 코드로 입장',
+                    closeKey: Key('join-back'),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                      children: [
+                        Text(
+                          keepAll('상대에게 받은 초대 코드를 넣어 주세요.'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            height: 1.5,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        LabeledField(
+                          label: '초대 코드',
+                          child: TextField(
+                            key: const Key('invite-code'),
+                            controller: _code,
+                            enabled: !state.busy,
+                            decoration: InputDecoration(
+                              hintText: '받은 코드를 붙여 넣어 주세요',
+                              errorText: codeProblem == null
+                                  ? null
+                                  : keepAll(
+                                      inviteCodeProblemMessage(codeProblem),
+                                    ),
+                            ),
+                            textCapitalization: TextCapitalization.characters,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            textInputAction: TextInputAction.done,
+                            onChanged: (_) => notifier.codeEdited(),
+                            onSubmitted: (_) => _join(),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          keepAll('초대 코드는 만든 날부터 7일 동안 쓸 수 있어요.'),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: context.appColors.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        FilledButton(
+                          key: const Key('join-ledger'),
+                          onPressed: state.busy ? null : _join,
+                          child: const Text('입장하기'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

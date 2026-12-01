@@ -45,6 +45,30 @@ class FormNavBar extends StatelessWidget {
   }
 }
 
+/// 키보드가 올라와 있으면 뒤로가기로 키보드만 내리고 화면은 그대로 둔다.
+/// 적던 내용이 그대로 사라지지 않게 하려는 것이다. 키보드가 없으면 평소대로 화면이 닫힌다.
+///
+/// 초점이 아니라 키보드가 보이는지로 판단한다. 스크롤로 키보드만 내린 뒤에도 초점은 남아 있어서
+/// (WonAmountField의 _showKeyboard 참고), 초점으로 막으면 그 상태에서 뒤로가기가 먹히지 않는다.
+class DismissKeyboardOnBack extends StatelessWidget {
+  const DismissKeyboardOnBack({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return PopScope(
+      canPop: !keyboardUp,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        FocusManager.instance.primaryFocus?.unfocus();
+      },
+      child: child,
+    );
+  }
+}
+
 /// 큰 글자의 금액 입력란. 숫자만 받고 세 자리마다 쉼표를 넣는다.
 /// [optional]이면 비워 둘 수 있다(금액 미정).
 ///
