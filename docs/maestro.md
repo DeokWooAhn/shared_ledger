@@ -104,8 +104,8 @@ iOS는 같은 변경 조건에서 `iOS Maestro 스모크 테스트`를 Xcode 27�
 고정 Flutter SDK로 `testing/maestro_main.dart`를 빌드하고, 로컬 Auth·Firestore와 같은 세 Flow를 검증한다.
 이 프로젝트의 Xcode 27 요구사항에 맞춰 러너를 선택한다. iPhone 17 Pro를 우선 사용하고 없으면 설치된 최신 iPhone 시뮬레이터를 사용한다.
 결과와 앱 로그는 `ios-maestro-smoke-results` artifact에 7일간 남기고 시뮬레이터를 종료한다.
-iOS 실행에는 `STARTUP_TIMEOUT_MS=60000`을 전달한다. 새 CI 기기의 앱·Firebase SDK 초기화와
-첫 데이터 구독이 약 40초 걸린 실패 기록에 따른 예산이며, 조건이 충족되면 바로 진행한다.
+iOS 실행에는 `STARTUP_TIMEOUT_MS=90000`을 전달한다. 새 CI 기기의 앱·Firebase SDK 초기화와
+첫 데이터 구독이 약 42초 걸려 60초를 0.1초 차로 넘긴 실패 기록에 따른 예산이며, 조건이 충족되면 바로 진행한다.
 호스트 REST 준비가 빨라도 앱의 초기화가 끝난 것은 아니다. Android는 30초를 유지한다.
 별도 iOS 워밍업 CLI는 실행하지 않는다. 연속 CLI 실행 사이에 XCTest 드라이버 연결이 끊겨
 본 Flow의 `stopApp`부터 실패했던 기록이 있어, 한 드라이버 세션으로 세 Flow를 검증한다.

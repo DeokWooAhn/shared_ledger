@@ -165,8 +165,8 @@ jobs:
     needs: maestro-changes
     if: needs.maestro-changes.outputs.run == 'true'
     runs-on: xcode-27
-    # 단계별 상한 합계 69분에 setup·cleanup 여유를 더한다.
-    timeout-minutes: 75
+    # 단계별 상한 합계 84분에 setup·cleanup 여유를 더한다.
+    timeout-minutes: 90
     env:
       MAESTRO_VERSION: 2.1.0
       MAESTRO_DRIVER_STARTUP_TIMEOUT: 180000
@@ -227,7 +227,8 @@ jobs:
           xcrun simctl boot "$IOS_SIMULATOR_UDID" || true
 
       - name: Build Maestro iOS simulator app
-        timeout-minutes: 25
+        # SPM 의존성 받기와 컴파일이 러너 상태에 따라 16~25분 이상으로 흔들린다.
+        timeout-minutes: 40
         run: flutter build ios --simulator --debug --target testing/maestro_main.dart
 
       - name: Run iOS Maestro smoke flows
