@@ -61,6 +61,14 @@ Future<void> pumpApp(
   await settle(tester);
 }
 
+/// 키보드가 올라온 상태를 흉내 낸다. 테스트에는 실제 키보드가 없어서 화면 아래 여백으로 알린다.
+void showKeyboard(WidgetTester tester) {
+  tester.view.viewInsets = FakeViewPadding(
+    bottom: 300 * tester.view.devicePixelRatio,
+  );
+  addTearDown(tester.view.reset);
+}
+
 Future<void> openTab(WidgetTester tester, HomeTab tab) async {
   await tester.tap(find.byKey(tab.key));
   await settle(tester);
