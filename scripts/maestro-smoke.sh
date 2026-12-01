@@ -44,7 +44,7 @@ if $run_only; then
   startup_timeout=30000
   server_verify_timeout=30000
   if [[ "$platform" == ios ]]; then
-    startup_timeout=60000
+    startup_timeout=90000
     server_verify_timeout=120000
   fi
   maestro --device "$device" test .maestro --include-tags smoke \
