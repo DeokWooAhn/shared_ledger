@@ -28,6 +28,9 @@ Flow가 `id`로 찾는 것은 Flutter의 `Key`가 아니라 접근성 식별자(
 대신 입력 화면 맨 위 제목(`entry-form-title`)을 눌러 입력란의 `onTapOutside`로 초점을 푼다. 좌표로 누르지 않는다.
 글자 자판에서는 `hideKeyboard`가 된다.
 CI의 Android 기기는 화면이 짧아 접힌 칸이 접근성 트리에 없을 수 있다. 누르기 전에 `scrollUntilVisible`로 꺼내 온다.
+이때 `centerElement: true`를 같이 준다. 그러지 않으면 화면 끝에 걸쳐 잘린 노드도 '다 보임'으로 세어서,
+`LabeledField`처럼 이름표와 입력란이 한 노드인 칸은 누를 자리가 입력란이 아니라 이름표가 된다
+(iPhone SE에서 할부 개월 수가 빈 채로 저장됐다. 노드 높이가 81에서 15로 줄어 있었다).
 `assertNotVisible`은 요소가 화면 밖이어도 통과하므로, 없다는 것을 확인하기 전에 그 자리를 먼저 화면에 올린다.
 
 ## 준비

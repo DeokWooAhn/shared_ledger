@@ -27,21 +27,26 @@ tags: [smoke]
     element:
       id: entry-method-smoke-card
     direction: DOWN
+    centerElement: true
 - assertNotVisible:
     id: entry-installment
 - tapOn:
     id: entry-method-smoke-card
 # CI 기기처럼 화면이 짧으면 할부 칸이 접힌 아래에 있어서, 누르기 전에 꺼내 온다.
+# centerElement 없이는 이름표만 걸친 잘린 노드도 '다 보임'으로 세어서, 누를 자리가
+# 입력란이 아니라 이름표가 된다(iPhone SE에서 할부 개월 수가 비어 저장됐다).
 - scrollUntilVisible:
     element:
       id: entry-installment
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: entry-installment
 - scrollUntilVisible:
     element:
       id: entry-installment-months
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: entry-installment-months
 - inputText: "6"
@@ -55,6 +60,7 @@ tags: [smoke]
     element:
       id: entry-installment-fee
     direction: DOWN
+    centerElement: true
 - assertVisible:
     id: entry-installment-fee
 - assertNotVisible:
@@ -68,6 +74,7 @@ tags: [smoke]
     element:
       id: entry-installment-free-months
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: entry-installment-free-months
 # 앞 1회차만 무이자면 남은 5회차가 수수료 30,000원을 6,000원씩 나눠 진다.
@@ -78,6 +85,7 @@ tags: [smoke]
     element:
       id: entry-save
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: entry-save
 # 첫 회차는 할부를 넣은 달의 추가 지출로 바로 생긴다. 무이자 회차라 원금만 낸다.
