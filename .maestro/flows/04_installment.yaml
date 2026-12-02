@@ -26,8 +26,17 @@ tags: [smoke]
     id: entry-installment
 - tapOn:
     id: entry-method-smoke-card
+# CI 기기처럼 화면이 짧으면 할부 칸이 접힌 아래에 있어서, 누르기 전에 꺼내 온다.
+- scrollUntilVisible:
+    element:
+      id: entry-installment
+    direction: DOWN
 - tapOn:
     id: entry-installment
+- scrollUntilVisible:
+    element:
+      id: entry-installment-months
+    direction: DOWN
 - tapOn:
     id: entry-installment-months
 - inputText: "6"
@@ -35,10 +44,18 @@ tags: [smoke]
 # 수수료를 적어야 부분 무이자를 정하는 칸이 나온다.
 - assertNotVisible:
     id: entry-installment-free-months
+- scrollUntilVisible:
+    element:
+      id: entry-installment-fee
+    direction: DOWN
 - tapOn:
     id: entry-installment-fee
 - inputText: "30000"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: entry-installment-free-months
+    direction: DOWN
 - tapOn:
     id: entry-installment-free-months
 # 앞 1회차만 무이자면 남은 5회차가 수수료 30,000원을 6,000원씩 나눠 진다.
