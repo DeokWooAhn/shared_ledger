@@ -21,6 +21,7 @@ Duration? noRetry(int retryCount, Object error) => null;
   FakeSettingsRepository settings,
   FakeEntriesRepository entries,
   FakeTemplatesRepository templates,
+  FakeInstallmentsRepository installments,
   FakeActivityRepository activity,
 })
 linkActivity({
@@ -28,12 +29,14 @@ linkActivity({
   FakeSettingsRepository? settings,
   FakeEntriesRepository? entries,
   FakeTemplatesRepository? templates,
+  FakeInstallmentsRepository? installments,
   FakeActivityRepository? activity,
 }) {
   final linked = (
     settings: settings ?? FakeSettingsRepository(),
     entries: entries ?? FakeEntriesRepository(),
     templates: templates ?? FakeTemplatesRepository(),
+    installments: installments ?? FakeInstallmentsRepository(),
     activity: activity ?? FakeActivityRepository(),
   );
   for (final fake in <LogsActivity>[
@@ -41,6 +44,7 @@ linkActivity({
     linked.settings,
     linked.entries,
     linked.templates,
+    linked.installments,
   ]) {
     fake.activity ??= linked.activity;
   }
@@ -48,6 +52,8 @@ linkActivity({
   linked.entries.ledgers ??= ledgers;
   // 고정 지출을 더하거나 그만하면 그달 항목도 같이 바뀐다(실제는 같은 트랜잭션).
   linked.templates.entries ??= linked.entries;
+  // 할부를 더하거나 그만하면 그달 추가 지출도 같이 바뀐다(실제는 같은 트랜잭션).
+  linked.installments.entries ??= linked.entries;
   // 자동 채우기는 반복 설정을 같은 트랜잭션에서 다시 읽는다.
   linked.entries.templateSource ??= linked.templates;
   return linked;
@@ -60,6 +66,7 @@ ProviderContainer createContainer({
   FakeSettingsRepository? settings,
   FakeEntriesRepository? entries,
   FakeTemplatesRepository? templates,
+  FakeInstallmentsRepository? installments,
   FakeActivityRepository? activity,
   FakeHolidaysRepository? holidays,
   DateTime? now,
@@ -70,6 +77,7 @@ ProviderContainer createContainer({
     settings: settings,
     entries: entries,
     templates: templates,
+    installments: installments,
     activity: activity,
   );
   final container = ProviderContainer(
@@ -80,6 +88,7 @@ ProviderContainer createContainer({
       settingsRepositoryProvider.overrideWithValue(fakes.settings),
       entriesRepositoryProvider.overrideWithValue(fakes.entries),
       templatesRepositoryProvider.overrideWithValue(fakes.templates),
+      installmentsRepositoryProvider.overrideWithValue(fakes.installments),
       activityRepositoryProvider.overrideWithValue(fakes.activity),
       holidaysRepositoryProvider.overrideWithValue(
         holidays ?? FakeHolidaysRepository(),

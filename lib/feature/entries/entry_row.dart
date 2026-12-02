@@ -78,6 +78,12 @@ Future<void> editEntryWithUndo(
           .read(entriesNotifierProvider.notifier)
           .resumeFixed(template, months),
     ),
+    InstallmentStopped(:final installment, :final months) => (
+      '할부를 그만했어요. 이 달부터 남은 회차를 휴지통에 넣었어요.',
+      () => container
+          .read(entriesNotifierProvider.notifier)
+          .resumeInstallment(installment, months),
+    ),
     EntrySaved() || null => (null, null),
   };
   if (message == null || undo == null) return;
@@ -131,7 +137,7 @@ class EntryRow extends StatelessWidget {
     FixedIncome(:final title) ||
     PlannedExpense(:final title) ||
     ExtraExpense(:final title) => title,
-    CardBill(:final cardId) => methods[cardId]?.name ?? '카드 없음',
+    CardBill(:final cardId) => methods[cardId]?.name ?? '신용카드 없음',
   };
 
   // 제목 아래 한 줄: (종류,) 결제수단, 날짜(지급 전·받기 전이면 고정 지출·고정 수입의 예정일), 메모.

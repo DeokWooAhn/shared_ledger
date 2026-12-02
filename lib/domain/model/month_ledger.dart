@@ -57,6 +57,16 @@ class MonthLedger {
       if (item.entry case FixedIncome(:final id)) id,
   };
 
+  /// 휴지통에 넣은 것까지 그달에 있는 추가 지출 문서 id. 할부 회차를 채울 때 이미 있는 것을 건너뛰는 데 쓴다.
+  ///
+  /// 추가 지출은 문서 id를 Firestore가 정해서 따로 받아 두지 않고 목록에서 모은다
+  /// (할부 회차만 `{할부 id}_{회차}`로 정해져 있다).
+  Set<String> get extraIds => {
+    for (final expense in extraExpenses) expense.id,
+    for (final item in trashed)
+      if (item.entry case ExtraExpense(:final id)) id,
+  };
+
   /// [kind](고정 지출·고정 수입) 반복 설정으로 만든 문서가 그달에 이미 있는 id.
   Set<String> fixedIdsOf(EntryKind kind) =>
       kind == EntryKind.fixedIncome ? fixedIncomeIds : plannedIds;

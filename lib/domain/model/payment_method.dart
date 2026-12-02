@@ -3,9 +3,9 @@ import 'name_problem.dart';
 /// 결제수단 이름 길이 제한. `firestore.rules`의 validPaymentMethod와 같다.
 const paymentMethodNameMaxLength = 20;
 
-/// 결제수단 종류. 계산에서는 카드인지 아닌지만 구분한다.
+/// 결제수단 종류. 계산에서는 신용카드인지 아닌지만 구분한다.
 ///
-/// 만든 뒤에는 바꿀 수 없다(규칙의 keepsKind). 카드인지에 따라 지난 달 계산이 달라진다.
+/// 만든 뒤에는 바꿀 수 없다(규칙의 keepsKind). 신용카드인지에 따라 지난 달 계산이 달라진다.
 enum PaymentKind {
   /// 계좌이체·현금
   account,
@@ -13,11 +13,13 @@ enum PaymentKind {
   /// 자동이체
   autoTransfer,
 
-  /// 카드. 이번 달 현금 유출에 넣지 않고, 다음 달 카드 지출로 빠져나간다.
+  /// 신용카드. 이번 달 현금 유출에 넣지 않고, 다음 달 신용카드 지출로 빠져나간다.
+  ///
+  /// 체크카드는 바로 빠져나가므로 [account]로 적는다.
   card,
 }
 
-/// 가계부에서 쓰는 결제수단. 카드는 카드마다 하나씩 만든다.
+/// 가계부에서 쓰는 결제수단. 신용카드는 카드마다 하나씩 만든다.
 class PaymentMethod {
   const PaymentMethod({
     required this.id,
@@ -31,7 +33,7 @@ class PaymentMethod {
   final PaymentKind kind;
 
   /// 숨긴 결제수단. 새 항목·고정 지출에서 고를 수 없지만, 지난 항목과 합계에는 그대로 쓰인다.
-  /// 지우면 그 카드로 쓴 돈이 현금 유출로 바뀌어서 지우지 않고 숨긴다.
+  /// 지우면 그 신용카드로 쓴 돈이 현금 유출로 바뀌어서 지우지 않고 숨긴다.
   final bool hidden;
 
   @override

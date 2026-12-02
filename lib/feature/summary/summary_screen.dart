@@ -539,7 +539,7 @@ class _CardSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 4,
           children: [
-            const SectionTitle(icon: Icons.credit_card, title: '카드'),
+            const SectionTitle(icon: Icons.credit_card, title: '신용카드'),
             _CardUsageRow(
               key: const Key('card-usage'),
               onTap: onUsage,
@@ -594,7 +594,7 @@ class _CardSection extends StatelessWidget {
               onTap: onBills,
               month: month,
               title: '저번 달 사용분',
-              caption: '${month.month}월 출금 · 카드 지출 ${summary.cardBillCount}건',
+              caption: '${month.month}월 출금 · 신용카드 지출 ${summary.cardBillCount}건',
               amount: totals.cardBillTotal,
             ),
           ],

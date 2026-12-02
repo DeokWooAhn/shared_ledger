@@ -989,6 +989,153 @@ describe('고정 지출 템플릿', () => {
   });
 });
 
+describe('신용카드 할부', () => {
+  function installmentRef(db, { ledger = LEDGER, id = 'inst-1' } = {}) {
+    return doc(db, 'ledgers', ledger, 'installments', id);
+  }
+
+  // 앱이 쓰는 필드(lib/data/installments/firestore_installments_repository.dart의 newInstallmentData).
+  // 수수료와 무이자 회차 수는 0이면 넣지 않는다.
+  function newInstallment(uid, fields = {}) {
+    return {
+      title: '냉장고',
+      amount: 1200000,
+      months: 6,
+      startMonth: '2026-10',
+      paymentMethodId: 'p1',
+      memberId: 'owner',
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...fields,
+    };
+  }
+
+  function seedInstallment(fields = {}) {
+    return seed((db) =>
+      setDoc(installmentRef(db), {
+        ...newInstallment(OWNER),
+        createdAt: Timestamp.fromMillis(1000),
+        updatedAt: Timestamp.fromMillis(1000),
+        ...fields,
+      }),
+    );
+  }
+
+  test('편집자와 관리자는 앱이 쓰는 필드로 할부를 만들 수 있다', async () => {
+    await assertSucceeds(setDoc(installmentRef(firestoreAs(EDITOR)), newInstallment(EDITOR)));
+    await assertSucceeds(
+      setDoc(installmentRef(firestoreAs(OWNER), { ledger: VIEWER_LEDGER }), newInstallment(OWNER, { memberId: 'partner' })),
+    );
+  });
+
+  test('수수료와 무이자 회차 수를 함께 적을 수 있다', async () => {
+    const db = firestoreAs(EDITOR);
+    await assertSucceeds(setDoc(installmentRef(db, { id: 'a' }), newInstallment(EDITOR, { fee: 30000, freeMonths: 2 })));
+    await assertSucceeds(setDoc(installmentRef(db, { id: 'b' }), newInstallment(EDITOR, { fee: 0 })));
+  });
+
+  test('보기 전용과 다른 가계부 사람은 할부를 만들 수 없다', async () => {
+    await assertFails(setDoc(installmentRef(firestoreAs(VIEWER), { ledger: VIEWER_LEDGER }), newInstallment(VIEWER)));
+    await assertFails(setDoc(installmentRef(firestoreAs(OUTSIDER)), newInstallment(OUTSIDER)));
+  });
+
+  test('받지 않는 필드가 있으면 만들 수 없다', async () => {
+    const db = firestoreAs(EDITOR);
+    await assertFails(setDoc(installmentRef(db), newInstallment(EDITOR, { memo: '메모' })));
+    await assertFails(setDoc(installmentRef(db), newInstallment(EDITOR, { categoryId: 'c1' })));
+    await assertFails(setDoc(installmentRef(db), newInstallment(EDITOR, { dueDay: 25 })));
+  });
+
+  test('할부 개월 수는 2~36 정수만 받는다', async () => {
+    const db = firestoreAs(EDITOR);
+    await assertSucceeds(setDoc(installmentRef(db, { id: 'a' }), newInstallment(EDITOR, { months: 2 })));
+    await assertSucceeds(setDoc(installmentRef(db, { id: 'b' }), newInstallment(EDITOR, { months: 36 })));
+    for (const [id, months] of [
+      ['c', 1],
+      ['d', 37],
+      ['e', '6'],
+      ['f', 6.5],
+      ['g', null],
+    ]) {
+      await assertFails(setDoc(installmentRef(db, { id }), newInstallment(EDITOR, { months })));
+    }
+  });
+
+  test('시작 달은 yyyy-MM 문자열이어야 한다', async () => {
+    const db = firestoreAs(EDITOR);
+    await assertSucceeds(setDoc(installmentRef(db, { id: 'a' }), newInstallment(EDITOR, { startMonth: '2026-01' })));
+    for (const [id, startMonth] of [
+      ['b', '2026-13'],
+      ['c', '2026-1'],
+      ['d', '2026-10-01'],
+      ['e', 202610],
+      ['f', null],
+    ]) {
+      await assertFails(setDoc(installmentRef(db, { id }), newInstallment(EDITOR, { startMonth })));
+    }
+  });
+
+  test('금액과 수수료는 0 이상의 정수다', async () => {
+    const db = firestoreAs(EDITOR);
+    await assertSucceeds(setDoc(installmentRef(db, { id: 'a' }), newInstallment(EDITOR, { amount: 0 })));
+    await assertFails(setDoc(installmentRef(db, { id: 'b' }), newInstallment(EDITOR, { amount: -1 })));
+    await assertFails(setDoc(installmentRef(db, { id: 'c' }), newInstallment(EDITOR, { amount: '1000' })));
+    await assertFails(setDoc(installmentRef(db, { id: 'd' }), newInstallment(EDITOR, { fee: -1 })));
+    await assertFails(setDoc(installmentRef(db, { id: 'e' }), newInstallment(EDITOR, { fee: 1.5 })));
+  });
+
+  test('무이자 회차 수는 0 이상이고 할부 개월 수보다 작아야 한다', async () => {
+    const db = firestoreAs(EDITOR);
+    await assertSucceeds(setDoc(installmentRef(db, { id: 'a' }), newInstallment(EDITOR, { fee: 30000, freeMonths: 5 })));
+    await assertFails(setDoc(installmentRef(db, { id: 'b' }), newInstallment(EDITOR, { fee: 30000, freeMonths: 6 })));
+    await assertFails(setDoc(installmentRef(db, { id: 'c' }), newInstallment(EDITOR, { freeMonths: -1 })));
+  });
+
+  test('누가는 owner·partner 이름표 자리만 받고, 제목은 1~40자, 결제수단은 비지 않은 문자열이다', async () => {
+    const db = firestoreAs(EDITOR);
+    await assertSucceeds(setDoc(installmentRef(db, { id: 'a' }), newInstallment(EDITOR, { title: '가'.repeat(40) })));
+    for (const [id, field, value] of [
+      ['b', 'memberId', EDITOR],
+      ['c', 'memberId', null],
+      ['d', 'title', '가'.repeat(41)],
+      ['e', 'title', ''],
+      ['f', 'paymentMethodId', ''],
+      ['g', 'paymentMethodId', 7],
+    ]) {
+      await assertFails(setDoc(installmentRef(db, { id }), newInstallment(EDITOR, { [field]: value })));
+    }
+  });
+
+  test('할부는 고칠 수 없다 (앱은 더하고 그만하기만 한다)', async () => {
+    await seedInstallment();
+    await assertFails(
+      updateDoc(installmentRef(firestoreAs(EDITOR)), { amount: 1300000, updatedBy: EDITOR, updatedAt: serverTimestamp() }),
+    );
+  });
+
+  test('편집자는 할부를 그만할 수 있고, 보기 전용은 그만할 수 없다', async () => {
+    await seed((db) =>
+      setDoc(installmentRef(db, { ledger: VIEWER_LEDGER }), {
+        ...newInstallment(OWNER),
+        createdAt: Timestamp.fromMillis(1000),
+        updatedAt: Timestamp.fromMillis(1000),
+      }),
+    );
+    await seedInstallment();
+    await assertFails(deleteDoc(installmentRef(firestoreAs(VIEWER), { ledger: VIEWER_LEDGER })));
+    await assertSucceeds(deleteDoc(installmentRef(firestoreAs(EDITOR))));
+  });
+
+  test('구성원은 모두 할부를 읽고, 다른 가계부 사람은 읽을 수 없다', async () => {
+    await seedInstallment();
+    await assertSucceeds(getDoc(installmentRef(firestoreAs(VIEWER), { ledger: VIEWER_LEDGER })));
+    await assertSucceeds(getDocs(collection(firestoreAs(EDITOR), 'ledgers', LEDGER, 'installments')));
+    await assertFails(getDocs(collection(firestoreAs(OUTSIDER), 'ledgers', LEDGER, 'installments')));
+  });
+});
+
 describe('분류와 결제수단', () => {
   function settingRef(db, collectionName, { ledger = LEDGER, id = 'new' } = {}) {
     return doc(db, 'ledgers', ledger, collectionName, id);

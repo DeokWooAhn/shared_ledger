@@ -93,6 +93,7 @@ lib/
     activity/             변경 기록 한 줄 요약 규칙
     format/               원 표기(won)
   data/<영역>/           domain의 저장소를 Firebase로 구현한다. Firestore 구현 + 문서 ↔ 모델 변환 함수
+                        영역: auth, ledger, settings, entries, templates, installments, activity, holidays
   core/                 여러 기능이 같이 쓰는 것. domain만 본다
     providers/            공급자: repositories.dart(저장소 자리), usecases.dart(UseCase 홀더), clock.dart(지금 시각),
                           providers.dart(로그인·가계부·보고 있는 달 같은 앱 공통 상태)
@@ -130,6 +131,11 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
 - feature끼리 서로 import하지 않는다. 둘 이상이 쓰게 되면 core로, 규칙이면 domain으로 올린다.
 - View와 Notifier는 저장소 구현(data)이나 Firebase를 볼 수 없다. Notifier와 공급자는 저장소도 직접 부르지 않고 UseCase 홀더를 부른다(아래 'UseCase').
 - 어느 화면을 보여줄지는 `router.dart`의 `appGate`·`redirectFor`가 로그인·가계부 상태로 정한다. 화면에서 시작 화면들로 직접 이동하지 않는다.
+- **반복해서 생기는 항목은 두 가지다.** 고정 지출·고정 수입은 끝이 없는 반복 설정(`templates`)으로 매달 같은 금액이 생기고,
+  신용카드 할부는 끝나는 달이 정해진 `installments`로 달마다 추가 지출 하나(`extras/{할부 id}_{회차}`)가 생긴다.
+  할부 회차는 보통 추가 지출이라 월 요약·통계는 할부를 몰라도 된다(`test/domain/budget/sheet_golden_test.dart`가 그대로 통과한다).
+- **앱 화면에서 결제수단으로서의 '카드'는 '신용카드'로 적는다**(2026-12-02). 체크카드는 바로 빠져나가므로 `PaymentKind.account`다.
+  화면 구성요소(Material Card)를 뜻하는 주석의 '카드'는 그대로 둔다. Firestore 값과 코드 식별자(`PaymentKind.card`, `cardBills`, `cardId`)도 바꾸지 않는다.
 - **컨셉은 커플·부부의 가계부다. 한 가계부에는 두 명까지 들어온다.** 이 제한은 보안 규칙(`maxMembers()`)과 앱(`ledgerMaxMembers`) 두 곳에 있어 같이 바꾼다.
 
 ### UseCase (`lib/domain/usecase/<영역>/`)
@@ -138,7 +144,7 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
 
 - **UseCase 하나 = 파일 하나 = `call()` 하나짜리 클래스**(`save_category_use_case.dart`). 저장소와 시간(`DateTime Function() now`)은 생성자로 받는다. 순수 Dart다.
 - **영역마다 홀더 하나**(`settings_use_cases.dart`의 `SettingsUseCases`)를 두고 홀더 공급자(`lib/core/providers/usecases.dart`)로 꺼낸다.
-  영역: auth, ledger, settings, entry, month, template, activity, summary, holiday.
+  영역: auth, ledger, settings, entry, month, template, installment, activity, summary, holiday.
 - **입력 검사처럼 바로 답이 나오는 규칙은 domain 함수**(`nameProblemOf`, `inviteCodeProblemOf`)다. Notifier가 먼저 부르고 쓰는 UseCase도 같은 함수로 다시 검사한다.
 - 저장소의 실패(`SettingsWriteException` 등)는 UseCase가 그대로 던지고, 화면용 실패로 바꾸는 것은 Notifier다.
   입력란 문제로 보여 줄 것만 예외다 — `JoinLedgerUseCase`는 `JoinLedgerException`을 `InviteCodeProblem` 값으로 바꿔 돌려준다.

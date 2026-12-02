@@ -13,6 +13,7 @@ import '../../core/widget/keep_all.dart';
 import '../../domain/repository/entries_repository.dart';
 import '../../domain/format/won.dart';
 import '../../core/widget/entry_kind_label.dart';
+import 'installment_fill_notifier.dart';
 import 'month_fill_notifier.dart';
 import 'months_backfill_notifier.dart';
 
@@ -102,6 +103,11 @@ class HomeShell extends ConsumerWidget {
     ref.listen(plannedFillProvider, (_, fill) {
       if (fill == null) return;
       ref.read(monthFillNotifierProvider.notifier).fill(fill);
+    });
+    // 할부도 같은 방식으로 그달에 빠진 회차(추가 지출)를 만든다. 고정 지출과 따로 된 트랜잭션이다.
+    ref.listen(installmentFillProvider, (_, fill) {
+      if (fill == null) return;
+      ref.read(installmentFillNotifierProvider.notifier).fill(fill);
     });
     // 목록이 생기기 전에 만든 가계부면 항목 있는 달을 한 번 모은다. Notifier가 스스로 듣고, 여기서는 살려 두기만 한다.
     ref.listen(monthsBackfillNotifierProvider, (_, _) {});

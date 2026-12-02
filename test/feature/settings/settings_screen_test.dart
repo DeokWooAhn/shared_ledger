@@ -744,7 +744,7 @@ void main() {
         findsNothing,
       );
       expect(
-        findSentence('카드가 아직 없어요. 설정에서 카드를 추가한 뒤 적어 주세요.'),
+        findSentence('신용카드가 아직 없어요. 설정에서 신용카드를 추가한 뒤 적어 주세요.'),
         findsOneWidget,
       );
       await tester.tap(inEntryForm(find.byKey(const Key('entry-close'))));

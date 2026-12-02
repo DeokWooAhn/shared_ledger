@@ -189,7 +189,7 @@ class _TrashContent extends ConsumerWidget {
     FixedIncome(:final title) ||
     PlannedExpense(:final title) ||
     ExtraExpense(:final title) => title,
-    CardBill(:final cardId) => methods[cardId]?.name ?? '카드 지출',
+    CardBill(:final cardId) => methods[cardId]?.name ?? '신용카드 지출',
   };
 }
 

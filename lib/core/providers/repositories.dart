@@ -4,6 +4,7 @@ import '../../domain/repository/activity_repository.dart';
 import '../../domain/repository/auth_repository.dart';
 import '../../domain/repository/entries_repository.dart';
 import '../../domain/repository/holidays_repository.dart';
+import '../../domain/repository/installments_repository.dart';
 import '../../domain/repository/ledger_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 import '../../domain/repository/templates_repository.dart';
@@ -31,6 +32,10 @@ final entriesRepositoryProvider = Provider<EntriesRepository>(
 
 final templatesRepositoryProvider = Provider<TemplatesRepository>(
   (ref) => _notProvided('templatesRepositoryProvider'),
+);
+
+final installmentsRepositoryProvider = Provider<InstallmentsRepository>(
+  (ref) => _notProvided('installmentsRepositoryProvider'),
 );
 
 final activityRepositoryProvider = Provider<ActivityRepository>(

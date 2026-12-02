@@ -23,6 +23,7 @@ ledgers/{ledgerId}
   categories/{id}
   paymentMethods/{id}
   templates/{id}
+  installments/{id}
   months/{yyyy-MM}/
     incomes/{id}
     fixedIncomes/{templateId}
@@ -119,7 +120,7 @@ holidays/{yyyy}
 
 참여는 가계부 문서 하나를 고치는 것으로 한다(자리가 남아 있을 때만): `memberUids`에 자기 uid 추가, `roles`에 초대의 역할로 자기 추가, `inviteCode`에 코드, `updatedAt`에 서버 시간.
 
-### 가계부 설정: `members`, `categories`, `paymentMethods`, `templates`
+### 가계부 설정: `members`, `categories`, `paymentMethods`, `templates`, `installments`
 
 가계부를 만들 때 가계부 문서와 **같은 일괄 쓰기(WriteBatch)** 로 이름표 두 장, 기본 분류, 기본 결제수단을 넣는다
 (`LedgerRepository.create`, 기본값은 `defaultSettingDocs`). 설정을 만드는 규칙은 `getAfter`로 일괄 쓰기가 끝난 뒤의
@@ -196,6 +197,36 @@ holidays/{yyyy}
   - 되돌리기: 반복 설정을 같은 id로 다시 만들고 그때 휴지통에 넣은 항목을 꺼낸다.
 - 반복 설정이 없는 옛 고정 지출(+ 버튼으로 직접 더하던 시절의 항목)은 다른 항목처럼 고치고 휴지통에 넣는다.
 
+**`installments/{id}`**: 신용카드 할부. 산 것 하나를 여러 달에 나눠 내는 약속이고, 이것으로 달마다 추가 지출
+(`months/{달}/extras/{할부 id}_{회차}`)을 하나씩 만든다 (2026-12-02)
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `title` | string (1~40자) | 산 것 이름. 그달 항목의 제목은 여기에 회차를 붙인 `냉장고 (3/6)`이다 |
+| `amount` | int (0 이상) | 할부 원금(원). 수수료는 넣지 않는다 |
+| `months` | int (2~36) | 할부 개월 수 |
+| `startMonth` | string `yyyy-MM` | 1회차가 들어가는 달. 산 달이다 |
+| `paymentMethodId` | string | 신용카드 결제수단 문서 id |
+| `memberId` | `'owner'` \| `'partner'` | 누구 몫인지 |
+| `fee` | int (0 이상, 선택) | 수수료 총액(원). 없으면 무이자다 |
+| `freeMonths` | int (0 이상, `months` 미만, 선택) | 앞에서부터 수수료가 붙지 않는 회차 수(부분 무이자). 없으면 모든 회차에 붙는다 |
+
+- 규칙(`validInstallment`)이 위 필드와 공통 기록 필드만 받고 값의 범위를 확인한다. 앱의 쓰기 데이터는 `newInstallmentData`
+  (`lib/data/installments/firestore_installments_repository.dart`)다.
+- **할부는 더하고 그만하기만 한다. 고칠 수 없다**(규칙의 `allow update`가 `installments`를 뺀다). 이미 만들어진 회차 항목과
+  어긋나지 않게 하려는 것이다. 회차 항목 하나하나는 보통 추가 지출이라 평소처럼 고칠 수 있고, 그래도 뒤 회차는 할부 문서대로 생긴다.
+- **회차별 금액**(`installmentRoundAmounts`, `lib/domain/model/installment.dart`)은 원 단위 정수로만 계산한다.
+  원금을 개월 수로 균등 분할하고 남는 원은 **1회차**에, 수수료를 유이자 회차(무이자 회차 다음부터)에 균등 분할하고 남는 원은
+  **수수료가 처음 붙는 회차**에 몰아 준다. 다 더하면 늘 `amount + fee`와 같다.
+- **더하기**: 입력 화면에서 추가 지출의 결제수단이 신용카드일 때 '할부로 나눠 내기'를 켜면, 할부 문서와 1회차 달(과 가계부의 `months`
+  가운데 할부 기간 안인 뒤 달)의 회차 항목을 한 트랜잭션으로 만든다(`InstallmentsRepository.add`). 온라인에서만 된다.
+- **채우기**: 홈·내역 탭에서 이번 달이나 다음 달을 보면, 그달에 아직 없는 회차 항목을 만든다(`InstallmentFillNotifier`,
+  고정 지출 채우기와 같은 조건 `fillsFromTemplates`). 그달 추가 지출에 `{할부 id}_{회차}` 문서가 있으면(휴지통 포함) 건너뛴다.
+  넘겨받은 목록은 기기 캐시일 수 있어서 같은 트랜잭션에서 할부 문서를 다시 읽고, 그사이 그만한 할부는 건너뛴다. 변경 기록은 남기지 않는다.
+- **그만하기**: 할부 문서를 지우고 보고 있는 달과 그 뒤 달의 회차 항목을 휴지통에 넣는다(`purgeAt` 30일). 앞의 달(이미 낸 회차)은 남는다.
+  바로 뜨는 '되돌리기'(`resume`)는 할부를 같은 id로 다시 만들고 그때 휴지통에 넣은 항목을 꺼낸다.
+- 회차 항목은 보통 추가 지출이라 월 요약·통계는 할부를 따로 알지 않아도 된다. 그달 지출과 '신용카드 이번 달 사용분'에 저절로 들어간다.
+
 설정 문서가 생기기 전(2026-10-22 이전)에 만든 가계부에는 이름표가 없다. 앱은 이름표가 없으면 역할 이름('관리자', '상대')으로 보여준다.
 
 ### 가계부 항목: `months/{yyyy-MM}/incomes|fixedIncomes|planned|extras|cardBills`
@@ -203,6 +234,8 @@ holidays/{yyyy}
 - 한 달은 달력 1일~말일이다(앱의 `YearMonth`).
 - 달 문서(`months/{yyyy-MM}`) 자체는 만들지 않고 하위 컬렉션만 쓴다. 달 id는 `2026-10` 형식이어야 한다.
 - `incomes`는 추가 수입(그때그때 들어온 돈), `fixedIncomes`는 고정 수입(2026-10-29부터)이다. 그전의 수입은 모두 `incomes`에 있다.
+- `extras`의 문서 id는 보통 Firestore가 정하지만, 신용카드 할부로 만든 회차는 `{할부 id}_{회차}`다(위 `installments`).
+  두 사람이 동시에 그달을 열어도 같은 문서를 만들어 중복이 생기지 않는다.
 - `planned`·`fixedIncomes`의 문서 id는 템플릿 id다. 두 사람이 동시에 그달을 처음 열어도 같은 문서를 만들어 중복이 생기지 않는다.
   2026-10-29 이전에 + 버튼으로 직접 더한 고정 지출은 반복 설정이 없는 새 id다.
 - `amount`: 0 이상의 정수(원). `planned`만 비어 있을 수 있다(금액 미정).
@@ -320,7 +353,7 @@ holidays/{yyyy}
 - 추가만 가능하고 고치거나 지울 수 없다. 관리자·편집자만 남기고, 보기 전용을 포함한 구성원은 모두 읽는다.
 - 앱은 항목·반복 설정·설정을 쓰는 저장소에서 같은 일괄 쓰기·트랜잭션으로 남긴다(`newActivityData`, 요약은 `lib/domain/activity/activity_summary.dart`).
   그래서 기록과 실제 변경이 함께 쓰이거나 함께 실패한다. 규칙은 기록이 같이 쓰였는지까지는 확인하지 않는다.
-- 남기는 동작: 항목 추가·고치기·휴지통·되살리기·완전 삭제, 고정 지출·고정 수입 추가·고치기·삭제·되돌리기,
+- 남기는 동작: 항목 추가·고치기·휴지통·되살리기·완전 삭제, 고정 지출·고정 수입 추가·고치기·삭제·되돌리기, 할부 추가·그만하기·되돌리기,
   가계부 이름·이름표 이름 바꾸기, 가계부 나가기(관리자·편집자가 상대를 두고 나갈 때), 분류·결제수단 추가·고치기·숨기기·다시 보이기.
 - 요약에는 종류·제목·금액이 들어가고, 고쳤으면 바뀐 칸 이름과 제목·금액의 앞뒤 값을 적는다. Firestore에만 저장하고 로그·Crashlytics에는 남기지 않는다.
 - 읽기는 `orderBy('at', descending)`으로 최근 50건을 구독하고(변경 기록 화면이 열려 있을 때만), '더 보기'는 가장 오래된 기록의 시간 뒤로 50건씩 한 번 읽는다.

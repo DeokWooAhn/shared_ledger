@@ -13,7 +13,7 @@ import 'setting_sheet.dart';
 String paymentKindLabel(PaymentKind kind) => switch (kind) {
   PaymentKind.account => '계좌·현금',
   PaymentKind.autoTransfer => '자동이체',
-  PaymentKind.card => '카드',
+  PaymentKind.card => '신용카드',
 };
 
 /// 결제수단 종류 아이콘.
@@ -82,7 +82,7 @@ class _PaymentMethodSheetState extends ConsumerState<PaymentMethodSheet> {
             maxLength: paymentMethodNameMaxLength,
             decoration: InputDecoration(
               counterText: '',
-              hintText: '예: 하늘 카드',
+              hintText: '예: 하늘 신용카드',
               errorText: problem == null
                   ? null
                   : keepAll(
@@ -102,7 +102,7 @@ class _PaymentMethodSheetState extends ConsumerState<PaymentMethodSheet> {
             label: '종류',
             errorText: state.kindMissing ? keepAll('종류를 골라 주세요.') : null,
             note: state.kind == PaymentKind.card
-                ? '카드로 낸 돈은 다음 달 카드 지출로 빠져나가요. 카드 지출은 내역 탭에서 이 카드로 적어요.'
+                ? '신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요. 신용카드 지출은 내역 탭에서 이 카드로 적어요.'
                 : null,
             noteKey: const Key('method-card-note'),
             children: [
@@ -119,7 +119,7 @@ class _PaymentMethodSheetState extends ConsumerState<PaymentMethodSheet> {
           _KindReadOnly(kind: method.kind),
         if (method == null)
           Text(
-            keepAll('종류는 만든 뒤에 바꿀 수 없어요. 카드인지에 따라 지난 달 계산이 달라져서예요.'),
+            keepAll('종류는 만든 뒤에 바꿀 수 없어요. 신용카드인지에 따라 지난 달 계산이 달라져서예요.'),
             style: theme.textTheme.labelSmall,
           ),
         if (method != null && !method.hidden && usedByTemplates > 0)

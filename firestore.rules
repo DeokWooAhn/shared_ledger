@@ -221,7 +221,7 @@ service cloud.firestore {
 
       match /{settings}/{docId} {
         function isSettings() {
-          return settings in ['members', 'categories', 'paymentMethods', 'templates'];
+          return settings in ['members', 'categories', 'paymentMethods', 'templates', 'installments'];
         }
 
         // 이름표는 두 사람 몫 두 장뿐이다: owner(관리자), partner(초대로 들어온 사람). 이름은 1~10자.
@@ -257,6 +257,29 @@ service cloud.firestore {
               && settingText('title', 40)
               && data.get('memberId', null) in ['owner', 'partner']
               && dueDay is int && dueDay >= 1 && dueDay <= 31);
+        }
+
+        // 신용카드 할부: 앱의 newInstallmentData(lib/data/installments/firestore_installments_repository.dart)와
+        // 같은 필드만 받는다. 수수료(fee)와 무이자 회차 수(freeMonths)는 0이면 넣지 않아 없을 수 있다.
+        // 무이자 회차 수가 개월 수와 같거나 크면 수수료를 붙일 회차가 없어서 막는다.
+        function validInstallment() {
+          let data = request.resource.data;
+          let amount = data.get('amount', null);
+          let months = data.get('months', null);
+          let startMonth = data.get('startMonth', null);
+          let fee = data.get('fee', null);
+          let freeMonths = data.get('freeMonths', null);
+          return settings != 'installments'
+            || (data.keys().hasOnly(['title', 'amount', 'months', 'startMonth', 'paymentMethodId', 'memberId',
+                  'fee', 'freeMonths', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+              && settingText('title', 40)
+              && amount is int && amount >= 0
+              && months is int && months >= 2 && months <= 36
+              && startMonth is string && startMonth.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+              && settingText('paymentMethodId', 100)
+              && data.get('memberId', null) in ['owner', 'partner']
+              && (fee == null || (fee is int && fee >= 0))
+              && (freeMonths == null || (freeMonths is int && freeMonths >= 0 && freeMonths < months)));
         }
 
         function validOrder() {
@@ -303,16 +326,19 @@ service cloud.firestore {
         }
 
         function validSetting() {
-          return validMember() && validTemplate() && validCategory() && validPaymentMethod();
+          return validMember() && validTemplate() && validCategory() && validPaymentMethod()
+            && validInstallment();
         }
 
         allow read: if isSettings() && isMemberOf(ledgerData(ledgerId));
         allow create: if isSettings() && canWriteIn(ledgerDataAfter(ledgerId)) && createdNow()
           && validSetting();
-        allow update: if isSettings() && canWriteIn(ledgerData(ledgerId)) && updatedNow()
+        // 할부는 더하고 그만하기만 해서 고칠 수 없다. 회차마다 이미 만들어진 항목과 어긋나지 않게 한다.
+        allow update: if isSettings() && settings != 'installments'
+          && canWriteIn(ledgerData(ledgerId)) && updatedNow()
           && validSetting() && keepsKind();
-        // 고정 지출만 지운다. 이름표·분류·결제수단은 지난 항목이 가리키고 있어서 숨기기만 한다.
-        allow delete: if settings == 'templates' && canWriteIn(ledgerData(ledgerId));
+        // 고정 지출과 할부만 지운다. 이름표·분류·결제수단은 지난 항목이 가리키고 있어서 숨기기만 한다.
+        allow delete: if settings in ['templates', 'installments'] && canWriteIn(ledgerData(ledgerId));
       }
 
       // ---------- 가계부 항목: months/{yyyy-MM}/{종류}/{id} ----------
