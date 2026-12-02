@@ -88,6 +88,9 @@ tags: [smoke]
     centerElement: true
 - tapOn:
     id: entry-save
+# 저장 직후 화면을 남긴다. CI에서만 항목이 생기지 않는 일이 있는데, 실패 캡처는 120초를 기다린 뒤라
+# 저장이 거부됐는지(스낵바) 입력이 비었는지 가릴 수 없었다. debug 폴더에 들어가 artifact로 올라간다.
+- takeScreenshot: after-save
 # 첫 회차는 할부를 넣은 달의 추가 지출로 바로 생긴다. 무이자 회차라 원금만 낸다.
 # 할부는 할부 문서와 첫 회차를 한 트랜잭션으로 쓴다. CI의 iOS 시뮬레이터는 느려서
 # 다른 Flow와 같은 서버 확인 기한(iOS 120초, 그 밖 30초)을 받는다.
