@@ -50,8 +50,10 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 
 ## 보안 규칙 배포
 
-저장소의 `firestore.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-11-06, PR #34의 가계부 삭제 금지와
-새 가계부 ID 모양(`isOwnLedgerId`, 만든 사람 uid + '_' + 자동 ID)이다. 이 규칙부터 옛 앱(ID를 자동 ID로 만듦)은 새 가계부를 만들지 못해서,
+저장소의 `firestore.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-02, PR #50의 신용카드 할부 규칙
+(설정 컬렉션 `installments`, 받는 필드와 범위를 보는 `validInstallment`, 할부는 더하기·지우기만 되고 고치지 못함)이다.
+넓히는 변경이라 옛 앱은 그대로 돌았다. 그 전에는 2026-11-06에 PR #34의 가계부 삭제 금지와
+새 가계부 ID 모양(`isOwnLedgerId`, 만든 사람 uid + '_' + 자동 ID)을 배포했다. 이 규칙부터 옛 앱(ID를 자동 ID로 만듦)은 새 가계부를 만들지 못해서,
 앱을 먼저 깔고 배포했다. 그 전에는 2026-11-02에 PR #30의 고정 수입 규칙
 (`fixedIncomes` 컬렉션, 반복 설정의 `kind: 'income'`, 템플릿에도 `keepsKind`)과 `fixedIncomes`의 `purgeAt` TTL 정책(TTL 정책은 6개가 됐다),
 2026-10-29에 PR #29의 가계부 만들기 첫 달 규칙(`createsMonths`), 2026-10-26에 PR #23의 항목 있는 달 목록(`months`) 규칙과
