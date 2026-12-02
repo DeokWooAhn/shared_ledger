@@ -11,11 +11,18 @@
 | `01_navigation.yaml` | 앱 실행, 홈·내역·통계·설정 이동, 수입·남는 현금 표시 |
 | `02_entry_save_edit.yaml` | 추가 지출 저장·수정, 목록·홈 요약 반영, 서버의 제목·금액·결제수단 |
 | `03_trash_restore.yaml` | 휴지통 이동·복원, 목록·합계 변화, 서버의 삭제 상태 |
+| `04_installment.yaml` | 신용카드 할부 입력·저장, 첫 회차 생성, 다음 달 회차 자동 생성, 부분 무이자 수수료 |
 
 로컬과 GitHub Actions에서 실행한다. CI는 아래 경로 기준으로 Android·iOS smoke를 선택 실행한다.
 저장소 ruleset의 새 필수 검사 등록과 릴리스 배포 관문은 별도 설정이다.
 태그 `smoke`는 이 프로젝트에서 로컬 Firebase까지 포함한 기본 검증을 뜻한다.
-실제 Google·Apple 로그인, 두 기기 간 동시 편집, 오프라인 복구, Cloud Functions는 이 세 Flow에 포함되지 않는다.
+실제 Google·Apple 로그인, 두 기기 간 동시 편집, 오프라인 복구, Cloud Functions는 이 네 Flow에 포함되지 않는다.
+
+Flow가 `id`로 찾는 것은 Flutter의 `Key`가 아니라 접근성 식별자(`Semantics`의 `identifier`,
+`Text`의 `semanticsIdentifier`)다. `Key`만 있는 위젯은 위젯 테스트에서만 보이고 Maestro는 찾지 못하므로,
+새 Flow가 다룰 위젯에는 식별자를 같이 단다. 식별자는 글자가 있는 위젯에 달아야 `text`까지 함께 볼 수 있다.
+화면 문구는 `keepAll`이 글자 사이에 보이지 않는 U+2060을 넣으므로 `text`로 맞출 수 없다.
+그런 문구 대신 저장된 값(목록의 금액, 서버 문서)으로 확인한다.
 
 ## 준비
 

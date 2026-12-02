@@ -57,6 +57,7 @@ class MonthHeader extends ConsumerWidget {
             tapIcon: Icons.keyboard_arrow_down,
             titleKey: const Key('month-title'),
             tapKey: const Key('open-months'),
+            identifier: 'month-title',
             alignment: AlignmentDirectional.centerStart,
             style: theme.textTheme.headlineSmall?.copyWith(fontSize: 24),
           ),
@@ -88,6 +89,7 @@ class MonthSwipeTitle extends StatefulWidget {
     this.tapIcon,
     this.titleKey,
     this.tapKey,
+    this.identifier,
     this.alignment = AlignmentDirectional.center,
     this.style,
     super.key,
@@ -104,6 +106,10 @@ class MonthSwipeTitle extends StatefulWidget {
   /// 테스트에서 달 이름 글자와 누르는 곳을 찾을 키.
   final Key? titleKey;
   final Key? tapKey;
+
+  /// 달 이름 덩어리의 접근성 식별자. Maestro가 이 이름으로 보고 있는 달을 읽는다.
+  /// 달 이름 글자에 달면 글자가 따로 노드를 가져서 덩어리의 이름표(달 이름)가 비게 된다.
+  final String? identifier;
   final AlignmentDirectional alignment;
   final TextStyle? style;
 
@@ -178,6 +184,7 @@ class _MonthSwipeTitleState extends State<MonthSwipeTitle> {
           container: true,
           header: true,
           liveRegion: true,
+          identifier: widget.identifier,
           button: onTap != null,
           hint: onTap == null ? null : widget.tapHint,
           onIncrease: widget.onNext,

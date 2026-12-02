@@ -1,0 +1,96 @@
+appId: ${APP_ID}
+name: 신용카드 할부가 저장되고 다음 달 회차가 생긴다
+tags: [smoke]
+---
+- runFlow: ../subflows/launch_clean.yaml
+- tapOn:
+    id: tab-entries
+- tapOn:
+    id: add-entry
+# + 버튼은 지출 칸의 첫 번째 종류(고정 지출)로 열어서 추가 지출로 바꾼다.
+- tapOn:
+    id: entry-kind
+- tapOn:
+    id: entry-kind-extra
+- tapOn:
+    id: entry-amount
+# 할부 금액 칸에는 나눌 총금액을 적는다. 6개월로 나누면 원금은 회차마다 100,000원이다.
+- inputText: "600000"
+- tapOn:
+    id: entry-title
+# Android inputText는 한글 입력을 지원하지 않아서 가상 항목 제목만 영문으로 쓴다.
+- inputText: "Smoke card"
+- hideKeyboard
+# 할부 칸은 신용카드를 고른 추가 지출에만 나온다.
+- assertNotVisible:
+    id: entry-installment
+- tapOn:
+    id: entry-method-smoke-card
+- tapOn:
+    id: entry-installment
+- tapOn:
+    id: entry-installment-months
+- inputText: "6"
+- hideKeyboard
+# 수수료를 적어야 부분 무이자를 정하는 칸이 나온다.
+- assertNotVisible:
+    id: entry-installment-free-months
+- tapOn:
+    id: entry-installment-fee
+- inputText: "30000"
+- hideKeyboard
+- tapOn:
+    id: entry-installment-free-months
+# 앞 1회차만 무이자면 남은 5회차가 수수료 30,000원을 6,000원씩 나눠 진다.
+- inputText: "1"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: entry-save
+    direction: DOWN
+- tapOn:
+    id: entry-save
+# 첫 회차는 할부를 넣은 달의 추가 지출로 바로 생긴다. 무이자 회차라 원금만 낸다.
+- extendedWaitUntil:
+    visible:
+      id: entry-title-.*
+      text: 'Smoke card \(1/6\)'
+    timeout: 30000
+- tapOn:
+    id: tab-home
+# 신용카드로 산 것은 이번 달 현금에서 빠져나가지 않는다. 남는 현금은 그대로다.
+- assertVisible:
+    id: remaining-cash
+    text: "977,000원"
+- runFlow:
+    file: ../subflows/verify_entry.yaml
+    env:
+      EXPECTED_TITLE: "Smoke card (1/6)"
+      EXPECTED_AMOUNT: "100000"
+      EXPECTED_TRASHED: "false"
+      EXPECTED_CASH: "977,000원"
+      EXPECTED_METHOD: "smoke-card"
+# 다음 달로 옮기면 두 번째 회차가 자동으로 생긴다. 달 이름을 왼쪽으로 밀면 다음 달이다.
+# 달 이름 칸은 머리말 폭 전체를 차지한다. 글자만큼만 밀면 짧고 느려서 달이 넘어가지 않으므로
+# 머리말 높이에서 화면을 가로질러 민다(MonthSwipeTitle의 거리 48 또는 초당 250 기준).
+- swipe:
+    start: 85%, 9%
+    end: 15%, 9%
+    duration: 200
+# 달 이름 덩어리는 이름표에 누르는 안내까지 들어 있어서, text는 전체가 맞아야 하는 규칙에 걸린다.
+- extendedWaitUntil:
+    visible:
+      id: month-title
+      text: ".*11월.*"
+    timeout: 30000
+- tapOn:
+    id: tab-entries
+# 무이자가 끝난 회차라 원금 100,000원에 수수료 6,000원이 붙는다.
+- extendedWaitUntil:
+    visible:
+      id: entry-title-.*
+      text: 'Smoke card \(2/6\)'
+    timeout: 30000
+- assertVisible:
+    id: entry-amount-.*
+    text: "106,000원"
