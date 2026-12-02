@@ -1103,4 +1103,27 @@ void main() {
       expect(findSentence('고정 수입을 그만했어요. 다음 달부터 만들지 않아요.'), findsOneWidget);
     });
   });
+
+  testWidgets('가계부가 바뀌면 키보드가 올라와 있어도 입력 화면이 닫힌다', (tester) async {
+    final ledgers = FakeLedgerRepository([mine]);
+    await pumpApp(
+      tester,
+      auth: FakeAuthRepository(signedIn: me),
+      ledgers: ledgers,
+      settings: settings,
+      entries: FakeEntriesRepository(),
+    );
+    await openTab(tester, HomeTab.entries);
+    await openAddForm(tester);
+    expect(find.byType(EntryFormScreen), findsOneWidget);
+    showKeyboard(tester);
+    await tester.pump();
+
+    ledgers.replaceAll(const [
+      Ledger(id: 'l2', name: '다른 가계부', ownerUid: 'me'),
+    ]);
+    await settleRoute(tester);
+
+    expect(find.byType(EntryFormScreen), findsNothing);
+  });
 }

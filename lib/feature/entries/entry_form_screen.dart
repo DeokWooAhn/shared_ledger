@@ -201,7 +201,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(keepAll('가계부가 바뀌어 입력을 닫았어요.'))));
-      unawaited(Navigator.of(context).maybePop());
+      // 화면이 스스로 닫는 길이라 maybePop이 아니라 pop이다. maybePop은 키보드가 올라와 있으면
+      // DismissKeyboardOnBack에 막혀서, 닫았다고 알려 놓고 화면만 남는다.
+      Navigator.of(context).pop();
     });
     ref.listen(provider.select((s) => s.outcome), (_, outcome) {
       if (outcome != null) Navigator.of(context).pop(outcome);
@@ -450,37 +452,39 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         ),
       ),
     ];
-    return Scaffold(
-      backgroundColor: scheme.surfaceContainerLowest,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(
-              children: [
-                FormNavBar(
-                  title: !isEdit
-                      ? '${entryTabLabel(EntryTab.of(kind))} 추가'
-                      : template != null
-                      ? '${entryKindLabel(kind)} 고치기'
-                      : '항목 고치기',
-                  closeKey: const Key('entry-close'),
-                ),
-                Expanded(
-                  child: ListView(
-                    // 입력란이나 금액 줄 위에서 시작한 스크롤은 밖을 누른 것으로 치지 않아서, 스크롤하면 키보드를 닫는다.
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                    children: [
-                      for (final (index, field) in fields.indexed) ...[
-                        if (index > 0) const SizedBox(height: 22),
-                        field,
-                      ],
-                    ],
+    return DismissKeyboardOnBack(
+      child: Scaffold(
+        backgroundColor: scheme.surfaceContainerLowest,
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                children: [
+                  FormNavBar(
+                    title: !isEdit
+                        ? '${entryTabLabel(EntryTab.of(kind))} 추가'
+                        : template != null
+                        ? '${entryKindLabel(kind)} 고치기'
+                        : '항목 고치기',
+                    closeKey: const Key('entry-close'),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: ListView(
+                      // 입력란이나 금액 줄 위에서 시작한 스크롤은 밖을 누른 것으로 치지 않아서, 스크롤하면 키보드를 닫는다.
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                      children: [
+                        for (final (index, field) in fields.indexed) ...[
+                          if (index > 0) const SizedBox(height: 22),
+                          field,
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
