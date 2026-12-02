@@ -13,12 +13,21 @@ import 'won_input.dart';
 
 /// 입력 화면 맨 위의 뒤로 단추와 제목.
 class FormNavBar extends StatelessWidget {
-  const FormNavBar({required this.title, required this.closeKey, super.key});
+  const FormNavBar({
+    required this.title,
+    required this.closeKey,
+    this.identifier,
+    super.key,
+  });
 
   final String title;
 
   /// 테스트에서 뒤로 단추를 찾을 키.
   final Key closeKey;
+
+  /// 제목 덩어리의 접근성 식별자. Maestro가 입력란 밖을 누를 자리로 쓴다.
+  /// 제목 글자에 달면 글자가 따로 노드를 가져서 덩어리의 이름표가 비게 된다.
+  final String? identifier;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +40,7 @@ class FormNavBar extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
+              identifier: identifier,
               child: Text(
                 title,
                 textAlign: TextAlign.center,

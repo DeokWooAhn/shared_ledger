@@ -21,7 +21,12 @@ tags: [smoke]
 # Android inputText는 한글 입력을 지원하지 않아서 가상 항목 제목만 영문으로 쓴다.
 - inputText: "Smoke card"
 - hideKeyboard
-# 할부 칸은 신용카드를 고른 추가 지출에만 나온다.
+# 할부 칸은 신용카드를 고른 추가 지출에만 나온다. 결제수단 줄을 먼저 꺼내 와야,
+# 할부 칸이 화면 밖이라 안 보이는 것까지 부정 단언이 통과로 세지 않는다.
+- scrollUntilVisible:
+    element:
+      id: entry-method-smoke-card
+    direction: DOWN
 - assertNotVisible:
     id: entry-installment
 - tapOn:
@@ -43,19 +48,22 @@ tags: [smoke]
 # iOS 숫자 자판에는 닫기 키가 없어 hideKeyboard가 실패한다. 화면 맨 위 제목을 눌러 닫는다
 # (입력란들의 onTapOutside가 초점을 푼다). 제목은 두 플랫폼 모두 눌러도 아무 일이 없는 자리다.
 - tapOn:
-    point: 50%,7%
-# 수수료를 적어야 부분 무이자를 정하는 칸이 나온다.
-- assertNotVisible:
-    id: entry-installment-free-months
+    id: entry-form-title
+# 수수료를 적어야 부분 무이자를 정하는 칸이 나온다. 부분 무이자 칸이 들어올 자리인
+# 수수료 칸 아래가 화면에 있어야 '아직 없다'를 제대로 확인한다.
 - scrollUntilVisible:
     element:
       id: entry-installment-fee
     direction: DOWN
+- assertVisible:
+    id: entry-installment-fee
+- assertNotVisible:
+    id: entry-installment-free-months
 - tapOn:
     id: entry-installment-fee
 - inputText: "30000"
 - tapOn:
-    point: 50%,7%
+    id: entry-form-title
 - scrollUntilVisible:
     element:
       id: entry-installment-free-months
@@ -65,7 +73,7 @@ tags: [smoke]
 # 앞 1회차만 무이자면 남은 5회차가 수수료 30,000원을 6,000원씩 나눠 진다.
 - inputText: "1"
 - tapOn:
-    point: 50%,7%
+    id: entry-form-title
 - scrollUntilVisible:
     element:
       id: entry-save

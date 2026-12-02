@@ -559,6 +559,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                         ? '${entryKindLabel(kind)} 고치기'
                         : '항목 고치기',
                     closeKey: const Key('entry-close'),
+                    identifier: 'entry-form-title',
                   ),
                   Expanded(
                     child: ListView(
