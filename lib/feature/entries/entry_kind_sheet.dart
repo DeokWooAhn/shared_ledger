@@ -11,7 +11,7 @@ String entryKindDescription(EntryKind kind) => switch (kind) {
   EntryKind.fixedIncome => '월급처럼 매달 들어오는 돈',
   EntryKind.planned => '관리비·보험처럼 매달 나가는 돈',
   EntryKind.extra => '그때그때 쓴 돈',
-  EntryKind.cardBill => '지난달 카드값이 빠져나간 돈',
+  EntryKind.cardBill => '지난달 신용카드값이 빠져나간 돈',
 };
 
 /// 입력 화면 맨 위의 종류 칸. 누르면 종류 고르기 시트([showEntryKindSheet])가 뜬다.

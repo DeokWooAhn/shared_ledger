@@ -2,14 +2,17 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/repository/entries_repository.dart';
+import '../../domain/repository/installments_repository.dart';
 import '../../domain/repository/templates_repository.dart';
 import '../../core/providers/providers.dart';
 import '../../core/providers/usecases.dart';
 import '../../domain/model/entry_edit.dart';
 import '../../domain/model/expense_template.dart';
+import '../../domain/model/installment.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../domain/model/member.dart';
+import '../../domain/model/payment_method.dart';
 import '../../domain/model/year_month.dart';
 import '../../core/widget/won_input.dart';
 
@@ -94,6 +97,22 @@ final class FixedEntryStopped extends EntryFormOutcome {
   final List<YearMonth> months;
 }
 
+/// 신용카드 할부를 그만했다. 되돌리기에 쓸 그만하기 전의 할부와 휴지통에 넣은 달을 담는다.
+///
+/// 되돌리기는 스낵바가 떠 있는 동안 가계부를 바꿔도 **그만한 가계부**([ledgerId])에 되돌린다.
+final class InstallmentStopped extends EntryFormOutcome {
+  const InstallmentStopped({
+    required this.ledgerId,
+    required this.installment,
+    required this.months,
+  });
+
+  /// 할부를 그만한 가계부. 되돌리기는 지금 보는 가계부가 아니라 이 가계부에 되돌린다.
+  final String ledgerId;
+  final Installment installment;
+  final List<YearMonth> months;
+}
+
 /// 입력 화면 상태. 고른 값(종류·누가·분류·결제수단·카드·날짜·매달 예정일)과 진행 상태를 담는다.
 /// 금액·내용·메모 글자는 화면의 입력란이 갖고, 저장할 때 넘겨받는다.
 @immutable
@@ -107,7 +126,9 @@ class EntryFormState {
     this.date,
     this.dueDay,
     this.amountForLater = false,
+    this.installment = false,
     this.problems = const {},
+    this.installmentProblems = const {},
     this.pending,
     this.failure,
     this.conflict,
@@ -132,8 +153,14 @@ class EntryFormState {
   /// 고치는 고정 지출·고정 수입의 금액을 다음 달부터도 쓸지('다음 달부터도 이 금액으로'). 끄면 그달만 바뀐다.
   final bool amountForLater;
 
+  /// 새 추가 지출을 신용카드 할부로 적을지. 결제수단이 신용카드일 때만 켤 수 있다.
+  final bool installment;
+
   /// 입력란 아래에 보여 줄 문제.
   final Set<EntryProblem> problems;
+
+  /// 할부 칸 아래에 보여 줄 문제.
+  final Set<InstallmentProblem> installmentProblems;
 
   /// 진행 중인 동작. null이면 쉬는 중이다.
   final EntryFormAction? pending;
@@ -162,7 +189,9 @@ class EntryFormState {
     String? cardId,
     int? dueDay,
     bool? amountForLater,
+    bool? installment,
     Set<EntryProblem>? problems,
+    Set<InstallmentProblem>? installmentProblems,
   }) => EntryFormState(
     kind: kind,
     memberId: memberId ?? this.memberId,
@@ -172,7 +201,9 @@ class EntryFormState {
     date: date,
     dueDay: dueDay ?? this.dueDay,
     amountForLater: amountForLater ?? this.amountForLater,
+    installment: installment ?? this.installment,
     problems: problems ?? this.problems,
+    installmentProblems: installmentProblems ?? this.installmentProblems,
     pending: pending,
     failure: failure,
     conflict: conflict,
@@ -189,7 +220,9 @@ class EntryFormState {
     date: date,
     dueDay: dueDay,
     amountForLater: amountForLater,
+    installment: installment,
     problems: problems,
+    installmentProblems: installmentProblems,
     pending: pending,
     failure: failure,
     conflict: conflict,
@@ -211,7 +244,9 @@ class EntryFormState {
     date: date,
     dueDay: dueDay,
     amountForLater: amountForLater,
+    installment: installment,
     problems: problems,
+    installmentProblems: installmentProblems,
     pending: pending,
     failure: failure,
     conflict: conflict,
@@ -229,7 +264,9 @@ class EntryFormState {
       other.date == date &&
       other.dueDay == dueDay &&
       other.amountForLater == amountForLater &&
+      other.installment == installment &&
       setEquals(other.problems, problems) &&
+      setEquals(other.installmentProblems, installmentProblems) &&
       other.pending == pending &&
       other.failure == failure &&
       other.conflict == conflict &&
@@ -245,7 +282,9 @@ class EntryFormState {
     date,
     dueDay,
     amountForLater,
+    installment,
     Object.hashAllUnordered(problems),
+    Object.hashAllUnordered(installmentProblems),
     pending,
     failure,
     conflict,
@@ -326,13 +365,56 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
   void selectKind(EntryKind kind) {
     if (args.entry != null || state.busy || kind == state.kind) return;
     final keepsPayment = kind == EntryKind.planned || kind == EntryKind.extra;
+    final paymentMethodId = keepsPayment ? state.paymentMethodId : null;
     state = EntryFormState(
       kind: kind,
       memberId: state.memberId,
-      paymentMethodId: keepsPayment ? state.paymentMethodId : null,
+      paymentMethodId: paymentMethodId,
       date: _defaultDate(kind),
+      // 할부는 추가 지출만이라 다른 종류로 바꾸면 꺼진다.
+      installment:
+          state.installment &&
+          kind == EntryKind.extra &&
+          _isCard(paymentMethodId),
     );
   }
+
+  /// 새 추가 지출을 신용카드 할부로 적을지 정한다. 결제수단이 신용카드가 아니면 켜지지 않는다.
+  void setInstallment(bool value) {
+    if (state.busy || args.entry != null) return;
+    state = state.copyWith(
+      installment: value && _isCard(state.paymentMethodId),
+      installmentProblems: const {},
+    );
+  }
+
+  /// 할부 칸(개월 수·수수료·무이자 회차)의 글자를 고치면 할부 문제를 지운다.
+  void installmentEdited() {
+    if (state.installmentProblems.isEmpty) return;
+    state = state.copyWith(installmentProblems: const {});
+  }
+
+  /// 고치는 추가 지출이 어느 할부의 회차인지. 할부로 만든 항목이 아니거나 목록을 아직 받지 못했으면 null이다.
+  Installment? installmentOf(List<Installment>? installments) {
+    final entry = args.entry;
+    if (entry == null || entry.kind != EntryKind.extra) return null;
+    return installments
+        ?.where(
+          (i) => switch (i.roundOf(args.month)) {
+            final round? => i.entryIdOfRound(round) == entry.id,
+            null => false,
+          },
+        )
+        .firstOrNull;
+  }
+
+  // 결제수단 [id]가 신용카드인지. 목록을 아직 받지 못했으면 false다.
+  bool _isCard(String? id) =>
+      ref
+          .read(paymentMethodsProvider)
+          .value
+          ?.any((m) => m.id == id && m.kind == PaymentKind.card) ??
+      false;
 
   /// 고치는 고정 지출·고정 수입의 반복 설정. 새 항목이거나, 고정 지출·고정 수입이 아니거나,
   /// 반복 설정이 없으면(옛 고정 지출, 그만한 뒤 남은 항목) null이다.
@@ -376,11 +458,12 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
     );
   }
 
-  /// 결제수단을 고른다.
+  /// 결제수단을 고른다. 신용카드가 아닌 것을 고르면 할부가 꺼진다.
   void selectPaymentMethod(String id) {
     if (state.busy) return;
     state = state.copyWith(
       paymentMethodId: id,
+      installment: state.installment && _isCard(id),
       problems: {...state.problems}..remove(EntryProblem.paymentMethodMissing),
     );
   }
@@ -452,6 +535,9 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
     required String amount,
     required String title,
     required String memo,
+    int? installmentMonths,
+    int installmentFee = 0,
+    int installmentFreeMonths = 0,
     EditConflictChoice? choice,
   }) async {
     final uid = ref.read(authUserProvider).value?.uid;
@@ -498,6 +584,18 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
       },
       memo: trimmedMemo.isEmpty ? null : trimmedMemo,
     );
+    // 할부는 새 추가 지출만이고, 저장은 할부 UseCase가 맡는다(회차 항목을 여러 달에 만든다).
+    if (state.installment && entry == null && draft.kind == EntryKind.extra) {
+      await _saveInstallment(
+        ledger: ledger,
+        draft: draft,
+        months: installmentMonths,
+        fee: installmentFee,
+        freeMonths: installmentFreeMonths,
+        uid: uid,
+      );
+      return;
+    }
     final problems = fixed
         ? fixedEntryProblemsOf(draft, dueDay: dueDay)
         : entryProblemsOf(draft);
@@ -558,6 +656,90 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
       debugPrint('항목 저장 실패: $e');
       if (!ref.mounted) return;
       state = state.withStatus(failure: EntryFormFailure.save);
+    }
+  }
+
+  // 새 추가 지출을 신용카드 할부로 저장한다. 할부와 1회차(그 뒤 이미 있는 달도) 항목이 한꺼번에 생긴다.
+  Future<void> _saveInstallment({
+    required Ledger ledger,
+    required EntryDraft draft,
+    required int? months,
+    required int fee,
+    required int freeMonths,
+    required String uid,
+  }) async {
+    state = state.withStatus(pending: EntryFormAction.save);
+    try {
+      final refused = await ref
+          .read(installmentUseCasesProvider)
+          .addInstallment(
+            ledger: ledger,
+            month: args.month,
+            entry: draft,
+            months: months,
+            fee: fee,
+            freeMonths: freeMonths,
+            paidByCard: _isCard(draft.paymentMethodId),
+            uid: uid,
+          );
+      if (!ref.mounted) return;
+      state = refused.entry.isEmpty && refused.installment.isEmpty
+          ? state.withStatus(outcome: EntryFormOutcome.saved)
+          : state.withStatus().copyWith(
+              problems: refused.entry,
+              installmentProblems: refused.installment,
+            );
+    } on InstallmentWriteException catch (e) {
+      if (!ref.mounted) return;
+      state = state.withStatus(failure: _installmentFailureOf(e.reason));
+    } on Exception catch (e) {
+      debugPrint('할부 저장 실패: $e');
+      if (!ref.mounted) return;
+      state = state.withStatus(failure: EntryFormFailure.save);
+    }
+  }
+
+  /// 고치는 추가 지출이 속한 신용카드 할부를 이 달부터 그만한다. 할부를 지우고 이 달과 뒤 달의 회차 항목을
+  /// 휴지통에 넣는다. 앞의 달(이미 낸 회차)은 남는다.
+  /// 온라인에서만 된다. 끝나면 되돌리기에 쓸 값을 [InstallmentStopped]로 남긴다.
+  Future<void> stopInstallment() async {
+    final uid = ref.read(authUserProvider).value?.uid;
+    if (state.busy || uid == null) return;
+    final ledger = _openedLedger();
+    if (ledger == null) {
+      state = state.withStatus(failure: EntryFormFailure.ledgerChanged);
+      return;
+    }
+    state = state.withStatus(pending: EntryFormAction.stop);
+    try {
+      // 그사이 상대가 그만했으면 할부가 없다.
+      final installment = installmentOf(await _installments());
+      if (installment == null) {
+        throw const InstallmentWriteException(InstallmentWriteFailure.notFound);
+      }
+      final months = await ref
+          .read(installmentUseCasesProvider)
+          .stopInstallment(
+            ledger: ledger,
+            installment: installment,
+            month: args.month,
+            uid: uid,
+          );
+      if (!ref.mounted) return;
+      state = state.withStatus(
+        outcome: InstallmentStopped(
+          ledgerId: ledger.id,
+          installment: installment,
+          months: months,
+        ),
+      );
+    } on InstallmentWriteException catch (e) {
+      if (!ref.mounted) return;
+      state = state.withStatus(failure: _installmentFailureOf(e.reason));
+    } on Exception catch (e) {
+      debugPrint('할부 그만하기 실패: $e');
+      if (!ref.mounted) return;
+      state = state.withStatus(failure: EntryFormFailure.stop);
     }
   }
 
@@ -643,6 +825,16 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
     }
   }
 
+  // 할부 목록. 반복 설정 목록([_templates])과 같은 까닭으로 받는 동안 직접 듣는다.
+  Future<List<Installment>> _installments() async {
+    final installments = ref.listen(installmentsProvider.future, (_, _) {});
+    try {
+      return await installments.read();
+    } finally {
+      installments.close();
+    }
+  }
+
   // 반복 설정 목록. 아무도 듣지 않는 공급자는 멈춰 있어 값을 기다리면 끝나지 않으니, 받는 동안 직접 듣는다.
   Future<List<ExpenseTemplate>> _templates() async {
     final templates = ref.listen(templatesProvider.future, (_, _) {});
@@ -672,4 +864,11 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
         TemplateWriteFailure.offline => EntryFormFailure.offline,
         TemplateWriteFailure.notFound => EntryFormFailure.gone,
       };
+
+  static EntryFormFailure _installmentFailureOf(
+    InstallmentWriteFailure reason,
+  ) => switch (reason) {
+    InstallmentWriteFailure.offline => EntryFormFailure.offline,
+    InstallmentWriteFailure.notFound => EntryFormFailure.gone,
+  };
 }

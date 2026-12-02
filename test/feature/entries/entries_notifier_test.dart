@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
+import 'package:shared_ledger/domain/model/installment.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
@@ -60,6 +61,39 @@ void main() {
     ]);
     expect(entries.monthOf(october).extraExpenses, [snack]);
     expect(states, [const EntriesState(restoring: true), const EntriesState()]);
+  });
+
+  test('할부 되돌리기는 지금 보는 가계부가 아니라 그만한 가계부에 되돌린다', () async {
+    // 되돌리기 스낵바가 떠 있는 동안 가계부를 바꾸고 눌러도 엉뚱한 가계부에 할부가 생기면 안 된다.
+    const stopped = Installment(
+      id: 'i1',
+      title: '소파',
+      amount: 600000,
+      months: 3,
+      startMonth: october,
+      paymentMethodId: 'p-card',
+      memberId: 'owner',
+    );
+    final installments = FakeInstallmentsRepository();
+    final container = createContainer(
+      auth: FakeAuthRepository(signedIn: const AuthUser(uid: 'me')),
+      // 지금 보고 있는 가계부는 할부를 그만한 가계부('l1')가 아니다.
+      ledgers: FakeLedgerRepository([
+        const Ledger(id: 'l2', name: '다른 가계부', ownerUid: 'me'),
+      ]),
+      installments: installments,
+    );
+    await loadSignedInUser(container);
+    container.listen(myLedgersProvider, (_, _) {});
+    await container.read(myLedgersProvider.future);
+
+    await container.read(entriesNotifierProvider.notifier).resumeInstallment(
+      'l1',
+      stopped,
+      [october],
+    );
+
+    expect(installments.resumed.single.ledgerId, 'l1');
   });
 
   test('연결이 없으면 꺼내지 못했다고 알리고, 알린 뒤 끈다', () async {

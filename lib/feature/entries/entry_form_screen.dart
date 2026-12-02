@@ -1,19 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/providers.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widget/entry_kind_label.dart';
 import '../../domain/model/category.dart';
 import '../../domain/model/entry_edit.dart';
+import '../../domain/model/installment.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../domain/model/member.dart';
 import '../../domain/model/payment_method.dart';
+import '../../domain/model/year_month.dart';
 import '../../core/widget/form_parts.dart';
 import '../../core/widget/keep_all.dart';
 import '../../core/widget/labeled_field.dart';
 import '../../core/widget/won_input.dart';
+import '../../domain/format/won.dart';
 import 'due_day_sheet.dart';
 import 'edit_conflict_dialog.dart';
 import 'entry_form_notifier.dart';
@@ -28,10 +33,28 @@ String entryProblemMessage(EntryProblem problem) => switch (problem) {
   EntryProblem.titleTooLong => '내용은 $entryTitleMaxLength자까지 쓸 수 있어요.',
   EntryProblem.categoryMissing => '분류를 골라 주세요.',
   EntryProblem.paymentMethodMissing => '결제수단을 골라 주세요.',
-  EntryProblem.cardMissing => '카드를 골라 주세요.',
+  EntryProblem.cardMissing => '신용카드를 골라 주세요.',
   EntryProblem.memoTooLong => '메모는 $entryMemoMaxLength자까지 쓸 수 있어요.',
   EntryProblem.dueDayMissing => '매달 예정일을 골라 주세요.',
 };
+
+/// 할부 칸 아래에 보여 줄 문구.
+String installmentProblemMessage(InstallmentProblem problem) =>
+    switch (problem) {
+      InstallmentProblem.monthsInvalid =>
+        '할부 개월 수를 $installmentMinMonths~$installmentMaxMonths개월 사이로 적어 주세요.',
+      InstallmentProblem.feeNegative => '수수료는 0원부터 적을 수 있어요.',
+      InstallmentProblem.freeMonthsInvalid => '무이자 회차 수는 할부 개월 수보다 적어야 해요.',
+      InstallmentProblem.notCard => '할부는 신용카드로 낸 지출에만 적을 수 있어요.',
+      InstallmentProblem.titleTooLongWithRound =>
+        '할부는 내용 뒤에 회차가 붙어서 내용이 $entryTitleMaxLength자를 넘어요. 내용을 조금 줄여 주세요.',
+    };
+
+/// 회차별 금액 한 줄. 예: `1~2회차 200,000원 · 3~6회차 207,500원`
+String installmentRoundsText(List<int> amounts) => [
+  for (final (:from, :to, :amount) in installmentRoundRanges(amounts))
+    '${from == to ? '$from회차' : '$from~$to회차'} ${won(amount)}',
+].join(' · ');
 
 String entryFormFailureMessage(EntryFormFailure failure) => switch (failure) {
   EntryFormFailure.offline =>
@@ -83,6 +106,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   late final TextEditingController _amount;
   late final TextEditingController _title;
   late final TextEditingController _memo;
+  // 할부 칸. 회차별 금액 미리보기가 글자에 따라 바뀌어서 고칠 때마다 다시 그린다.
+  final _installmentMonths = TextEditingController();
+  final _installmentFee = TextEditingController();
+  final _installmentFreeMonths = TextEditingController();
   // 금액에서 키보드의 다음 키를 누르면 내용 칸으로 옮긴다.
   final _titleFocus = FocusNode();
 
@@ -101,13 +128,37 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       },
     );
     _memo = TextEditingController(text: entry?.memo ?? '');
+    for (final controller in [
+      _amount,
+      _installmentMonths,
+      _installmentFee,
+      _installmentFreeMonths,
+    ]) {
+      controller.addListener(_installmentInputChanged);
+    }
+  }
+
+  // 할부 미리보기에 쓰는 칸이 바뀌면 다시 그린다. 미리보기는 화면에만 있는 값이라 Notifier로 올리지 않는다.
+  void _installmentInputChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    for (final controller in [
+      _amount,
+      _installmentMonths,
+      _installmentFee,
+      _installmentFreeMonths,
+    ]) {
+      controller.removeListener(_installmentInputChanged);
+    }
     _amount.dispose();
     _title.dispose();
     _memo.dispose();
+    _installmentMonths.dispose();
+    _installmentFee.dispose();
+    _installmentFreeMonths.dispose();
     _titleFocus.dispose();
     super.dispose();
   }
@@ -118,6 +169,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         amount: _amount.text,
         title: _title.text,
         memo: _memo.text,
+        installmentMonths: int.tryParse(_installmentMonths.text),
+        installmentFee: parseWon(_installmentFee.text) ?? 0,
+        installmentFreeMonths: int.tryParse(_installmentFreeMonths.text) ?? 0,
         choice: choice,
       );
 
@@ -249,6 +303,17 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final paidByCard = methods.any(
       (m) => m.id == state.paymentMethodId && m.kind == PaymentKind.card,
     );
+    // 고치는 추가 지출이 할부 회차면 할부와 함께 그만한다. 새 추가 지출은 신용카드일 때 할부로 적을 수 있다.
+    final installments = ref.watch(installmentsProvider);
+    final installment = notifier.installmentOf(installments.value);
+    // 할부인지 아직 모르는 동안만 휴지통·그만하기 단추를 둘 다 숨긴다.
+    // 할부를 읽지 못했으면(오류) 보통 추가 지출로 보고 휴지통 단추를 보여준다. 단추가 하나도 없는 화면을 남기지 않는다.
+    final installmentKnown =
+        kind != EntryKind.extra ||
+        !isEdit ||
+        installments.hasValue ||
+        installments.hasError;
+    final canAddInstallment = !isEdit && kind == EntryKind.extra && paidByCard;
     final enabled = !state.busy;
     final fields = <Widget>[
       // 종류는 연 칸(수입·지출) 안에서만 바꾼다. 카드 지출처럼 고를 것이 하나뿐이면 누를 수 없다.
@@ -343,7 +408,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
           label: '결제수단',
           errorText: errorOf({EntryProblem.paymentMethodMissing}),
           empty: methods.isEmpty ? '설정에서 결제수단을 먼저 추가해 주세요.' : null,
-          note: paidByCard ? '카드로 낸 돈은 다음 달 카드 지출로 빠져나가요.' : null,
+          note: paidByCard ? '신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요.' : null,
           noteKey: const Key('entry-card-note'),
           children: [
             for (final method in methods)
@@ -358,11 +423,27 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
               ),
           ],
         ),
+      if (canAddInstallment)
+        _InstallmentFields(
+          on: state.installment,
+          enabled: enabled,
+          total: parseWon(_amount.text),
+          months: _installmentMonths,
+          fee: _installmentFee,
+          freeMonths: _installmentFreeMonths,
+          problems: state.installmentProblems,
+          onChanged: notifier.setInstallment,
+          onEdited: notifier.installmentEdited,
+        ),
+      if (isEdit && installment != null)
+        _InstallmentNote(installment: installment, month: args.month),
       if (kind == EntryKind.cardBill)
         ChoiceGroup(
-          label: '카드',
+          label: '신용카드',
           errorText: errorOf({EntryProblem.cardMissing}),
-          empty: cards.isEmpty ? '카드가 아직 없어요. 설정에서 카드를 추가한 뒤 적어 주세요.' : null,
+          empty: cards.isEmpty
+              ? '신용카드가 아직 없어요. 설정에서 신용카드를 추가한 뒤 적어 주세요.'
+              : null,
           children: [
             for (final card in cards)
               ChoicePill(
@@ -434,7 +515,17 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                 onPressed: enabled ? notifier.stop : null,
                 child: Text('${entryKindLabel(kind)} 그만하기'),
               )
-            else if (isEdit && templateKnown)
+            else if (isEdit && installment != null)
+              TextButton(
+                key: const Key('entry-stop-installment'),
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.error,
+                  minimumSize: const Size(64, 48),
+                ),
+                onPressed: enabled ? notifier.stopInstallment : null,
+                child: const Text('할부 그만하기'),
+              )
+            else if (isEdit && templateKnown && installmentKnown)
               TextButton.icon(
                 key: const Key('entry-trash'),
                 style: TextButton.styleFrom(
@@ -486,6 +577,240 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 새 추가 지출을 신용카드 할부로 적는 칸. 스위치를 켜면 할부 개월 수·수수료·무이자 회차 수를 받고,
+/// 회차별 금액을 미리 보여준다.
+///
+/// 금액 칸의 [total]은 할부 원금(총금액)이고, 수수료를 더한 것을 개월 수로 나눠 회차마다 넣는다.
+/// 수수료는 무이자 회차 다음 회차부터만 붙는다([installmentRoundAmounts]).
+class _InstallmentFields extends StatelessWidget {
+  const _InstallmentFields({
+    required this.on,
+    required this.enabled,
+    required this.total,
+    required this.months,
+    required this.fee,
+    required this.freeMonths,
+    required this.problems,
+    required this.onChanged,
+    required this.onEdited,
+  });
+
+  final bool on;
+  final bool enabled;
+
+  /// 금액 칸에 적은 할부 원금(원). 아직 비었으면 null이다.
+  final int? total;
+  final TextEditingController months;
+  final TextEditingController fee;
+  final TextEditingController freeMonths;
+
+  /// 저장할 때 걸린 할부 칸의 문제. 칸마다 자기 문제만 아래에 보여준다.
+  final Set<InstallmentProblem> problems;
+  final ValueChanged<bool> onChanged;
+  final VoidCallback onEdited;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    String? errorOf(InstallmentProblem problem) => problems.contains(problem)
+        ? keepAll(installmentProblemMessage(problem))
+        : null;
+    final roundCount = int.tryParse(months.text);
+    final feeAmount = parseWon(fee.text) ?? 0;
+    final free = int.tryParse(freeMonths.text) ?? 0;
+    // 범위 밖의 개월 수로는 미리보기를 만들지 않는다. 큰 수를 적으면 그만큼 긴 목록을 만들어 화면이 멈춘다.
+    final amounts =
+        total == null ||
+            roundCount == null ||
+            roundCount < installmentMinMonths ||
+            roundCount > installmentMaxMonths
+        ? const <int>[]
+        : installmentRoundAmounts(
+            amount: total!,
+            months: roundCount,
+            fee: feeAmount,
+            freeMonths: free,
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          key: const Key('entry-installment'),
+          contentPadding: EdgeInsets.zero,
+          value: on,
+          onChanged: enabled ? onChanged : null,
+          title: Text(
+            '할부로 나눠 내기',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          subtitle: Text(
+            keepAll('총금액을 적고 개월 수만큼 나누면, 다음 달들의 추가 지출로 자동으로 생겨요.'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: context.appColors.textMuted,
+            ),
+          ),
+        ),
+        if (errorOf(InstallmentProblem.notCard) ??
+                errorOf(InstallmentProblem.titleTooLongWithRound)
+            case final message?)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              message,
+              key: const Key('entry-installment-error'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+        if (on) ...[
+          const SizedBox(height: 16),
+          LabeledField(
+            label: '할부 개월 수',
+            identifier: 'entry-installment-months',
+            child: TextField(
+              key: const Key('entry-installment-months'),
+              controller: months,
+              enabled: enabled,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                // 가장 긴 할부가 36개월이라 두 자리면 넉넉하다.
+                LengthLimitingTextInputFormatter(2),
+              ],
+              decoration: InputDecoration(
+                hintText: '예: 6',
+                suffixIcon: const _FieldUnit('개월'),
+                errorText: errorOf(InstallmentProblem.monthsInvalid),
+              ),
+              textInputAction: TextInputAction.done,
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
+              onChanged: (_) => onEdited(),
+            ),
+          ),
+          const SizedBox(height: 22),
+          LabeledField(
+            label: '할부 수수료',
+            identifier: 'entry-installment-fee',
+            child: TextField(
+              key: const Key('entry-installment-fee'),
+              controller: fee,
+              enabled: enabled,
+              keyboardType: TextInputType.number,
+              inputFormatters: const [WonInputFormatter()],
+              decoration: InputDecoration(
+                hintText: '무이자면 비워 두세요',
+                suffixIcon: const _FieldUnit('원'),
+                errorText: errorOf(InstallmentProblem.feeNegative),
+              ),
+              textInputAction: TextInputAction.done,
+              onTapOutside: (_) =>
+                  FocusManager.instance.primaryFocus?.unfocus(),
+              onChanged: (_) => onEdited(),
+            ),
+          ),
+          if (feeAmount > 0) ...[
+            const SizedBox(height: 22),
+            LabeledField(
+              label: '앞의 무이자 회차',
+              identifier: 'entry-installment-free-months',
+              child: TextField(
+                key: const Key('entry-installment-free-months'),
+                controller: freeMonths,
+                enabled: enabled,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+                decoration: InputDecoration(
+                  hintText: '부분 무이자가 아니면 비워 두세요',
+                  suffixIcon: const _FieldUnit('회차'),
+                  errorText: errorOf(InstallmentProblem.freeMonthsInvalid),
+                ),
+                textInputAction: TextInputAction.done,
+                onTapOutside: (_) =>
+                    FocusManager.instance.primaryFocus?.unfocus(),
+                onChanged: (_) => onEdited(),
+              ),
+            ),
+          ],
+          if (amounts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              keepAll(installmentRoundsText(amounts)),
+              key: const Key('entry-installment-rounds'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: context.appColors.accentText,
+              ),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+/// 고치는 추가 지출이 어느 할부의 몇 회차인지 알려 주는 줄. 할부 자체는 여기서 고치지 않는다.
+class _InstallmentNote extends StatelessWidget {
+  const _InstallmentNote({required this.installment, required this.month});
+
+  final Installment installment;
+  final YearMonth month;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final round = installment.roundOf(month);
+    return Container(
+      key: const Key('entry-installment-note'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        keepAll(
+          '${won(installment.amount)} ${installment.months}개월 할부의 '
+          '$round번째 회차예요. 할부를 그만하면 이 달부터 남은 회차가 휴지통에 들어가요.',
+        ),
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onPrimaryContainer,
+        ),
+      ),
+    );
+  }
+}
+
+/// 입력란 오른쪽 끝의 단위 글자('개월', '원').
+///
+/// [LabeledField](MergeSemantics) 안에서는 입력란 장식의 semantics 노드가 부모에 합쳐지지 않아
+/// Flutter 3.47의 단언(`node.isMergedIntoParent`)이 깨진다. 이름표가 이미 뜻을 알려 주므로 화면 읽기 도구에서 뺀다.
+class _FieldUnit extends StatelessWidget {
+  const _FieldUnit(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 14),
+        child: Text(
+          text,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: context.appColors.textMuted,
           ),
         ),
       ),

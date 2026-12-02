@@ -9,6 +9,7 @@ import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
 import 'package:shared_ledger/domain/model/payment_method.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
+import 'package:shared_ledger/core/widget/keep_all.dart';
 import 'package:shared_ledger/feature/entries/entries_screen.dart';
 import 'package:shared_ledger/feature/entries/entry_form_screen.dart';
 import 'package:shared_ledger/feature/entries/entry_tabs.dart';
@@ -294,7 +295,7 @@ void main() {
           title: '',
           amount: 300000,
         )),
-        '서버가 받지 않아 목록에서 빠졌어요.\n카드 지출 · 300,000원\n쓰기 권한이 있는지 확인해 주세요.',
+        '서버가 받지 않아 목록에서 빠졌어요.\n신용카드 지출 · 300,000원\n쓰기 권한이 있는지 확인해 주세요.',
       );
       expect(
         rejectedEntryMessage((
@@ -332,7 +333,7 @@ void main() {
       await enterInForm(tester, const Key('entry-amount'), '5000');
       await enterInForm(tester, const Key('entry-title'), '간식');
       await tapInForm(tester, const Key('entry-method-p-shared'));
-      expect(findSentence('카드로 낸 돈은 다음 달 카드 지출로 빠져나가요.'), findsOneWidget);
+      expect(findSentence('신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요.'), findsOneWidget);
       await tapInForm(tester, const Key('entry-save'));
       await settleRoute(tester);
 
@@ -423,7 +424,7 @@ void main() {
       expect(find.byKey(const Key('entry-kind-cardBill')), findsNothing);
     });
 
-    testWidgets('카드 지출은 고를 종류가 하나뿐이라 종류 칸을 누를 수 없다', (tester) async {
+    testWidgets('신용카드 지출은 고를 종류가 하나뿐이라 종류 칸을 누를 수 없다', (tester) async {
       await pumpEntries(tester);
       await tester.tap(inList(find.byKey(const Key('entry-tab-cardBill'))));
       await settle(tester);
@@ -476,7 +477,7 @@ void main() {
       for (final (tab, title, kind) in [
         (EntryTab.income, '수입 추가', '고정 수입'),
         (EntryTab.expense, '지출 추가', '고정 지출'),
-        (EntryTab.cardBill, '카드 지출 추가', '카드 지출'),
+        (EntryTab.cardBill, '신용카드 지출 추가', '신용카드 지출'),
       ]) {
         await tester.tap(inList(find.byKey(EntryTabs.keyOf(tab))));
         await settle(tester);
@@ -987,6 +988,274 @@ void main() {
       expect(templates.templates, [rentTemplate]);
       expect(templates.resumed.single.months, [october]);
       expect(find.text('관리비'), findsOneWidget);
+    });
+  });
+
+  group('신용카드 할부', () {
+    // 10월에 6개월 할부를 넣는다. 가계부에 10·11월이 있어 두 달에 회차가 바로 생긴다.
+    final ledgerWithNovember = Ledger(
+      id: 'l1',
+      name: '우리 가계부',
+      ownerUid: 'me',
+      months: {october, const YearMonth(2026, 11)},
+    );
+
+    Future<void> openInstallmentForm(
+      WidgetTester tester, {
+      required FakeEntriesRepository entries,
+      required FakeInstallmentsRepository installments,
+      Ledger ledger = mine,
+    }) async {
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([ledger]),
+        settings: settings,
+        entries: entries,
+        installments: installments,
+      );
+      await openTab(tester, HomeTab.entries);
+      await openAddForm(tester, EntryKind.extra);
+      await enterInForm(tester, const Key('entry-amount'), '1200000');
+      await enterInForm(tester, const Key('entry-title'), '냉장고');
+      await tapInForm(tester, const Key('entry-method-p-shared'));
+    }
+
+    testWidgets('할부 칸은 결제수단이 신용카드일 때만 보인다', (tester) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([mine]),
+        settings: settings,
+        entries: entries,
+        installments: installments,
+      );
+      await openTab(tester, HomeTab.entries);
+      await openAddForm(tester, EntryKind.extra);
+
+      expect(inForm(find.byKey(const Key('entry-installment'))), findsNothing);
+      await tapInForm(tester, const Key('entry-method-p-account'));
+      expect(inForm(find.byKey(const Key('entry-installment'))), findsNothing);
+      await tapInForm(tester, const Key('entry-method-p-shared'));
+      expect(
+        inForm(find.byKey(const Key('entry-installment'))),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('할부를 켜면 회차별 금액을 미리 보여주고, 저장하면 이번 달과 뒤 달에 회차가 생긴다', (
+      tester,
+    ) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await openInstallmentForm(
+        tester,
+        entries: entries,
+        installments: installments,
+        ledger: ledgerWithNovember,
+      );
+
+      await tapInForm(tester, const Key('entry-installment'));
+      await enterInForm(tester, const Key('entry-installment-months'), '6');
+      expect(findSentence('1~6회차 200,000원'), findsOneWidget);
+      await tapInForm(tester, const Key('entry-save'));
+      await settleRoute(tester);
+
+      final draft = installments.added.single.draft;
+      expect(draft.title, '냉장고');
+      expect(draft.amount, 1200000);
+      expect(draft.months, 6);
+      expect(draft.startMonth, october);
+      expect(draft.paymentMethodId, 'p-shared');
+      expect(draft.fee, 0);
+      // 보통 추가 지출은 더하지 않는다(할부가 회차 항목을 만든다).
+      expect(entries.added, isEmpty);
+      expect(entries.monthOf(october).extraExpenses.single.amount, 200000);
+      expect(
+        entries.monthOf(const YearMonth(2026, 11)).extraExpenses.single.title,
+        '냉장고 (2/6)',
+      );
+    });
+
+    testWidgets('부분 무이자는 수수료를 유이자 회차에만 나눠 붙인다', (tester) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await openInstallmentForm(
+        tester,
+        entries: entries,
+        installments: installments,
+      );
+
+      await tapInForm(tester, const Key('entry-installment'));
+      await enterInForm(tester, const Key('entry-installment-months'), '6');
+      await enterInForm(tester, const Key('entry-installment-fee'), '30000');
+      await enterInForm(
+        tester,
+        const Key('entry-installment-free-months'),
+        '2',
+      );
+      expect(findSentence('1~2회차 200,000원 · 3~6회차 207,500원'), findsOneWidget);
+      await tapInForm(tester, const Key('entry-save'));
+      await settleRoute(tester);
+
+      expect(installments.added.single.draft.fee, 30000);
+      expect(installments.added.single.draft.freeMonths, 2);
+      expect(entries.monthOf(october).extraExpenses.single.amount, 200000);
+    });
+
+    testWidgets('개월 수가 범위 밖이면 회차별 금액을 미리 계산하지 않는다', (tester) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await openInstallmentForm(
+        tester,
+        entries: entries,
+        installments: installments,
+      );
+      await tapInForm(tester, const Key('entry-installment'));
+
+      // 36개월을 넘는 수를 그대로 넘기면 그만큼 긴 목록을 만들어 화면이 멈춘다.
+      await enterInForm(tester, const Key('entry-installment-months'), '99');
+      expect(
+        inForm(find.byKey(const Key('entry-installment-rounds'))),
+        findsNothing,
+      );
+      // 입력란은 두 자리까지만 받아서 더 큰 수는 아예 들어가지 않는다.
+      await enterInForm(
+        tester,
+        const Key('entry-installment-months'),
+        '100000000',
+      );
+      expect(
+        tester
+            .widget<TextField>(
+              inForm(find.byKey(const Key('entry-installment-months'))),
+            )
+            .controller
+            ?.text
+            .length,
+        lessThanOrEqualTo(2),
+      );
+
+      await enterInForm(tester, const Key('entry-installment-months'), '6');
+      expect(
+        inForm(find.byKey(const Key('entry-installment-rounds'))),
+        findsOneWidget,
+      );
+    });
+
+    // 오류 문구가 어느 칸 아래에 붙었는지 본다. 한 칸에만 몰면 사용자가 엉뚱한 칸을 고친다.
+    String? errorOfField(WidgetTester tester, Key key) =>
+        tester.widget<TextField>(inForm(find.byKey(key))).decoration?.errorText;
+
+    testWidgets('무이자 회차가 개월 수 이상이면 그 오류를 무이자 회차 칸 아래에 붙인다', (tester) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await openInstallmentForm(
+        tester,
+        entries: entries,
+        installments: installments,
+      );
+
+      await tapInForm(tester, const Key('entry-installment'));
+      await enterInForm(tester, const Key('entry-installment-months'), '6');
+      await enterInForm(tester, const Key('entry-installment-fee'), '30000');
+      await enterInForm(
+        tester,
+        const Key('entry-installment-free-months'),
+        '6',
+      );
+      await tapInForm(tester, const Key('entry-save'));
+
+      expect(
+        errorOfField(tester, const Key('entry-installment-free-months')),
+        keepAll('무이자 회차 수는 할부 개월 수보다 적어야 해요.'),
+      );
+      // 개월 수 칸은 멀쩡하므로 오류가 붙지 않는다.
+      expect(
+        errorOfField(tester, const Key('entry-installment-months')),
+        isNull,
+      );
+      expect(installments.added, isEmpty);
+    });
+
+    testWidgets('할부 개월 수가 비면 저장하지 않고 칸 아래에 알린다', (tester) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await openInstallmentForm(
+        tester,
+        entries: entries,
+        installments: installments,
+      );
+
+      await tapInForm(tester, const Key('entry-installment'));
+      await tapInForm(tester, const Key('entry-save'));
+
+      expect(
+        errorOfField(tester, const Key('entry-installment-months')),
+        keepAll('할부 개월 수를 2~36개월 사이로 적어 주세요.'),
+      );
+      expect(installments.added, isEmpty);
+      expect(inForm(find.byKey(const Key('entry-save'))), findsOneWidget);
+    });
+
+    testWidgets('신용카드가 아닌 결제수단으로 바꾸면 할부가 꺼진다', (tester) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await openInstallmentForm(
+        tester,
+        entries: entries,
+        installments: installments,
+      );
+
+      await tapInForm(tester, const Key('entry-installment'));
+      expect(
+        inForm(find.byKey(const Key('entry-installment-months'))),
+        findsOneWidget,
+      );
+      await tapInForm(tester, const Key('entry-method-p-account'));
+
+      expect(inForm(find.byKey(const Key('entry-installment'))), findsNothing);
+    });
+
+    testWidgets('할부 회차를 고치면 할부 그만하기가 보이고, 되돌리기로 되살아난다', (tester) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await openInstallmentForm(
+        tester,
+        entries: entries,
+        installments: installments,
+        ledger: ledgerWithNovember,
+      );
+      await tapInForm(tester, const Key('entry-installment'));
+      await enterInForm(tester, const Key('entry-installment-months'), '6');
+      await tapInForm(tester, const Key('entry-save'));
+      await settleRoute(tester);
+
+      await tester.tap(inList(find.text('냉장고 (1/6)')));
+      await settleRoute(tester);
+      expect(
+        inForm(find.byKey(const Key('entry-installment-note'))),
+        findsOneWidget,
+      );
+      expect(inForm(find.byKey(const Key('entry-trash'))), findsNothing);
+      await tapInForm(tester, const Key('entry-stop-installment'));
+      await settleRoute(tester);
+
+      expect(installments.installments, isEmpty);
+      expect(entries.monthOf(october).extraExpenses, isEmpty);
+      expect(entries.monthOf(const YearMonth(2026, 11)).extraExpenses, isEmpty);
+      expect(
+        findSentence('할부를 그만했어요. 이 달부터 남은 회차를 휴지통에 넣었어요.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('restore-entry')));
+      await settle(tester);
+
+      expect(installments.installments, hasLength(1));
+      expect(entries.monthOf(october).extraExpenses, hasLength(1));
     });
   });
 

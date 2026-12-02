@@ -5,6 +5,7 @@ import 'package:shared_ledger/domain/activity/activity_summary.dart';
 import 'package:shared_ledger/domain/repository/auth_repository.dart';
 import 'package:shared_ledger/domain/repository/entries_repository.dart';
 import 'package:shared_ledger/domain/repository/holidays_repository.dart';
+import 'package:shared_ledger/domain/repository/installments_repository.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
 import 'package:shared_ledger/domain/repository/templates_repository.dart';
@@ -14,6 +15,7 @@ import 'package:shared_ledger/domain/model/category.dart';
 import 'package:shared_ledger/domain/model/entry_edit.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
 import 'package:shared_ledger/domain/model/holidays.dart';
+import 'package:shared_ledger/domain/model/installment.dart';
 import 'package:shared_ledger/domain/model/invite.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
@@ -1611,6 +1613,248 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
   /// 뒤 달에 넣는 항목. 실제 저장소의 `laterEntryDraft`와 같다.
   static EntryDraft laterEntryOf(TemplateDraft draft, YearMonth month) =>
       _templateOf('', draft).draftFor(month);
+}
+
+/// 화면 테스트용 가짜 할부 저장소.
+///
+/// 할부를 더하거나 그만하면 잇는 가짜 항목 저장소([entries], `linkActivity`가 잇는다)의 그달 추가 지출도 같이 바꾼다.
+/// 실제 저장소의 약속을 지킨다: 쓰기는 [offline]이면 모두 실패하고, 없는 할부를 그만하면 notFound로 실패하며,
+/// 그달에 이미 있는 회차 항목(휴지통 포함)은 다시 만들지 않는다.
+class FakeInstallmentsRepository
+    with LogsActivity
+    implements InstallmentsRepository {
+  FakeInstallmentsRepository([List<Installment> initial = const []])
+    : _installments = [...initial];
+
+  final List<Installment> _installments;
+  final _changes = StreamController<void>.broadcast();
+
+  /// 그달 항목을 같이 바꿀 가짜 항목 저장소. `linkActivity`가 잇는다.
+  FakeEntriesRepository? entries;
+
+  /// 쓴 기록.
+  final added =
+      <
+        ({
+          String ledgerId,
+          InstallmentDraft draft,
+          List<YearMonth> months,
+          String uid,
+        })
+      >[];
+  final filled =
+      <({String ledgerId, YearMonth month, int count, String uid})>[];
+  final stopped =
+      <({String ledgerId, String id, List<YearMonth> months, String uid})>[];
+  final resumed =
+      <({String ledgerId, String id, List<YearMonth> months, String uid})>[];
+
+  /// 구독한 가계부 id.
+  final watched = <String>[];
+
+  /// true면 연결이 없는 것처럼 모든 쓰기가 실패한다.
+  bool offline = false;
+
+  /// true면 다음 쓰기가 [InstallmentWriteException]이 아닌 오류(권한 등)로 실패한다.
+  bool failNextWrite = false;
+
+  /// 지금 할부 목록.
+  List<Installment> get installments => List.unmodifiable(_installments);
+
+  /// 그사이 상대가 바꾼 것처럼 목록을 바꾼다. 구독 중인 곳에 다시 알린다.
+  void put(List<Installment> installments) {
+    _installments
+      ..clear()
+      ..addAll(installments);
+    _changes.add(null);
+  }
+
+  // 구독을 시작하자마자 바뀜을 듣는다.
+  @override
+  Stream<List<Installment>> watchInstallments(String ledgerId) {
+    watched.add(ledgerId);
+    return Stream.multi((controller) {
+      controller.add(installments);
+      final changes = _changes.stream.listen(
+        (_) => controller.add(installments),
+      );
+      controller.onCancel = changes.cancel;
+    });
+  }
+
+  @override
+  Future<String> add({
+    required String ledgerId,
+    required InstallmentDraft draft,
+    required List<YearMonth> months,
+    required String uid,
+    bool recordMonth = false,
+  }) async {
+    _checkOnline();
+    added.add((ledgerId: ledgerId, draft: draft, months: months, uid: uid));
+    final id = 'installment-new-${added.length}';
+    final installment = _installmentOf(id, draft);
+    put([..._installments, installment]);
+    for (final month in months) {
+      _putRound(installment, month);
+    }
+    if (recordMonth) entries?.recordMonth(ledgerId, draft.startMonth);
+    logActivity(
+      installmentActivity(ActivityAction.installmentCreate, draft),
+      uid,
+    );
+    return id;
+  }
+
+  @override
+  Future<int> fill({
+    required String ledgerId,
+    required YearMonth month,
+    required List<Installment> installments,
+    required String uid,
+    bool recordMonth = false,
+  }) async {
+    _checkOnline();
+    var count = 0;
+    for (final given in installments) {
+      // 실제처럼 서버의 지금 값을 다시 읽는다. 그사이 그만한 할부는 건너뛴다.
+      final current = _installments.where((i) => i.id == given.id).firstOrNull;
+      final round = current?.roundOf(month);
+      if (current == null || round == null) continue;
+      // 휴지통에 넣은 회차도 있는 것으로 보고 다시 만들지 않는다.
+      if (entries
+              ?.monthOf(month)
+              .extraIds
+              .contains(current.entryIdOfRound(round)) ??
+          false) {
+        continue;
+      }
+      _putRound(current, month);
+      count++;
+    }
+    if (recordMonth) entries?.recordMonth(ledgerId, month);
+    filled.add((ledgerId: ledgerId, month: month, count: count, uid: uid));
+    return count;
+  }
+
+  @override
+  Future<List<YearMonth>> stop({
+    required String ledgerId,
+    required String id,
+    required List<YearMonth> months,
+    required String uid,
+  }) async {
+    _checkOnline();
+    final installment = _existing(id);
+    stopped.add((ledgerId: ledgerId, id: id, months: months, uid: uid));
+    final trashed = [
+      for (final month in months)
+        if (installment.roundOf(month) case final round?)
+          if (entries?.liveFixed(
+                month,
+                EntryKind.extra,
+                installment.entryIdOfRound(round),
+              ) !=
+              null)
+            month,
+    ];
+    put([..._installments.where((i) => i.id != id)]);
+    for (final month in trashed) {
+      entries?.trashFixed(
+        month,
+        EntryKind.extra,
+        installment.entryIdOfRound(installment.roundOf(month)!),
+      );
+    }
+    logActivity(
+      installmentActivity(
+        ActivityAction.installmentDelete,
+        _draftOf(installment),
+      ),
+      uid,
+    );
+    return trashed;
+  }
+
+  @override
+  Future<void> resume({
+    required String ledgerId,
+    required Installment installment,
+    required List<YearMonth> months,
+    required String uid,
+  }) async {
+    _checkOnline();
+    resumed.add((
+      ledgerId: ledgerId,
+      id: installment.id,
+      months: months,
+      uid: uid,
+    ));
+    for (final month in months) {
+      if (installment.roundOf(month) case final round?) {
+        entries?.restoreFixed(
+          month,
+          EntryKind.extra,
+          installment.entryIdOfRound(round),
+        );
+      }
+    }
+    if (_installments.any((i) => i.id == installment.id)) return;
+    put([..._installments, installment]);
+    logActivity(
+      installmentActivity(
+        ActivityAction.installmentRestore,
+        _draftOf(installment),
+      ),
+      uid,
+    );
+  }
+
+  void _putRound(Installment installment, YearMonth month) {
+    final round = installment.roundOf(month);
+    final draft = installment.draftFor(month);
+    if (round == null || draft == null) return;
+    entries?.putFixed(month, installment.entryIdOfRound(round), draft);
+  }
+
+  void _checkOnline() {
+    if (failNextWrite) {
+      failNextWrite = false;
+      throw FakeFailure('write failed');
+    }
+    if (offline) {
+      throw const InstallmentWriteException(InstallmentWriteFailure.offline);
+    }
+  }
+
+  Installment _existing(String id) =>
+      _installments.where((i) => i.id == id).firstOrNull ??
+      (throw const InstallmentWriteException(InstallmentWriteFailure.notFound));
+
+  static InstallmentDraft _draftOf(Installment installment) => InstallmentDraft(
+    title: installment.title,
+    amount: installment.amount,
+    months: installment.months,
+    startMonth: installment.startMonth,
+    paymentMethodId: installment.paymentMethodId,
+    memberId: installment.memberId,
+    fee: installment.fee,
+    freeMonths: installment.freeMonths,
+  );
+
+  // 저장한 문서를 다시 읽은 것과 같은 할부. 실제 저장소는 제목 앞뒤 공백을 뺀다.
+  static Installment _installmentOf(String id, InstallmentDraft draft) =>
+      Installment(
+        id: id,
+        title: draft.title.trim(),
+        amount: draft.amount,
+        months: draft.months,
+        startMonth: draft.startMonth,
+        paymentMethodId: draft.paymentMethodId,
+        memberId: draft.memberId,
+        fee: draft.fee,
+        freeMonths: draft.freeMonths,
+      );
 }
 
 /// 화면 테스트용 가짜 변경 기록 저장소. 다른 가짜 저장소가 쓸 때 [log]로 기록을 더한다([LogsActivity]).

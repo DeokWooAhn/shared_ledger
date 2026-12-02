@@ -16,7 +16,7 @@ enum EntryKind {
   /// 추가 지출
   extra,
 
-  /// 카드 지출
+  /// 신용카드 지출
   cardBill;
 
   /// 반복 설정으로 매달 만들어지는 종류(고정 수입·고정 지출)인지.
@@ -191,7 +191,7 @@ class ExtraExpense extends LedgerEntry {
   DateTime? get date => spentOn;
 }
 
-/// 카드 지출 (이번 달 실제로 출금된 카드값 = 저번 달 카드 사용분).
+/// 신용카드 지출 (이번 달 실제로 출금된 카드값 = 저번 달 신용카드 사용분).
 class CardBill extends LedgerEntry {
   const CardBill({
     required this.id,
@@ -207,7 +207,7 @@ class CardBill extends LedgerEntry {
   @override
   final String memberId;
 
-  /// 카드 종류의 [PaymentMethod] id.
+  /// 신용카드 종류의 [PaymentMethod] id.
   final String cardId;
   @override
   final int amount;
@@ -297,7 +297,7 @@ class EntryDraft {
   /// 금액(원). 고정 지출만 비워 둘 수 있다(금액 미정).
   final int? amount;
 
-  /// 카드 지출은 쓰지 않는다.
+  /// 신용카드 지출은 쓰지 않는다.
   final String title;
 
   /// 고정 지출만 쓴다.
@@ -306,7 +306,7 @@ class EntryDraft {
   /// 고정 지출과 추가 지출만 쓴다.
   final String? paymentMethodId;
 
-  /// 카드 지출만 쓴다.
+  /// 신용카드 지출만 쓴다.
   final String? cardId;
 
   /// 받은 날·지급한 날·쓴 날·출금일. 고정 지출은 이 값이 있어야 지급 완료, 고정 수입은 받음 완료다.

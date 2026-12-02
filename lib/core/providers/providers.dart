@@ -7,6 +7,7 @@ import '../../domain/model/activity.dart';
 import '../../domain/model/auth_user.dart';
 import '../../domain/model/category.dart';
 import '../../domain/model/expense_template.dart';
+import '../../domain/model/installment.dart';
 import '../../domain/model/holidays.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/ledger_entries.dart';
@@ -101,6 +102,15 @@ final templatesProvider = StreamProvider<List<ExpenseTemplate>>((ref) {
   final ledgerId = ref.watch(currentLedgerProvider.select((l) => l?.id));
   if (ledgerId == null) return Stream.value(const []);
   return ref.watch(templateUseCasesProvider).watchTemplates(ledgerId);
+});
+
+/// 지금 가계부의 신용카드 할부. 가계부가 없으면 빈 목록.
+///
+/// 항목 입력 화면과 새 달을 채우는 홈 틀이 같이 읽어서 구독은 한 벌뿐이다.
+final installmentsProvider = StreamProvider<List<Installment>>((ref) {
+  final ledgerId = ref.watch(currentLedgerProvider.select((l) => l?.id));
+  if (ledgerId == null) return Stream.value(const []);
+  return ref.watch(installmentUseCasesProvider).watchInstallments(ledgerId);
 });
 
 /// 가계부가 있는 달(달 고르기에서 추가했거나 항목이 들어간 적 있는 달, [Ledger.months]). 오래된 것부터 정렬돼 있다.

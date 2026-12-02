@@ -1,5 +1,6 @@
 import '../model/activity.dart';
 import '../model/expense_template.dart';
+import '../model/installment.dart';
 import '../model/ledger.dart';
 import '../model/ledger_entries.dart';
 import '../model/payment_method.dart';
@@ -33,7 +34,7 @@ ActivityDraft entryActivity(
       if (before.memberId != entry.memberId) '누가',
       if (before.categoryId != entry.categoryId) '분류',
       if (before.paymentMethodId != entry.paymentMethodId) '결제수단',
-      if (before.cardId != entry.cardId) '카드',
+      if (before.cardId != entry.cardId) '신용카드',
       if (before.date != entry.date) _entryDateLabel(kind),
       if ((before.memo?.trim() ?? '') != (entry.memo?.trim() ?? '')) '메모',
     ],
@@ -85,6 +86,25 @@ ActivityDraft templateActivity(
   return ActivityDraft(
     action,
     changes.isEmpty ? summary : '$summary · ${changes.join(', ')}',
+  );
+}
+
+/// 할부를 더하거나 그만하거나 되돌린 기록. 예: `할부 '냉장고' 1,200,000원 · 6개월`,
+/// 수수료가 있으면 `할부 '냉장고' 1,200,000원 · 6개월, 수수료 30,000원`
+///
+/// 지울 할부 문서의 모양이 잘못돼 값을 읽지 못했으면 [draft]가 null이고 '할부'만 적는다.
+ActivityDraft installmentActivity(
+  ActivityAction action,
+  InstallmentDraft? draft,
+) {
+  if (draft == null) return ActivityDraft(action, '할부');
+  final detail = [
+    '${draft.months}개월',
+    if (draft.fee > 0) '수수료 ${won(draft.fee)}',
+  ].join(', ');
+  return ActivityDraft(
+    action,
+    '할부 ${_quoted(draft.title)} ${won(draft.amount)} · $detail',
   );
 }
 
@@ -166,7 +186,7 @@ String _entryKindLabel(EntryKind kind) => switch (kind) {
   EntryKind.fixedIncome => '고정 수입',
   EntryKind.planned => '고정 지출',
   EntryKind.extra => '추가 지출',
-  EntryKind.cardBill => '카드 지출',
+  EntryKind.cardBill => '신용카드 지출',
 };
 
 String _entryDateLabel(EntryKind kind) => switch (kind) {
@@ -177,7 +197,7 @@ String _entryDateLabel(EntryKind kind) => switch (kind) {
 };
 
 String _methodLabel(PaymentKind? kind) =>
-    kind == PaymentKind.card ? '카드' : '결제수단';
+    kind == PaymentKind.card ? '신용카드' : '결제수단';
 
 String _quoted(String text) => "'${text.trim()}'";
 

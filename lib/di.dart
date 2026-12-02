@@ -8,6 +8,7 @@ import 'data/activity/firestore_activity_repository.dart';
 import 'data/auth/firebase_auth_repository.dart';
 import 'data/entries/firestore_entries_repository.dart';
 import 'data/holidays/firestore_holidays_repository.dart';
+import 'data/installments/firestore_installments_repository.dart';
 import 'data/ledger/firestore_ledger_repository.dart';
 import 'data/settings/firestore_settings_repository.dart';
 import 'data/templates/firestore_templates_repository.dart';
@@ -42,6 +43,11 @@ List<Override> repositoryOverrides({
   templatesRepositoryProvider.overrideWith(
     (ref) =>
         FirestoreTemplatesRepository(firestore ?? FirebaseFirestore.instance),
+  ),
+  installmentsRepositoryProvider.overrideWith(
+    (ref) => FirestoreInstallmentsRepository(
+      firestore ?? FirebaseFirestore.instance,
+    ),
   ),
   activityRepositoryProvider.overrideWith(
     (ref) =>

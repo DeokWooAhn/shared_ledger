@@ -16,6 +16,7 @@ import 'setting_list.dart';
 String activityActionLabel(ActivityAction? action) => switch (action) {
   ActivityAction.entryCreate ||
   ActivityAction.templateCreate ||
+  ActivityAction.installmentCreate ||
   ActivityAction.categoryCreate ||
   ActivityAction.paymentMethodCreate => '추가',
   ActivityAction.entryUpdate ||
@@ -24,8 +25,8 @@ String activityActionLabel(ActivityAction? action) => switch (action) {
   ActivityAction.entryTrash => '휴지통',
   ActivityAction.entryRestore => '되살림',
   ActivityAction.entryPurge => '완전 삭제',
-  ActivityAction.templateDelete => '삭제',
-  ActivityAction.templateRestore => '되돌림',
+  ActivityAction.templateDelete || ActivityAction.installmentDelete => '삭제',
+  ActivityAction.templateRestore || ActivityAction.installmentRestore => '되돌림',
   ActivityAction.ledgerRename ||
   ActivityAction.memberRename ||
   ActivityAction.paymentMethodRename => '이름 변경',

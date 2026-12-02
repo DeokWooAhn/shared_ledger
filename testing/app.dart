@@ -27,6 +27,7 @@ Future<void> pumpApp(
   FakeSettingsRepository? settings,
   FakeEntriesRepository? entries,
   FakeTemplatesRepository? templates,
+  FakeInstallmentsRepository? installments,
   FakeActivityRepository? activity,
   FakeHolidaysRepository? holidays,
   Size size = phoneSize,
@@ -38,6 +39,7 @@ Future<void> pumpApp(
     settings: settings,
     entries: entries,
     templates: templates,
+    installments: installments,
     activity: activity,
   );
   await tester.pumpWidget(
@@ -49,6 +51,7 @@ Future<void> pumpApp(
         settingsRepositoryProvider.overrideWithValue(fakes.settings),
         entriesRepositoryProvider.overrideWithValue(fakes.entries),
         templatesRepositoryProvider.overrideWithValue(fakes.templates),
+        installmentsRepositoryProvider.overrideWithValue(fakes.installments),
         activityRepositoryProvider.overrideWithValue(fakes.activity),
         holidaysRepositoryProvider.overrideWithValue(
           holidays ?? FakeHolidaysRepository(),

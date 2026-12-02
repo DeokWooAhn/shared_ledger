@@ -4,6 +4,7 @@ import '../../domain/usecase/activity/activity_use_cases.dart';
 import '../../domain/usecase/auth/auth_use_cases.dart';
 import '../../domain/usecase/entry/entry_use_cases.dart';
 import '../../domain/usecase/holiday/holiday_use_cases.dart';
+import '../../domain/usecase/installment/installment_use_cases.dart';
 import '../../domain/usecase/ledger/ledger_use_cases.dart';
 import '../../domain/usecase/month/month_use_cases.dart';
 import '../../domain/usecase/settings/settings_use_cases.dart';
@@ -48,6 +49,13 @@ final monthUseCasesProvider = Provider<MonthUseCases>(
 
 final templateUseCasesProvider = Provider<TemplateUseCases>(
   (ref) => TemplateUseCases(ref.watch(templatesRepositoryProvider)),
+);
+
+final installmentUseCasesProvider = Provider<InstallmentUseCases>(
+  (ref) => InstallmentUseCases(
+    ref.watch(installmentsRepositoryProvider),
+    now: ref.watch(clockProvider),
+  ),
 );
 
 final activityUseCasesProvider = Provider<ActivityUseCases>(

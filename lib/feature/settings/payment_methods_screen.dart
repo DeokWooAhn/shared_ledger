@@ -23,8 +23,8 @@ class PaymentMethodsScreen extends ConsumerWidget {
     final methods = ref.watch(paymentMethodsProvider);
     return TabPage(
       header: const SubPageTitle(
-        '결제수단·카드',
-        description: '카드는 카드마다 하나씩 추가해요. 카드로 낸 돈은 다음 달 카드 지출로 빠져나가요.',
+        '결제수단·신용카드',
+        description: '신용카드는 카드마다 하나씩 추가해요. 신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요.',
       ),
       children: [
         switch (methods) {
@@ -76,7 +76,7 @@ class _PaymentMethodsContent extends ConsumerWidget {
       children: [
         if (!canWrite) const ViewOnlyNotice(),
         if (visible.isEmpty)
-          const SettingListMessage('쓸 수 있는 결제수단이 없어요. 통장이나 카드를 추가해 주세요.')
+          const SettingListMessage('쓸 수 있는 결제수단이 없어요. 통장이나 신용카드를 추가해 주세요.')
         else
           SettingCard(
             children: [
@@ -87,7 +87,7 @@ class _PaymentMethodsContent extends ConsumerWidget {
           FilledButton.tonal(
             key: const Key('add-payment-method'),
             onPressed: () => _open(context, const PaymentMethodFormArgs.add()),
-            child: const Text('결제수단·카드 추가'),
+            child: const Text('결제수단·신용카드 추가'),
           ),
         if (hidden.isNotEmpty)
           SettingCard(

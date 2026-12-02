@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/model/expense_template.dart';
+import '../../domain/model/installment.dart';
 import '../../domain/repository/entries_repository.dart';
+import '../../domain/repository/installments_repository.dart';
 import '../../domain/repository/templates_repository.dart';
 import '../../core/providers/providers.dart';
 import '../../core/providers/usecases.dart';
@@ -128,6 +130,45 @@ class EntriesNotifier extends Notifier<EntriesState> {
       );
     } on Exception catch (e) {
       debugPrint('반복 설정 되살리기 실패: $e');
+      if (!ref.mounted) return;
+      state = const EntriesState(failure: EntriesFailure.restore);
+    }
+  }
+
+  /// 그만한 신용카드 할부를 되살린다. [installment]는 그만하기 전의 할부, [months]는 그때 휴지통에 넣은 달이다.
+  ///
+  /// 지금 보는 가계부가 아니라 그만한 가계부([ledgerId])에 되돌린다. 스낵바가 떠 있는 동안 가계부를 바꾸고
+  /// 되돌리기를 눌러도 엉뚱한 가계부에 할부가 생기지 않는다.
+  /// 온라인에서만 되고, 실패는 꺼내기 실패와 같이 알린다.
+  Future<void> resumeInstallment(
+    String ledgerId,
+    Installment installment,
+    List<YearMonth> months,
+  ) async {
+    final uid = ref.read(authUserProvider).value?.uid;
+    if (state.busy || uid == null) return;
+    state = const EntriesState(restoring: true);
+    try {
+      await ref
+          .read(installmentUseCasesProvider)
+          .resumeInstallment(
+            ledgerId: ledgerId,
+            installment: installment,
+            months: months,
+            uid: uid,
+          );
+      if (!ref.mounted) return;
+      state = const EntriesState();
+    } on InstallmentWriteException catch (e) {
+      if (!ref.mounted) return;
+      state = EntriesState(
+        failure: switch (e.reason) {
+          InstallmentWriteFailure.offline => EntriesFailure.restoreOffline,
+          InstallmentWriteFailure.notFound => EntriesFailure.restoreGone,
+        },
+      );
+    } on Exception catch (e) {
+      debugPrint('할부 되살리기 실패: $e');
       if (!ref.mounted) return;
       state = const EntriesState(failure: EntriesFailure.restore);
     }

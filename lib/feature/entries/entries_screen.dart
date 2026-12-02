@@ -425,7 +425,7 @@ class _EmptyEntries extends StatelessWidget {
     final hint = !canWrite
         ? null
         : tab == EntryTab.cardBill && !hasCards
-        ? '카드 지출은 설정에서 카드를 추가한 뒤 적을 수 있어요.'
+        ? '신용카드 지출은 설정에서 신용카드를 추가한 뒤 적을 수 있어요.'
         : '+ 버튼으로 적을 수 있어요.';
     return Card(
       key: const Key('entries-empty'),
