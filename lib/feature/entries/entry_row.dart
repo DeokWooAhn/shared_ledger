@@ -78,11 +78,11 @@ Future<void> editEntryWithUndo(
           .read(entriesNotifierProvider.notifier)
           .resumeFixed(template, months),
     ),
-    InstallmentStopped(:final installment, :final months) => (
+    InstallmentStopped(:final ledgerId, :final installment, :final months) => (
       '할부를 그만했어요. 이 달부터 남은 회차를 휴지통에 넣었어요.',
       () => container
           .read(entriesNotifierProvider.notifier)
-          .resumeInstallment(installment, months),
+          .resumeInstallment(ledgerId, installment, months),
     ),
     EntrySaved() || null => (null, null),
   };

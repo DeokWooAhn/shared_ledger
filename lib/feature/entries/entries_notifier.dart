@@ -136,14 +136,17 @@ class EntriesNotifier extends Notifier<EntriesState> {
   }
 
   /// 그만한 신용카드 할부를 되살린다. [installment]는 그만하기 전의 할부, [months]는 그때 휴지통에 넣은 달이다.
+  ///
+  /// 지금 보는 가계부가 아니라 그만한 가계부([ledgerId])에 되돌린다. 스낵바가 떠 있는 동안 가계부를 바꾸고
+  /// 되돌리기를 눌러도 엉뚱한 가계부에 할부가 생기지 않는다.
   /// 온라인에서만 되고, 실패는 꺼내기 실패와 같이 알린다.
   Future<void> resumeInstallment(
+    String ledgerId,
     Installment installment,
     List<YearMonth> months,
   ) async {
     final uid = ref.read(authUserProvider).value?.uid;
-    final ledgerId = ref.read(currentLedgerProvider)?.id;
-    if (state.busy || uid == null || ledgerId == null) return;
+    if (state.busy || uid == null) return;
     state = const EntriesState(restoring: true);
     try {
       await ref

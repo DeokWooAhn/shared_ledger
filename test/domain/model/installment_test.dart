@@ -198,6 +198,31 @@ void main() {
       );
     });
 
+    test('그만할 때는 가계부 달 목록과 상관없이 남은 회차의 달을 모두 돌려준다', () {
+      // 달 목록을 아직 모으지 않은 옛 가계부에서도 뒤 달의 회차가 남지 않아야 한다.
+      expect(
+        installmentMonthsLeft(startMonth: december, months: 3, from: december),
+        [december, const YearMonth(2027, 1), const YearMonth(2027, 2)],
+      );
+      expect(
+        installmentMonthsLeft(
+          startMonth: december,
+          months: 3,
+          from: const YearMonth(2027, 1),
+        ),
+        [const YearMonth(2027, 1), const YearMonth(2027, 2)],
+      );
+      // 할부 기간 밖에서 그만하면 손댈 달이 없다.
+      expect(
+        installmentMonthsLeft(
+          startMonth: december,
+          months: 3,
+          from: const YearMonth(2027, 3),
+        ),
+        isEmpty,
+      );
+    });
+
     test('더할 때 바로 만들 달은 1회차 달과 가계부에 이미 있는 뒤 달이다', () {
       expect(
         installmentMonthsFrom(
@@ -252,6 +277,53 @@ void main() {
         InstallmentProblem.freeMonthsInvalid,
       });
       expect(problemsOf(fee: -1), {InstallmentProblem.feeNegative});
+    });
+
+    test('회차 표시까지 붙인 제목이 40자를 넘으면 막는다', () {
+      // 그달 항목 제목은 '냉장고 (3/6)'이라, 내용만 40자 안이어도 회차가 붙으면 규칙이 거부한다.
+      final ok = '가' * (entryTitleMaxLength - ' (12/12)'.length);
+      expect(
+        installmentProblemsOf(
+          months: 12,
+          fee: 0,
+          freeMonths: 0,
+          paidByCard: true,
+          title: ok,
+        ),
+        isEmpty,
+      );
+      expect(
+        installmentProblemsOf(
+          months: 12,
+          fee: 0,
+          freeMonths: 0,
+          paidByCard: true,
+          title: '$ok가',
+        ),
+        {InstallmentProblem.titleTooLongWithRound},
+      );
+      // 마지막 회차가 가장 길다. 1회차만 보면 놓친다.
+      expect(installmentRoundTitleLength('가' * 33, 12), 41);
+    });
+
+    test('수수료가 없으면 무이자 회차 수를 0으로 맞춰 저장한다', () {
+      // 수수료 칸을 지우면 무이자 회차 칸이 숨지만 옛 값은 그대로 실려 온다.
+      // 규칙은 freeMonths < months만 받으므로 그대로 두면 쓰기가 거부된다.
+      final draft = installmentDraftFor(
+        const EntryDraft(
+          kind: EntryKind.extra,
+          memberId: 'owner',
+          amount: 600000,
+          title: '소파',
+          paymentMethodId: 'p-card',
+        ),
+        startMonth: december,
+        months: 3,
+        fee: 0,
+        freeMonths: 5,
+      );
+
+      expect(draft.freeMonths, 0);
     });
 
     test('신용카드가 아니면 할부로 적을 수 없다', () {

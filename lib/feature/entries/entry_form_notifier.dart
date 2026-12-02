@@ -98,9 +98,17 @@ final class FixedEntryStopped extends EntryFormOutcome {
 }
 
 /// 신용카드 할부를 그만했다. 되돌리기에 쓸 그만하기 전의 할부와 휴지통에 넣은 달을 담는다.
+///
+/// 되돌리기는 스낵바가 떠 있는 동안 가계부를 바꿔도 **그만한 가계부**([ledgerId])에 되돌린다.
 final class InstallmentStopped extends EntryFormOutcome {
-  const InstallmentStopped({required this.installment, required this.months});
+  const InstallmentStopped({
+    required this.ledgerId,
+    required this.installment,
+    required this.months,
+  });
 
+  /// 할부를 그만한 가계부. 되돌리기는 지금 보는 가계부가 아니라 이 가계부에 되돌린다.
+  final String ledgerId;
   final Installment installment;
   final List<YearMonth> months;
 }
@@ -719,7 +727,11 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
           );
       if (!ref.mounted) return;
       state = state.withStatus(
-        outcome: InstallmentStopped(installment: installment, months: months),
+        outcome: InstallmentStopped(
+          ledgerId: ledger.id,
+          installment: installment,
+          months: months,
+        ),
       );
     } on InstallmentWriteException catch (e) {
       if (!ref.mounted) return;

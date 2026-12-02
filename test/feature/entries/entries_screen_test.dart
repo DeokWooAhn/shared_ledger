@@ -1105,6 +1105,46 @@ void main() {
       expect(entries.monthOf(october).extraExpenses.single.amount, 200000);
     });
 
+    testWidgets('개월 수가 범위 밖이면 회차별 금액을 미리 계산하지 않는다', (tester) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await openInstallmentForm(
+        tester,
+        entries: entries,
+        installments: installments,
+      );
+      await tapInForm(tester, const Key('entry-installment'));
+
+      // 36개월을 넘는 수를 그대로 넘기면 그만큼 긴 목록을 만들어 화면이 멈춘다.
+      await enterInForm(tester, const Key('entry-installment-months'), '99');
+      expect(
+        inForm(find.byKey(const Key('entry-installment-rounds'))),
+        findsNothing,
+      );
+      // 입력란은 두 자리까지만 받아서 더 큰 수는 아예 들어가지 않는다.
+      await enterInForm(
+        tester,
+        const Key('entry-installment-months'),
+        '100000000',
+      );
+      expect(
+        tester
+            .widget<TextField>(
+              inForm(find.byKey(const Key('entry-installment-months'))),
+            )
+            .controller
+            ?.text
+            .length,
+        lessThanOrEqualTo(2),
+      );
+
+      await enterInForm(tester, const Key('entry-installment-months'), '6');
+      expect(
+        inForm(find.byKey(const Key('entry-installment-rounds'))),
+        findsOneWidget,
+      );
+    });
+
     // 오류 문구가 어느 칸 아래에 붙었는지 본다. 한 칸에만 몰면 사용자가 엉뚱한 칸을 고친다.
     String? errorOfField(WidgetTester tester, Key key) =>
         tester.widget<TextField>(inForm(find.byKey(key))).decoration?.errorText;

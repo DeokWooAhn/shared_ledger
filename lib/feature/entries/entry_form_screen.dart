@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/providers.dart';
@@ -45,6 +46,8 @@ String installmentProblemMessage(InstallmentProblem problem) =>
       InstallmentProblem.feeNegative => '수수료는 0원부터 적을 수 있어요.',
       InstallmentProblem.freeMonthsInvalid => '무이자 회차 수는 할부 개월 수보다 적어야 해요.',
       InstallmentProblem.notCard => '할부는 신용카드로 낸 지출에만 적을 수 있어요.',
+      InstallmentProblem.titleTooLongWithRound =>
+        '할부는 내용 뒤에 회차가 붙어서 내용이 $entryTitleMaxLength자를 넘어요. 내용을 조금 줄여 주세요.',
     };
 
 /// 회차별 금액 한 줄. 예: `1~2회차 200,000원 · 3~6회차 207,500원`
@@ -301,9 +304,13 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     // 고치는 추가 지출이 할부 회차면 할부와 함께 그만한다. 새 추가 지출은 신용카드일 때 할부로 적을 수 있다.
     final installments = ref.watch(installmentsProvider);
     final installment = notifier.installmentOf(installments.value);
-    // 할부인지 아직 모르면 휴지통·그만하기 단추를 둘 다 숨긴다.
+    // 할부인지 아직 모르는 동안만 휴지통·그만하기 단추를 둘 다 숨긴다.
+    // 할부를 읽지 못했으면(오류) 보통 추가 지출로 보고 휴지통 단추를 보여준다. 단추가 하나도 없는 화면을 남기지 않는다.
     final installmentKnown =
-        kind != EntryKind.extra || !isEdit || installments.hasValue;
+        kind != EntryKind.extra ||
+        !isEdit ||
+        installments.hasValue ||
+        installments.hasError;
     final canAddInstallment = !isEdit && kind == EntryKind.extra && paidByCard;
     final enabled = !state.busy;
     final fields = <Widget>[
@@ -614,7 +621,12 @@ class _InstallmentFields extends StatelessWidget {
     final roundCount = int.tryParse(months.text);
     final feeAmount = parseWon(fee.text) ?? 0;
     final free = int.tryParse(freeMonths.text) ?? 0;
-    final amounts = total == null || roundCount == null
+    // 범위 밖의 개월 수로는 미리보기를 만들지 않는다. 큰 수를 적으면 그만큼 긴 목록을 만들어 화면이 멈춘다.
+    final amounts =
+        total == null ||
+            roundCount == null ||
+            roundCount < installmentMinMonths ||
+            roundCount > installmentMaxMonths
         ? const <int>[]
         : installmentRoundAmounts(
             amount: total!,
@@ -643,7 +655,9 @@ class _InstallmentFields extends StatelessWidget {
             ),
           ),
         ),
-        if (errorOf(InstallmentProblem.notCard) case final message?)
+        if (errorOf(InstallmentProblem.notCard) ??
+                errorOf(InstallmentProblem.titleTooLongWithRound)
+            case final message?)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
@@ -664,6 +678,11 @@ class _InstallmentFields extends StatelessWidget {
               controller: months,
               enabled: enabled,
               keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                // 가장 긴 할부가 36개월이라 두 자리면 넉넉하다.
+                LengthLimitingTextInputFormatter(2),
+              ],
               decoration: InputDecoration(
                 hintText: '예: 6',
                 suffixIcon: const _FieldUnit('개월'),
@@ -706,6 +725,10 @@ class _InstallmentFields extends StatelessWidget {
                 controller: freeMonths,
                 enabled: enabled,
                 keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
                 decoration: InputDecoration(
                   hintText: '부분 무이자가 아니면 비워 두세요',
                   suffixIcon: const _FieldUnit('회차'),

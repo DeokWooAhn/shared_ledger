@@ -51,9 +51,9 @@ class InstallmentFillNotifier extends Notifier<bool> {
   ///
   /// 채우는 중에 다른 달로 옮기거나 할부를 더하면 새 요청이 온다. 그동안 [installmentFillProvider]는
   /// 다시 바뀌지 않을 수 있어서 버리지 않고, 가장 최근 요청 하나만 남겨 두었다가 끝난 뒤 채운다.
+  /// 작성자는 채울 때마다 다시 읽어서, 그사이 로그인한 사람이 바뀌어도 이전 사용자로 쓰지 않는다.
   Future<void> fill(InstallmentFill fill) async {
-    final uid = ref.read(authUserProvider).value?.uid;
-    if (uid == null) return;
+    if (ref.read(authUserProvider).value?.uid == null) return;
     if (state) {
       _waiting = fill;
       return;
@@ -62,6 +62,9 @@ class InstallmentFillNotifier extends Notifier<bool> {
     var next = fill;
     try {
       while (true) {
+        // 로그인한 사람은 채울 때마다 다시 읽는다. 기다리던 요청을 이전 사용자의 uid로 쓰지 않는다.
+        final uid = ref.read(authUserProvider).value?.uid;
+        if (uid == null) break;
         await _fillOnce(next, uid);
         final waiting = _waiting;
         _waiting = null;

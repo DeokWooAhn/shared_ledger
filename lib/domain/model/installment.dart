@@ -239,6 +239,9 @@ enum InstallmentProblem {
 
   /// 할부는 신용카드 결제수단으로만 적는다.
   notCard,
+
+  /// 내용 뒤에 회차 표시가 붙으면 항목 제목이 [entryTitleMaxLength]자를 넘는다.
+  titleTooLongWithRound,
 }
 
 /// 할부 입력값을 검사한다. 문제가 없으면 빈 집합.
@@ -250,16 +253,30 @@ Set<InstallmentProblem> installmentProblemsOf({
   required int fee,
   required int freeMonths,
   required bool paidByCard,
-}) => {
-  if (months == null ||
-      months < installmentMinMonths ||
-      months > installmentMaxMonths)
-    InstallmentProblem.monthsInvalid,
-  if (fee < 0) InstallmentProblem.feeNegative,
-  if (freeMonths < 0 || (fee > 0 && months != null && freeMonths >= months))
-    InstallmentProblem.freeMonthsInvalid,
-  if (!paidByCard) InstallmentProblem.notCard,
-};
+  String title = '',
+}) {
+  final monthsOk =
+      months != null &&
+      months >= installmentMinMonths &&
+      months <= installmentMaxMonths;
+  return {
+    if (!monthsOk) InstallmentProblem.monthsInvalid,
+    if (fee < 0) InstallmentProblem.feeNegative,
+    if (freeMonths < 0 || (fee > 0 && monthsOk && freeMonths >= months))
+      InstallmentProblem.freeMonthsInvalid,
+    if (!paidByCard) InstallmentProblem.notCard,
+    if (monthsOk &&
+        installmentRoundTitleLength(title, months) > entryTitleMaxLength)
+      InstallmentProblem.titleTooLongWithRound,
+  };
+}
+
+/// [title]에 회차 표시까지 붙였을 때 가장 긴 제목(마지막 회차)의 길이. 보안 규칙처럼 UTF-16 단위로 센다.
+///
+/// 그달 항목의 제목은 `냉장고 (3/6)`이라서, 제목만 [entryTitleMaxLength] 안이어도 회차가 붙으면 넘길 수 있다.
+/// 넘기면 규칙이 그 회차 항목 쓰기를 거부하므로 저장 전에 막는다.
+int installmentRoundTitleLength(String title, int months) =>
+    '${title.trim()} ($months/$months)'.length;
 
 /// 할부 입력값 검사 결과. 항목 칸의 문제와 할부 칸의 문제를 따로 담는다.
 typedef InstallmentProblems = ({
@@ -283,6 +300,7 @@ InstallmentProblems installmentEntryProblemsOf(
     fee: fee,
     freeMonths: freeMonths,
     paidByCard: paidByCard,
+    title: draft.title,
   ),
 );
 
@@ -301,7 +319,9 @@ InstallmentDraft installmentDraftFor(
   paymentMethodId: entry.paymentMethodId ?? '',
   memberId: entry.memberId,
   fee: fee,
-  freeMonths: freeMonths,
+  // 수수료가 없으면 무이자 회차 수는 뜻이 없다. 규칙은 freeMonths < months만 받으므로 0으로 맞춘다
+  // (수수료 칸을 지우면 무이자 회차 칸이 숨어서 옛 값이 그대로 실려 올 수 있다).
+  freeMonths: fee > 0 ? freeMonths : 0,
 );
 
 /// [startMonth]부터 [months]개월 할부일 때 [month]가 몇 회차인지(1부터). 할부 기간 밖이면 null.
@@ -315,7 +335,33 @@ int? installmentRoundOf(
   return round >= 1 && round <= months ? round : null;
 }
 
-/// 할부를 더하거나 그만할 때 회차 항목을 바로 다룰 달. 오래된 달부터다.
+/// 할부가 [from]부터 남겨 둔 회차의 달. 오래된 달부터이고, 마지막 회차까지 빠짐없이 담는다.
+///
+/// 그만할 때 쓴다. 가계부의 달 목록에 없는 달에도 회차 항목이 있을 수 있어서(달 목록을 아직 모으지 않은
+/// 옛 가계부, 그사이 상대가 더한 달) 목록에 기대지 않는다. 항목이 없는 달은 저장소가 건너뛴다.
+List<YearMonth> installmentMonthsLeft({
+  required YearMonth startMonth,
+  required int months,
+  required YearMonth from,
+}) {
+  final first = installmentRoundOf(
+    from,
+    startMonth: startMonth,
+    months: months,
+  );
+  if (first == null) return const [];
+  return [
+    for (var round = first; round <= months; round++)
+      _monthAtRound(startMonth, round),
+  ];
+}
+
+YearMonth _monthAtRound(YearMonth startMonth, int round) {
+  final index = startMonth.year * 12 + startMonth.month - 1 + round - 1;
+  return YearMonth(index ~/ 12, index % 12 + 1);
+}
+
+/// 할부를 더할 때 회차 항목을 바로 만들 달. 오래된 달부터다.
 ///
 /// [from]과, 가계부에 이미 있는 달([ledgerMonths]) 가운데 [from]보다 뒤이면서 할부 기간 안인 달이다.
 /// 아직 만들지 않은 달은 그달을 열 때 채운다([installmentsMissingIn]).

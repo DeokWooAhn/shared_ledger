@@ -286,6 +286,38 @@ void main() {
       expect(entries.monthOf(november).extraExpenses, hasLength(1));
     });
 
+    test('달 목록을 아직 모으지 않은 옛 가계부에서도 뒤 달의 회차가 남지 않는다', () async {
+      // months가 null이면 그달을 채워도 달 목록에 적히지 않아서(needsToRecord가 false),
+      // 달 목록만 보고 그만하면 뒤 달의 회차 항목이 추가 지출로 남는다.
+      const legacy = Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me');
+      final installments = FakeInstallmentsRepository([saved]);
+      final entries = FakeEntriesRepository();
+      installments.entries = entries;
+      for (final month in [october, november, december]) {
+        await useCasesOf(installments).fillMonthInstallments(
+          InstallmentFill(
+            ledgerId: 'l1',
+            month: month,
+            installments: const [saved],
+          ),
+          uid: 'me',
+        );
+      }
+      expect(entries.monthOf(december).extraExpenses, hasLength(1));
+
+      final trashed = await useCasesOf(installments).stopInstallment(
+        ledger: legacy,
+        installment: saved,
+        month: october,
+        uid: 'me',
+      );
+
+      expect(trashed, [october, november, december]);
+      for (final month in [october, november, december]) {
+        expect(entries.monthOf(month).extraExpenses, isEmpty, reason: '$month');
+      }
+    });
+
     test('없는 할부를 그만하면 notFound로 실패한다', () async {
       final installments = FakeInstallmentsRepository();
 
