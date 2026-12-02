@@ -51,17 +51,17 @@ class MaestroResetTest(unittest.TestCase):
     def test_success_prepares_fixture_once(self):
         """정상 초기화에서는 재요청 없이 픽스처를 만든다."""
         result = self.run_reset([200])
-        self.assertEqual(result, dict(deletes=1, writes=7, signups=1, error=None))
+        self.assertEqual(result, dict(deletes=1, writes=8, signups=1, error=None))
 
     def test_transient_server_error_retries_only_reset(self):
         """초기화의 일시적 서버 오류는 DELETE만 다시 요청한다."""
         result = self.run_reset([500, 200])
-        self.assertEqual(result, dict(deletes=2, writes=7, signups=1, error=None))
+        self.assertEqual(result, dict(deletes=2, writes=8, signups=1, error=None))
 
     def test_cancelled_listen_retries_only_reset(self):
         """실제 에뮬레이터의 CANCELLED에 해당하는 HTTP 499도 초기화만 재시도한다."""
         result = self.run_reset([499, 200])
-        self.assertEqual(result, dict(deletes=2, writes=7, signups=1, error=None))
+        self.assertEqual(result, dict(deletes=2, writes=8, signups=1, error=None))
 
     def test_other_errors_fail_without_retry(self):
         """권한 오류 등 다른 실패는 재시도하거나 픽스처 생성으로 넘어가지 않는다."""
