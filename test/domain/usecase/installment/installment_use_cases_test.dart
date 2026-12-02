@@ -179,11 +179,7 @@ void main() {
       installments.entries = FakeEntriesRepository();
 
       final count = await useCasesOf(installments).fillMonthInstallments(
-        const InstallmentFill(
-          ledgerId: 'l1',
-          month: october,
-          installments: [saved],
-        ),
+        InstallmentFill(ledgerId: 'l1', month: october, installments: [saved]),
         uid: 'me',
       );
 
@@ -206,6 +202,14 @@ void main() {
       entries: () => ledger,
       installments: () => installments,
     );
+
+    test('채울 할부 목록은 밖에서 고칠 수 없다', () {
+      // 공급자가 내놓고 ==로 견주는 값이라, 밖에서 고치면 요청과 hashCode가 같이 바뀐다.
+      final fill = planOf();
+
+      expect(fill, isNotNull);
+      expect(() => fill!.installments.clear(), throwsUnsupportedError);
+    });
 
     test('보기 전용은 채우지 않는다', () {
       expect(planOf(canWrite: false), isNull);

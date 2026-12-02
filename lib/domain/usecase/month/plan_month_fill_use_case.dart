@@ -5,17 +5,19 @@ import '../../model/year_month.dart';
 
 /// 보고 있는 달에 반복 설정으로 채울 것.
 class PlannedFill {
-  const PlannedFill({
+  PlannedFill({
     required this.ledgerId,
     required this.month,
-    required this.templates,
+    required List<ExpenseTemplate> templates,
     this.recordMonth = false,
-  });
+  }) : templates = List.unmodifiable(templates);
 
   final String ledgerId;
   final YearMonth month;
 
-  /// 그달에 아직 그 항목(고정 지출·고정 수입)이 없는 반복 설정.
+  /// 그달에 아직 그 항목(고정 지출·고정 수입)이 없는 반복 설정. 밖에서 고칠 수 없다.
+  ///
+  /// 이 값은 공급자가 내놓고 `==`로 견줘서, 밖에서 고치면 요청과 [hashCode]가 같이 바뀐다.
   final List<ExpenseTemplate> templates;
 
   /// 채우면서 가계부의 항목 있는 달 목록에 그달을 더할지([Ledger.needsToRecord]).

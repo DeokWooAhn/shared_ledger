@@ -6,17 +6,19 @@ import '../../model/year_month.dart';
 
 /// 보고 있는 달에 할부 회차로 채울 것.
 class InstallmentFill {
-  const InstallmentFill({
+  InstallmentFill({
     required this.ledgerId,
     required this.month,
-    required this.installments,
+    required List<Installment> installments,
     this.recordMonth = false,
-  });
+  }) : installments = List.unmodifiable(installments);
 
   final String ledgerId;
   final YearMonth month;
 
-  /// 그달에 회차 항목이 아직 없는 할부.
+  /// 그달에 회차 항목이 아직 없는 할부. 밖에서 고칠 수 없다(고정 지출 채우기의 `PlannedFill.templates`와 같다).
+  ///
+  /// 이 값은 공급자가 내놓고 `==`로 견줘서, 밖에서 고치면 요청과 [hashCode]가 같이 바뀐다.
   final List<Installment> installments;
 
   /// 채우면서 가계부의 항목 있는 달 목록에 그달을 더할지([Ledger.needsToRecord]).

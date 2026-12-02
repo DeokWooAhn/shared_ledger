@@ -97,8 +97,16 @@ void main() {
 
       expect(
         fill,
-        const PlannedFill(ledgerId: 'l1', month: october, templates: [phone]),
+        PlannedFill(ledgerId: 'l1', month: october, templates: const [phone]),
       );
+    });
+
+    test('채울 반복 설정 목록은 밖에서 고칠 수 없다', () {
+      // 공급자가 내놓고 ==로 견주는 값이라, 밖에서 고치면 요청과 hashCode가 같이 바뀐다.
+      final fill = plan();
+
+      expect(fill, isNotNull);
+      expect(() => fill!.templates.clear(), throwsUnsupportedError);
     });
 
     test('달 목록에 없는 달을 채우면 그달을 달 목록에 같이 더한다', () {
@@ -149,11 +157,7 @@ void main() {
 
       expect(
         fill,
-        const PlannedFill(
-          ledgerId: 'l1',
-          month: november,
-          templates: [rent, phone],
-        ),
+        PlannedFill(ledgerId: 'l1', month: november, templates: [rent, phone]),
       );
     });
   });
@@ -162,7 +166,7 @@ void main() {
     final entries = FakeEntriesRepository();
 
     final created = await useCasesOf(entries: entries).fillMonthFromTemplates(
-      const PlannedFill(
+      PlannedFill(
         ledgerId: 'l1',
         month: november,
         templates: [rent, phone],
@@ -195,7 +199,7 @@ void main() {
       ]);
 
     final created = await useCasesOf(entries: entries).fillMonthFromTemplates(
-      const PlannedFill(
+      PlannedFill(
         ledgerId: 'l1',
         month: november,
         templates: [rent, phone],

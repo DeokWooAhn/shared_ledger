@@ -77,7 +77,7 @@ void main() {
 
       expect(
         container.read(plannedFillProvider),
-        const PlannedFill(
+        PlannedFill(
           ledgerId: 'l1',
           month: october,
           templates: [rent, insurance],
@@ -261,7 +261,7 @@ void main() {
       final container = await ready(entries: entries);
       final states = recordStates(container, monthFillNotifierProvider);
       final thisMonth = container.read(plannedFillProvider)!;
-      const nextMonth = PlannedFill(
+      final nextMonth = PlannedFill(
         ledgerId: 'l1',
         month: YearMonth(2026, 11),
         templates: [rent, insurance],
