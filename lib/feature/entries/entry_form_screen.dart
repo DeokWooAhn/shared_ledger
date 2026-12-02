@@ -305,7 +305,6 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final installmentKnown =
         kind != EntryKind.extra || !isEdit || installments.hasValue;
     final canAddInstallment = !isEdit && kind == EntryKind.extra && paidByCard;
-    final installmentProblem = state.installmentProblems.firstOrNull;
     final enabled = !state.busy;
     final fields = <Widget>[
       // 종류는 연 칸(수입·지출) 안에서만 바꾼다. 카드 지출처럼 고를 것이 하나뿐이면 누를 수 없다.
@@ -423,9 +422,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
           months: _installmentMonths,
           fee: _installmentFee,
           freeMonths: _installmentFreeMonths,
-          errorText: installmentProblem == null
-              ? null
-              : keepAll(installmentProblemMessage(installmentProblem)),
+          problems: state.installmentProblems,
           onChanged: notifier.setInstallment,
           onEdited: notifier.installmentEdited,
         ),
@@ -589,7 +586,7 @@ class _InstallmentFields extends StatelessWidget {
     required this.months,
     required this.fee,
     required this.freeMonths,
-    required this.errorText,
+    required this.problems,
     required this.onChanged,
     required this.onEdited,
   });
@@ -602,13 +599,18 @@ class _InstallmentFields extends StatelessWidget {
   final TextEditingController months;
   final TextEditingController fee;
   final TextEditingController freeMonths;
-  final String? errorText;
+
+  /// 저장할 때 걸린 할부 칸의 문제. 칸마다 자기 문제만 아래에 보여준다.
+  final Set<InstallmentProblem> problems;
   final ValueChanged<bool> onChanged;
   final VoidCallback onEdited;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    String? errorOf(InstallmentProblem problem) => problems.contains(problem)
+        ? keepAll(installmentProblemMessage(problem))
+        : null;
     final roundCount = int.tryParse(months.text);
     final feeAmount = parseWon(fee.text) ?? 0;
     final free = int.tryParse(freeMonths.text) ?? 0;
@@ -641,6 +643,17 @@ class _InstallmentFields extends StatelessWidget {
             ),
           ),
         ),
+        if (errorOf(InstallmentProblem.notCard) case final message?)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              message,
+              key: const Key('entry-installment-error'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
         if (on) ...[
           const SizedBox(height: 16),
           LabeledField(
@@ -654,7 +667,7 @@ class _InstallmentFields extends StatelessWidget {
               decoration: InputDecoration(
                 hintText: '예: 6',
                 suffixIcon: const _FieldUnit('개월'),
-                errorText: errorText,
+                errorText: errorOf(InstallmentProblem.monthsInvalid),
               ),
               textInputAction: TextInputAction.done,
               onTapOutside: (_) =>
@@ -672,9 +685,10 @@ class _InstallmentFields extends StatelessWidget {
               enabled: enabled,
               keyboardType: TextInputType.number,
               inputFormatters: const [WonInputFormatter()],
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: '무이자면 비워 두세요',
-                suffixIcon: _FieldUnit('원'),
+                suffixIcon: const _FieldUnit('원'),
+                errorText: errorOf(InstallmentProblem.feeNegative),
               ),
               textInputAction: TextInputAction.done,
               onTapOutside: (_) =>
@@ -692,9 +706,10 @@ class _InstallmentFields extends StatelessWidget {
                 controller: freeMonths,
                 enabled: enabled,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: '부분 무이자가 아니면 비워 두세요',
-                  suffixIcon: _FieldUnit('회차'),
+                  suffixIcon: const _FieldUnit('회차'),
+                  errorText: errorOf(InstallmentProblem.freeMonthsInvalid),
                 ),
                 textInputAction: TextInputAction.done,
                 onTapOutside: (_) =>

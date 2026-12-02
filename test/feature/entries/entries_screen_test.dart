@@ -9,6 +9,7 @@ import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
 import 'package:shared_ledger/domain/model/payment_method.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
+import 'package:shared_ledger/core/widget/keep_all.dart';
 import 'package:shared_ledger/feature/entries/entries_screen.dart';
 import 'package:shared_ledger/feature/entries/entry_form_screen.dart';
 import 'package:shared_ledger/feature/entries/entry_tabs.dart';
@@ -1104,6 +1105,41 @@ void main() {
       expect(entries.monthOf(october).extraExpenses.single.amount, 200000);
     });
 
+    // 오류 문구가 어느 칸 아래에 붙었는지 본다. 한 칸에만 몰면 사용자가 엉뚱한 칸을 고친다.
+    String? errorOfField(WidgetTester tester, Key key) =>
+        tester.widget<TextField>(inForm(find.byKey(key))).decoration?.errorText;
+
+    testWidgets('무이자 회차가 개월 수 이상이면 그 오류를 무이자 회차 칸 아래에 붙인다', (tester) async {
+      final entries = FakeEntriesRepository();
+      final installments = FakeInstallmentsRepository();
+      await openInstallmentForm(
+        tester,
+        entries: entries,
+        installments: installments,
+      );
+
+      await tapInForm(tester, const Key('entry-installment'));
+      await enterInForm(tester, const Key('entry-installment-months'), '6');
+      await enterInForm(tester, const Key('entry-installment-fee'), '30000');
+      await enterInForm(
+        tester,
+        const Key('entry-installment-free-months'),
+        '6',
+      );
+      await tapInForm(tester, const Key('entry-save'));
+
+      expect(
+        errorOfField(tester, const Key('entry-installment-free-months')),
+        keepAll('무이자 회차 수는 할부 개월 수보다 적어야 해요.'),
+      );
+      // 개월 수 칸은 멀쩡하므로 오류가 붙지 않는다.
+      expect(
+        errorOfField(tester, const Key('entry-installment-months')),
+        isNull,
+      );
+      expect(installments.added, isEmpty);
+    });
+
     testWidgets('할부 개월 수가 비면 저장하지 않고 칸 아래에 알린다', (tester) async {
       final entries = FakeEntriesRepository();
       final installments = FakeInstallmentsRepository();
@@ -1116,7 +1152,10 @@ void main() {
       await tapInForm(tester, const Key('entry-installment'));
       await tapInForm(tester, const Key('entry-save'));
 
-      expect(findSentence('할부 개월 수를 2~36개월 사이로 적어 주세요.'), findsOneWidget);
+      expect(
+        errorOfField(tester, const Key('entry-installment-months')),
+        keepAll('할부 개월 수를 2~36개월 사이로 적어 주세요.'),
+      );
       expect(installments.added, isEmpty);
       expect(inForm(find.byKey(const Key('entry-save'))), findsOneWidget);
     });
