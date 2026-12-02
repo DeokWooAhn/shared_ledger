@@ -24,6 +24,10 @@ Flow가 `id`로 찾는 것은 Flutter의 `Key`가 아니라 접근성 식별자(
 화면 문구는 `keepAll`이 글자 사이에 보이지 않는 U+2060을 넣으므로 `text`로 맞출 수 없다.
 그런 문구 대신 저장된 값(목록의 금액, 서버 문서)으로 확인한다.
 
+숫자 입력란 뒤에는 `hideKeyboard`를 쓰지 않는다. iOS 숫자 자판에는 닫기 키가 없어서 실패한다.
+대신 화면 맨 위 제목을 눌러 입력란의 `onTapOutside`로 초점을 푼다. 글자 자판에서는 `hideKeyboard`가 된다.
+CI의 Android 기기는 화면이 짧아 접힌 칸이 접근성 트리에 없을 수 있다. 누르기 전에 `scrollUntilVisible`로 꺼내 온다.
+
 ## 준비
 
 - 프로젝트 고정 Flutter SDK를 실행하는 fvm

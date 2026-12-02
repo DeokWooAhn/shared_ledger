@@ -40,7 +40,10 @@ tags: [smoke]
 - tapOn:
     id: entry-installment-months
 - inputText: "6"
-- hideKeyboard
+# iOS 숫자 자판에는 닫기 키가 없어 hideKeyboard가 실패한다. 화면 맨 위 제목을 눌러 닫는다
+# (입력란들의 onTapOutside가 초점을 푼다). 제목은 두 플랫폼 모두 눌러도 아무 일이 없는 자리다.
+- tapOn:
+    point: 50%,7%
 # 수수료를 적어야 부분 무이자를 정하는 칸이 나온다.
 - assertNotVisible:
     id: entry-installment-free-months
@@ -51,7 +54,8 @@ tags: [smoke]
 - tapOn:
     id: entry-installment-fee
 - inputText: "30000"
-- hideKeyboard
+- tapOn:
+    point: 50%,7%
 - scrollUntilVisible:
     element:
       id: entry-installment-free-months
@@ -60,7 +64,8 @@ tags: [smoke]
     id: entry-installment-free-months
 # 앞 1회차만 무이자면 남은 5회차가 수수료 30,000원을 6,000원씩 나눠 진다.
 - inputText: "1"
-- hideKeyboard
+- tapOn:
+    point: 50%,7%
 - scrollUntilVisible:
     element:
       id: entry-save
