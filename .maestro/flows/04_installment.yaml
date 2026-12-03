@@ -27,19 +27,20 @@ tags: [smoke]
     element:
       id: entry-method-smoke-card
     direction: DOWN
-    centerElement: true
 - assertNotVisible:
     id: entry-installment
 - tapOn:
     id: entry-method-smoke-card
 # CI 기기처럼 화면이 짧으면 할부 칸이 접힌 아래에 있어서, 누르기 전에 꺼내 온다.
-# centerElement 없이는 이름표만 걸친 잘린 노드도 '다 보임'으로 세어서, 누를 자리가
-# 입력란이 아니라 이름표가 된다(iPhone SE에서 할부 개월 수가 비어 저장됐다).
+# centerElement는 이름표와 입력란이 한 노드인 LabeledField 세 곳에만 준다. 그게 없으면
+# 이름표만 걸친 잘린 노드도 '다 보임'으로 세어서 누를 자리가 이름표가 된다
+# (iPhone SE에서 할부 개월 수가 비어 저장됐다). 칩·스위치·단추에는 주지 않는다.
+# 폼 끝이라 가운데로 보낼 수 없으면 더 밀 곳이 없는데도 스와이프를 되풀이하다 기한을 넘긴다
+# (2026-12-03 CI, 결제수단 칩이 화면에 보이는데도 24초 만에 '요소 없음'으로 실패했다).
 - scrollUntilVisible:
     element:
       id: entry-installment
     direction: DOWN
-    centerElement: true
 - tapOn:
     id: entry-installment
 - scrollUntilVisible:
