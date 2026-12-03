@@ -42,10 +42,12 @@ class WonInputFormatter extends TextInputFormatter {
     }
     // 커서 앞에 있던 숫자 개수만큼 새 글자에서 숫자를 세어 그 뒤에 커서를 둔다.
     final cursor = base.clamp(0, newValue.text.length);
+    // 앞의 0은 digits와 같은 규칙으로 센다. 0 하나만 남는 0원은 지우지 않아야
+    // 커서가 맨 앞으로 가지 않는다(거기서 5를 치면 50원이 된다).
     final before = newValue.text
         .substring(0, cursor)
         .replaceAll(RegExp('[^0-9]'), '')
-        .replaceFirst(RegExp('^0+'), '')
+        .replaceFirst(RegExp('^0+(?=[0-9])'), '')
         .length;
     var offset = 0;
     for (var seen = 0; offset < text.length && seen < before; offset++) {

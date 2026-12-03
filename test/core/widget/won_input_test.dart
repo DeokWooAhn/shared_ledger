@@ -60,6 +60,14 @@ void main() {
       expect(type('', '000').text, '0');
     });
 
+    test('0원 하나만 있으면 커서를 그 뒤에 둬서 다음 숫자가 앞에 끼어들지 않는다', () {
+      // 0을 치고 5를 치면 5원이어야 한다. 커서가 0 앞에 남으면 50원이 된다.
+      final zero = type('', '0');
+      expect(zero.text, '0');
+      expect(zero.selection.baseOffset, 1);
+      expect(type('0', '05').selection.baseOffset, 1);
+    });
+
     test('가운데 숫자를 지워도 커서는 같은 숫자 뒤에 남는다', () {
       // '1,234,567'에서 '4' 뒤의 커서로 4를 지운 경우.
       final value = type('1,234,567', '1,23,567', cursor: 4);
