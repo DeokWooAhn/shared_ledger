@@ -32,7 +32,12 @@ class WonInputFormatter extends TextInputFormatter {
     final amount = parseWon(digits);
     final text = wonInputText(amount);
     // 커서 앞에 있던 숫자 개수만큼 새 글자에서 숫자를 세어 그 뒤에 커서를 둔다.
-    final cursor = newValue.selection.baseOffset.clamp(0, newValue.text.length);
+    // 플랫폼이 선택 영역을 모른다고 알리면(-1) 맨 앞이 아니라 글자 끝에 둔다. 맨 앞으로 보내면
+    // 이어지는 지우기가 모두 무효가 되고 다음에 친 숫자가 남은 숫자 앞에 끼어든다.
+    final base = newValue.selection.baseOffset;
+    final cursor = base < 0
+        ? newValue.text.length
+        : base.clamp(0, newValue.text.length);
     final before = newValue.text
         .substring(0, cursor)
         .replaceAll(RegExp('[^0-9]'), '')

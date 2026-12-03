@@ -56,6 +56,9 @@ tags: [smoke]
     id: entry-amount
 - eraseText
 - inputText: "35700"
+# 제목처럼 금액도 입력 단계에서 확인한다. 지우기가 덜 되면 남은 숫자 앞에 새 숫자가 끼어들어
+# 저장된 뒤에야 드러난다(CI에서 35,700원 대신 357,002원이 저장됐다).
+- assertVisible: '.*35,700.*'
 - tapOn:
     id: entry-title
 - eraseText

@@ -64,5 +64,23 @@ void main() {
     test('다 지우면 빈 칸이다', () {
       expect(type('1', '').text, '');
     });
+
+    test('선택 영역을 모른다고 들어오면 커서를 맨 앞이 아니라 끝에 둔다', () {
+      // iOS에서 빠르게 지우는 동안 선택 영역이 없는(-1) 상태가 들어온다.
+      // 커서를 맨 앞에 두면 남은 지우기가 모두 무효가 되고 다음에 친 숫자가 앞에 끼어든다.
+      final value = const WonInputFormatter().formatEditUpdate(
+        const TextEditingValue(
+          text: '24',
+          selection: TextSelection.collapsed(offset: 2),
+        ),
+        const TextEditingValue(
+          text: '2',
+          selection: TextSelection.collapsed(offset: -1),
+        ),
+      );
+
+      expect(value.text, '2');
+      expect(value.selection.baseOffset, 1);
+    });
   });
 }
