@@ -15,6 +15,21 @@ TextEditingValue type(String before, String after, {int? cursor}) =>
       ),
     );
 
+// 플랫폼이 선택 영역을 모른다고(-1) 알린 것처럼 포맷터를 부르고, 글자와 커서 위치를 돌려준다.
+(String, int) noSelection(String before, String after) {
+  final value = const WonInputFormatter().formatEditUpdate(
+    TextEditingValue(
+      text: before,
+      selection: TextSelection.collapsed(offset: before.length),
+    ),
+    TextEditingValue(
+      text: after,
+      selection: const TextSelection.collapsed(offset: -1),
+    ),
+  );
+  return (value.text, value.selection.baseOffset);
+}
+
 void main() {
   group('금액 글자 읽기', () {
     test('쉼표를 빼고 원 단위 정수로 읽고, 숫자가 없으면 null이다', () {
@@ -45,6 +60,22 @@ void main() {
       expect(type('', '000').text, '0');
     });
 
+    test('앞의 0을 지우면 커서도 사라진 0만큼 당겨 둔다', () {
+      // 0만 쳤으면 0은 남으므로 커서도 그 뒤다. 맨 앞에 남으면 이어서 친 5가 50원이 된다.
+      final zero = type('', '0');
+      expect(zero.text, '0');
+      expect(zero.selection.baseOffset, 1);
+
+      // 5 앞에 친 0은 지워지므로 커서도 5 앞에 남는다. 5 뒤로 가면 이어서 친 7이 57원이 된다.
+      final dropped = type('5', '05', cursor: 1);
+      expect(dropped.text, '5');
+      expect(dropped.selection.baseOffset, 0);
+
+      // 커서가 지워진 0보다 뒤면 남은 숫자 기준으로 센다.
+      expect(type('0', '05').selection.baseOffset, 1);
+      expect(type('', '000').selection.baseOffset, 1);
+    });
+
     test('가운데 숫자를 지워도 커서는 같은 숫자 뒤에 남는다', () {
       // '1,234,567'에서 '4' 뒤의 커서로 4를 지운 경우.
       final value = type('1,234,567', '1,23,567', cursor: 4);
@@ -63,6 +94,15 @@ void main() {
 
     test('다 지우면 빈 칸이다', () {
       expect(type('1', '').text, '');
+    });
+
+    test('선택 영역을 모른다고 들어오면 커서를 맨 앞이 아니라 끝에 둔다', () {
+      // iOS에서 빠르게 지우는 동안 선택 영역이 없는(-1) 상태가 들어온다.
+      // 커서를 맨 앞에 두면 남은 지우기가 모두 무효가 되고 다음에 친 숫자가 앞에 끼어든다.
+      expect(noSelection('24', '2'), ('2', 1));
+      expect(noSelection('1,234', '123'), ('123', 3));
+      // 앞의 0을 지우는 규칙 때문에 0원만 맨 앞으로 가지 않게 한다. 거기서 5를 치면 50원이 된다.
+      expect(noSelection('09', '0'), ('0', 1));
     });
   });
 }
