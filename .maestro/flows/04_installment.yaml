@@ -81,24 +81,26 @@ tags: [smoke]
 - inputText: "1"
 - tapOn:
     id: entry-form-title
+# 저장 단추만 centerElement를 쓰지 않는다. 목록 맨 아래라 가운데로 보낼 수 없어
+# 더 밀 곳이 없는데도 18초를 헛스와이프한다(2026-12-02 CI). 단추는 커서 잘릴 일도 없다.
 - scrollUntilVisible:
     element:
       id: entry-save
     direction: DOWN
-    centerElement: true
 - tapOn:
     id: entry-save
 # 저장 직후 화면을 남긴다. CI에서만 항목이 생기지 않는 일이 있는데, 실패 캡처는 120초를 기다린 뒤라
 # 저장이 거부됐는지(스낵바) 입력이 비었는지 가릴 수 없었다. debug 폴더에 들어가 artifact로 올라간다.
 - takeScreenshot: after-save
 # 첫 회차는 할부를 넣은 달의 추가 지출로 바로 생긴다. 무이자 회차라 원금만 낸다.
-# 할부는 할부 문서와 첫 회차를 한 트랜잭션으로 쓴다. CI의 iOS 시뮬레이터는 느려서
-# 다른 Flow와 같은 서버 확인 기한(iOS 120초, 그 밖 30초)을 받는다.
+# 이 단언만 기한이 다른 Flow의 두 배다. 할부는 캐시에 먼저 쓰지 않고 서버 트랜잭션으로 쓰는데,
+# 폼을 오래 열어 두면 그사이 Firestore 리스너가 끊긴다. 쓰기는 성공해도 새 연결이 열릴 때까지
+# 목록에 오지 않는다(2026-12-02 CI, 통과한 실행도 93초. 실패한 실행은 재연결이 2초 늦었다).
 - extendedWaitUntil:
     visible:
       id: entry-title-.*
       text: 'Smoke card \(1/6\)'
-    timeout: '${typeof SERVER_VERIFY_TIMEOUT_MS === "undefined" ? 30000 : SERVER_VERIFY_TIMEOUT_MS}'
+    timeout: '${2 * (typeof SERVER_VERIFY_TIMEOUT_MS === "undefined" ? 30000 : Number(SERVER_VERIFY_TIMEOUT_MS))}'
 - tapOn:
     id: tab-home
 # 신용카드로 산 것은 이번 달 현금에서 빠져나가지 않는다. 남는 현금은 그대로다.
