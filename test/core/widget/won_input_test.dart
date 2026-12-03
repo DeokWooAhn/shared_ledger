@@ -60,12 +60,20 @@ void main() {
       expect(type('', '000').text, '0');
     });
 
-    test('0원 하나만 있으면 커서를 그 뒤에 둬서 다음 숫자가 앞에 끼어들지 않는다', () {
-      // 0을 치고 5를 치면 5원이어야 한다. 커서가 0 앞에 남으면 50원이 된다.
+    test('앞의 0을 지우면 커서도 사라진 0만큼 당겨 둔다', () {
+      // 0만 쳤으면 0은 남으므로 커서도 그 뒤다. 맨 앞에 남으면 이어서 친 5가 50원이 된다.
       final zero = type('', '0');
       expect(zero.text, '0');
       expect(zero.selection.baseOffset, 1);
+
+      // 5 앞에 친 0은 지워지므로 커서도 5 앞에 남는다. 5 뒤로 가면 이어서 친 7이 57원이 된다.
+      final dropped = type('5', '05', cursor: 1);
+      expect(dropped.text, '5');
+      expect(dropped.selection.baseOffset, 0);
+
+      // 커서가 지워진 0보다 뒤면 남은 숫자 기준으로 센다.
       expect(type('0', '05').selection.baseOffset, 1);
+      expect(type('', '000').selection.baseOffset, 1);
     });
 
     test('가운데 숫자를 지워도 커서는 같은 숫자 뒤에 남는다', () {
