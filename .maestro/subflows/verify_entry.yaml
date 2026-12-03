@@ -16,6 +16,9 @@ appId: ${APP_ID}
             EXPECTED_TITLE: ${EXPECTED_TITLE}
             EXPECTED_AMOUNT: ${EXPECTED_AMOUNT}
             EXPECTED_TRASHED: ${EXPECTED_TRASHED}
+            # 달과 결제수단을 넘기지 않는 Flow는 기본 픽스처(2026-10의 통장 지출)를 본다.
+            EXPECTED_MONTH: '${typeof EXPECTED_MONTH === "undefined" ? "" : EXPECTED_MONTH}'
+            EXPECTED_METHOD: '${typeof EXPECTED_METHOD === "undefined" ? "" : EXPECTED_METHOD}'
 - assertTrue:
     condition: ${output.entryVerified}
     label: 서버의 제목·금액·결제수단·휴지통 상태가 화면과 일치한다

@@ -559,6 +559,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                         ? '${entryKindLabel(kind)} 고치기'
                         : '항목 고치기',
                     closeKey: const Key('entry-close'),
+                    identifier: 'entry-form-title',
                   ),
                   Expanded(
                     child: ListView(
@@ -648,6 +649,8 @@ class _InstallmentFields extends StatelessWidget {
           onChanged: enabled ? onChanged : null,
           title: Text(
             '할부로 나눠 내기',
+            // 켜고 끄는 것을 Maestro가 찾을 수 있게 한다. 줄 전체가 하나의 semantics 노드로 합쳐진다.
+            semanticsIdentifier: 'entry-installment',
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w500,
             ),

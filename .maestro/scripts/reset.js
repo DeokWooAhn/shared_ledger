@@ -59,10 +59,13 @@ function put(path, data) {
   }));
 }
 var ledger = 'ledgers/' + output.ledgerId;
-put(ledger, { name: '자동화 테스트 가계부', ownerUid: user.localId, roles: {}, memberUids: [user.localId], months: ['2026-10'] });
+// 할부 회차가 다음 달에 생기는 것을 보려면 그달이 가계부의 달 목록에 있어야 머리말을 밀어 옮길 수 있다.
+put(ledger, { name: '자동화 테스트 가계부', ownerUid: user.localId, roles: {}, memberUids: [user.localId], months: ['2026-10', '2026-11'] });
 put(ledger + '/members/owner', { name: '테스트 하나' });
 put(ledger + '/members/partner', { name: '테스트 둘' });
 put(ledger + '/paymentMethods/smoke-account', { name: '테스트 통장', kind: 'account', order: 0, hidden: false });
+// 할부는 신용카드로 산 것만 넣을 수 있다.
+put(ledger + '/paymentMethods/smoke-card', { name: '테스트 신용카드', kind: 'card', order: 1, hidden: false });
 put(ledger + '/categories/smoke-spending', { name: '테스트 소비', countsAsSaving: false, order: 0, hidden: false });
 put(ledger + '/months/2026-10/incomes/smoke-income', { memberId: 'owner', title: '테스트 수입', amount: 1000000, receivedOn: '2026-10-15' });
 put(ledger + '/months/2026-10/extras/smoke-expense', { memberId: 'owner', title: '테스트 지출', amount: 23000, paymentMethodId: 'smoke-account', spentOn: '2026-10-15' });

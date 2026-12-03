@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 테스트 전용 앱을 빌드·설치하고 로컬 Firebase와 함께 기본 Flow 세 개를 실행한다.
+# 테스트 전용 앱을 빌드·설치하고 로컬 Firebase와 함께 기본 Flow 네 개를 실행한다.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
