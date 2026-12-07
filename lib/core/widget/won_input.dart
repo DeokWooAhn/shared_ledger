@@ -25,19 +25,30 @@ class WonInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final digits = newValue.text
-        .replaceAll(RegExp('[^0-9]'), '')
-        .replaceFirst(RegExp('^0+(?=[0-9])'), '');
+    final typed = newValue.text.replaceAll(RegExp('[^0-9]'), '');
+    final digits = typed.replaceFirst(RegExp('^0+(?=[0-9])'), '');
     if (digits.length > wonInputMaxDigits) return oldValue;
     final amount = parseWon(digits);
     final text = wonInputText(amount);
+    // 플랫폼이 선택 영역을 모른다고 알리면(-1) 커서를 글자 끝에 둔다. 맨 앞으로 보내면
+    // 이어지는 지우기가 모두 무효가 되고 다음에 친 숫자가 남은 숫자 앞에 끼어든다.
+    final base = newValue.selection.baseOffset;
+    if (base < 0) {
+      return TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
     // 커서 앞에 있던 숫자 개수만큼 새 글자에서 숫자를 세어 그 뒤에 커서를 둔다.
-    final cursor = newValue.selection.baseOffset.clamp(0, newValue.text.length);
-    final before = newValue.text
+    // 앞의 0을 지우면서 사라진 개수는 빼야 한다. 커서 앞의 0만 따로 지우면 경우마다 어긋난다
+    // (0 하나만 친 0원은 커서가 맨 앞에 남아 50원이 되고, 5 앞에 친 0은 커서가 5 뒤로 가 57원이 됐다).
+    final cursor = base.clamp(0, newValue.text.length);
+    final dropped = typed.length - digits.length;
+    final typedBefore = newValue.text
         .substring(0, cursor)
         .replaceAll(RegExp('[^0-9]'), '')
-        .replaceFirst(RegExp('^0+'), '')
         .length;
+    final before = (typedBefore - dropped).clamp(0, digits.length);
     var offset = 0;
     for (var seen = 0; offset < text.length && seen < before; offset++) {
       if (text[offset] != ',') seen++;

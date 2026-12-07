@@ -52,10 +52,22 @@ tags: [smoke]
     id: tab-entries
 - tapOn:
     id: entry-title-${output.entryId}
-- tapOn:
-    id: entry-amount
-- eraseText
-- inputText: "35700"
+# 금액 칸은 글자마다 쉼표를 다시 넣느라 지우는 동안 입력란과 포맷터의 상태가 어긋난다.
+# 느린 CI 기기에서는 지우기가 중간에 멈추고 새 숫자가 남은 숫자 사이에 끼어들었다
+# (24,600을 지우다 24가 남아 2,357,004원, 2가 남아 357,002원). 값이 맞을 때까지 다시 지우고 넣는다.
+# 칸을 다시 누르는 것이 중요하다. 커서가 글자 가운데 멈춰 있으면 지우기가 더 나아가지 못한다.
+- repeat:
+    times: 4
+    while:
+      notVisible: '35,700'
+    commands:
+      - tapOn:
+          id: entry-amount
+      - eraseText
+      - inputText: "35700"
+# 제목처럼 금액도 입력 단계에서 확인한다. 저장된 뒤에 드러나면 어디서 틀렸는지 가릴 수 없다.
+# 앞뒤에 숫자가 붙어도(35,700,246) 통과하지 않게 칸의 글자 전체를 맞춘다.
+- assertVisible: '35,700'
 - tapOn:
     id: entry-title
 - eraseText
