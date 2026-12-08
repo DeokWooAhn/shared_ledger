@@ -26,14 +26,6 @@ service firebase.storage {
           : (ownerSlot == 'owner' ? 'partner' : 'owner');
       }
 
-      // [userId]가 사진을 바꿀 수 있는 자리. 관리자·편집자만이고 보기 전용은 null이다.
-      // firestore.rules의 photoWriterSlot, 앱의 Ledger.canEditMemberPhoto와 같다.
-      function writerSlotOf(data, userId) {
-        return data.ownerUid == userId || data.roles.get(userId, '') == 'editor'
-          ? slotOf(data, userId)
-          : null;
-      }
-
       // 같은 가계부 구성원(보기 전용 포함)이, 지금 그 자리에 앉은 사람의, 이름표가 지금 가리키는 사진만 읽는다.
       // 지웠거나 바꿔서 포인터에서 벗어난 파일, 나간 사람이 남긴 파일, 구성원이 빈 가계부의 파일은 읽을 수 없다.
       function readsCurrentPhoto() {
@@ -48,8 +40,10 @@ service firebase.storage {
 
       // 자기 자리에, 자기 uid 경로로만 올리고 지운다. 지우기는 포인터를 따지지 않는다. 바꾸기 전 사진과
       // 이름표에 아직 잇지 못한 업로드도 앱이 정리할 수 있게 한다.
+      // 역할은 보지 않는다. 보기 전용도 자기 사진은 바꾼다(2026-12-08). firestore.rules의 ownProfileSlot,
+      // 앱의 Ledger.canEditOwnProfile과 같다.
       function writesOwnPhoto() {
-        return request.auth.uid == photoUid && writerSlotOf(ledger(), photoUid) == slot;
+        return request.auth.uid == photoUid && slotOf(ledger(), photoUid) == slot;
       }
 
       allow get: if request.auth != null && validPath() && readsCurrentPhoto();

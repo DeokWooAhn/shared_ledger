@@ -2,7 +2,7 @@ import '../../model/member.dart';
 import '../../model/name_problem.dart';
 import '../../repository/settings_repository.dart';
 
-/// [slot] 자리 이름표의 이름을 [name]으로 바꾼다. 관리자·편집자가 두 장 모두 바꿀 수 있고 온라인에서만 된다.
+/// [slot] 자리 이름표의 이름을 [name]으로 바꾼다. 자기 자리만 바꿀 수 있고(화면이 가린다) 온라인에서만 된다.
 ///
 /// 이름에 문제가 있으면 쓰지 않고 그 문제를 돌려준다([nameProblemOf]). 앞뒤 공백을 뺀 이름이 [members]의 지금 이름과 같으면 쓰지 않는다.
 /// 이름표가 생기기 전에 만든 가계부는 이름표 문서가 없어서, 화면의 역할 이름과 같아 보여도 이름표를 새로 만든다.

@@ -13,7 +13,7 @@ import '../../core/widget/wallet_glyph.dart';
 import 'invite_sheet.dart';
 import 'leave_ledger_notifier.dart';
 import 'member_photo_notifier.dart';
-import 'member_photo_sheet.dart';
+import 'profile_sheet.dart';
 import 'member_role_label.dart';
 import 'rename_notifier.dart';
 import 'rename_sheet.dart';
@@ -488,8 +488,8 @@ class _LedgerCard extends StatelessWidget {
   }
 }
 
-/// 두 사람의 이름표와 역할, 초대 코드 만들기. 관리자·편집자는 이름표를 눌러 이름을 바꾸고,
-/// 자기 자리의 '내 프로필 사진' 줄에서 사진을 바꾼다(보기 전용에게는 없다).
+/// 두 사람의 이름표와 역할, 초대 코드 만들기. 자기 자리를 누르면 '프로필 편집' 시트에서 사진과 이름을 함께 고친다.
+/// 보기 전용도 자기 자리는 고칠 수 있고, 상대 자리는 아무도 누를 수 없다.
 class _MembersSection extends StatelessWidget {
   const _MembersSection({
     required this.ledger,
@@ -543,33 +543,20 @@ class _MembersSection extends StatelessWidget {
               final memberUid? => ledger.roleOf(memberUid),
               null => null,
             },
-            onTap: canWrite
+            // 내 자리만 누를 수 있다. 상대 이름표는 그 사람 것이라 역할과 상관없이 고치지 못한다(2026-12-08).
+            onTap: ledger.canEditOwnProfile(uid, slot)
                 ? () => showSettingSheet<void>(
                     context,
-                    (_) => RenameSheet(
-                      target: MemberNameTarget(slot),
+                    (_) => ProfileSheet(
+                      args: MemberPhotoArgs(
+                        ledgerId: ledger.id,
+                        uid: uid,
+                        slot: slot,
+                      ),
                       initialName: memberIn(members, slot).name,
                     ),
                   )
                 : null,
-          ),
-        if (ledger.slotOf(uid) case final mySlot?
-            when ledger.canEditMemberPhoto(uid, mySlot))
-          SettingRow(
-            key: const Key('member-photo'),
-            inset: 16,
-            leading: const SettingIconTile(Icons.add_a_photo_outlined),
-            title: '내 프로필 사진',
-            onTap: () => showSettingSheet<void>(
-              context,
-              (_) => MemberPhotoSheet(
-                args: MemberPhotoArgs(
-                  ledgerId: ledger.id,
-                  uid: uid,
-                  slot: mySlot,
-                ),
-              ),
-            ),
           ),
       ],
     );

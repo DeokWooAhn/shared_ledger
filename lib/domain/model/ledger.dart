@@ -108,12 +108,14 @@ class Ledger {
     null => null,
   };
 
-  /// [uid]가 [slot] 자리 이름표의 프로필 사진을 넣고 바꾸고 지울 수 있는지. 관리자·편집자가 자기 자리에서만 된다.
+  /// [uid]가 [slot] 자리 이름표의 이름과 프로필 사진을 고칠 수 있는지. 자기 자리에서만 된다.
   ///
-  /// 관리자는 [ownerSlot], 편집자는 다른 자리다. 보기 전용과 구성원이 아닌 사람은 안 된다.
-  /// `firestore.rules`의 photoWriterSlot, `storage.rules`의 writerSlotOf와 같다.
-  bool canEditMemberPhoto(String uid, MemberSlot slot) =>
-      (roleOf(uid)?.canWrite ?? false) && slotOf(uid) == slot;
+  /// **역할을 보지 않는다**(2026-12-08). 보기 전용도 자기 이름과 사진은 고친다. 자기 이름표는 자기 것이고,
+  /// 아무도 못 고치면 처음 받은 이름에 갇힌다. 금액·항목을 쓰는 권한([MemberRole.canWrite])과는 별개다.
+  /// 상대 자리는 역할과 상관없이 아무도 고치지 못한다. 구성원이 아닌 사람도 안 된다.
+  /// `firestore.rules`의 ownProfileSlot, `storage.rules`의 slotOf와 같다.
+  bool canEditOwnProfile(String uid, MemberSlot slot) =>
+      roleOf(uid) != null && slotOf(uid) == slot;
 
   /// [uid]가 나가면 일어나는 일. 구성원이 아니면 null.
   LeaveOutcome? leaveOutcomeOf(String uid) => switch (roleOf(uid)) {
@@ -136,7 +138,7 @@ MemberPhotoProblem? memberPhotoProblemOf(
 }) {
   final slot = ledger.slotOf(uid);
   if (slot == null ||
-      !ledger.canEditMemberPhoto(uid, slot) ||
+      !ledger.canEditOwnProfile(uid, slot) ||
       !memberPhotoUidPattern.hasMatch(uid)) {
     return MemberPhotoProblem.notAllowed;
   }

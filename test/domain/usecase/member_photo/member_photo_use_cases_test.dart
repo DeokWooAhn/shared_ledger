@@ -64,17 +64,20 @@ void main() {
       expect(fakes.activity.logged, [memberPhotoSetActivity]);
     });
 
-    test('보기 전용이나 구성원이 아니면 올리지 않는다', () async {
+    test('보기 전용도 자기 자리에는 올리고, 구성원이 아니면 올리지 않는다', () async {
       final fakes = setUpFakes();
 
+      // 금액·항목은 못 써도 자기 이름표는 자기 것이다(2026-12-08).
       expect(
         await fakes.useCases.saveMemberPhoto(
           ledger: viewerLedger,
           uid: 'you',
           png: png,
         ),
-        MemberPhotoProblem.notAllowed,
+        isNull,
       );
+      expect(fakes.settings.photoOf('l2', MemberSlot.partner)?.uid, 'you');
+
       expect(
         await fakes.useCases.saveMemberPhoto(
           ledger: ledger,
@@ -83,7 +86,7 @@ void main() {
         ),
         MemberPhotoProblem.notAllowed,
       );
-      expect(fakes.photos.saved, isEmpty);
+      expect(fakes.photos.saved, hasLength(1));
     });
 
     test('비었거나 512 KiB보다 큰 사진은 올리지 않는다', () async {
@@ -177,7 +180,7 @@ void main() {
       expect(fakes.activity.logged, isEmpty);
     });
 
-    test('보기 전용은 지우지 못한다', () async {
+    test('보기 전용은 자기 사진을 지우고, 구성원이 아니면 지우지 못한다', () async {
       final fakes = setUpFakes();
       fakes.photos.putPhoto('l2', MemberSlot.partner, 'you', png);
 
@@ -186,9 +189,14 @@ void main() {
           ledger: viewerLedger,
           uid: 'you',
         ),
+        isNull,
+      );
+      expect(fakes.settings.photoOf('l2', MemberSlot.partner), isNull);
+
+      expect(
+        await fakes.useCases.removeMemberPhoto(ledger: ledger, uid: 'stranger'),
         MemberPhotoProblem.notAllowed,
       );
-      expect(fakes.settings.photoOf('l2', MemberSlot.partner), isNotNull);
     });
 
     test('저장소 실패는 그대로 던진다', () async {

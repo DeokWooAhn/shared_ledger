@@ -124,32 +124,30 @@ void main() {
       roles: {'partner': MemberRole.editor},
     );
 
-    test('관리자와 편집자는 자기 자리의 사진만 바꾼다', () {
+    test('관리자와 편집자는 자기 자리만 고친다', () {
+      expect(editorLedger.canEditOwnProfile('owner', MemberSlot.owner), isTrue);
       expect(
-        editorLedger.canEditMemberPhoto('owner', MemberSlot.owner),
-        isTrue,
-      );
-      expect(
-        editorLedger.canEditMemberPhoto('owner', MemberSlot.partner),
+        editorLedger.canEditOwnProfile('owner', MemberSlot.partner),
         isFalse,
       );
       expect(
-        editorLedger.canEditMemberPhoto('partner', MemberSlot.partner),
+        editorLedger.canEditOwnProfile('partner', MemberSlot.partner),
         isTrue,
       );
       expect(
-        editorLedger.canEditMemberPhoto('partner', MemberSlot.owner),
+        editorLedger.canEditOwnProfile('partner', MemberSlot.owner),
         isFalse,
       );
     });
 
-    test('보기 전용과 구성원이 아닌 사람은 어느 자리의 사진도 바꾸지 못한다', () {
+    test('보기 전용도 자기 자리는 고치고, 구성원이 아닌 사람은 어느 자리도 못 고친다', () {
+      // 보기 전용은 금액·항목을 못 쓰지만 자기 이름표는 자기 것이다(2026-12-08).
+      expect(shared.canEditOwnProfile('partner', MemberSlot.partner), isTrue);
+      expect(shared.canEditOwnProfile('partner', MemberSlot.owner), isFalse);
       for (final slot in MemberSlot.values) {
-        expect(shared.canEditMemberPhoto('partner', slot), isFalse);
-        expect(shared.canEditMemberPhoto('stranger', slot), isFalse);
+        expect(shared.canEditOwnProfile('stranger', slot), isFalse);
       }
-      // 같은 가계부의 관리자는 된다.
-      expect(shared.canEditMemberPhoto('owner', MemberSlot.owner), isTrue);
+      expect(shared.canEditOwnProfile('owner', MemberSlot.owner), isTrue);
     });
 
     test(
@@ -164,19 +162,19 @@ void main() {
         );
 
         expect(
-          handedOver.canEditMemberPhoto('partner', MemberSlot.partner),
+          handedOver.canEditOwnProfile('partner', MemberSlot.partner),
           isTrue,
         );
         expect(
-          handedOver.canEditMemberPhoto('partner', MemberSlot.owner),
+          handedOver.canEditOwnProfile('partner', MemberSlot.owner),
           isFalse,
         );
         expect(
-          handedOver.canEditMemberPhoto('newcomer', MemberSlot.owner),
+          handedOver.canEditOwnProfile('newcomer', MemberSlot.owner),
           isTrue,
         );
         expect(
-          handedOver.canEditMemberPhoto('newcomer', MemberSlot.partner),
+          handedOver.canEditOwnProfile('newcomer', MemberSlot.partner),
           isFalse,
         );
       },
@@ -204,10 +202,8 @@ void main() {
         memberPhotoProblemOf(editorLedger, 'partner', bytes: 0),
         MemberPhotoProblem.empty,
       );
-      expect(
-        memberPhotoProblemOf(shared, 'partner', bytes: 1),
-        MemberPhotoProblem.notAllowed,
-      );
+      // 보기 전용도 자기 자리는 된다.
+      expect(memberPhotoProblemOf(shared, 'partner', bytes: 1), isNull);
       expect(
         memberPhotoProblemOf(shared, 'stranger', bytes: 1),
         MemberPhotoProblem.notAllowed,
@@ -217,7 +213,7 @@ void main() {
     test('지울 때(크기 없음)는 권한만 본다', () {
       expect(memberPhotoProblemOf(editorLedger, 'owner'), isNull);
       expect(
-        memberPhotoProblemOf(shared, 'partner'),
+        memberPhotoProblemOf(shared, 'stranger'),
         MemberPhotoProblem.notAllowed,
       );
     });
@@ -225,7 +221,7 @@ void main() {
     test('경로에 쓸 수 없는 모양의 uid는 관리자여도 사진을 올리지 못한다(규칙이 받지 않는다)', () {
       const slashed = Ledger(id: 'l3', name: '우리 가계부', ownerUid: 'bad/uid');
 
-      expect(slashed.canEditMemberPhoto('bad/uid', MemberSlot.owner), isTrue);
+      expect(slashed.canEditOwnProfile('bad/uid', MemberSlot.owner), isTrue);
       expect(
         memberPhotoProblemOf(slashed, 'bad/uid', bytes: 1),
         MemberPhotoProblem.notAllowed,
