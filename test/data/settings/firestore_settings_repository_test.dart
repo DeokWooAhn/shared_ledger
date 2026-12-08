@@ -76,11 +76,54 @@ void main() {
   group('Firestore 문서 읽기', () {
     test('이름표는 owner·partner id만 읽고, 모르는 id나 이름 없는 문서는 건너뛴다', () {
       expect(
-        memberFromFirestore('partner', {'name': '바다'}),
+        memberFromFirestore('l1', 'partner', {'name': '바다'}),
         const Member(slot: MemberSlot.partner, name: '바다'),
       );
-      expect(memberFromFirestore('third', {'name': '셋째'}), isNull);
-      expect(memberFromFirestore('owner', {'name': 3}), isNull);
+      expect(memberFromFirestore('l1', 'third', {'name': '셋째'}), isNull);
+      expect(memberFromFirestore('l1', 'owner', {'name': 3}), isNull);
+    });
+
+    const revision = '0123456789abcdef0123456789abcdef';
+
+    test('이름표의 사진 포인터는 읽은 가계부 id를 붙여 읽는다', () {
+      expect(
+        memberFromFirestore('l1', 'owner', {
+          'name': '하늘',
+          'photo': {'uid': 'sky_1-A', 'revision': revision},
+        }),
+        const Member(
+          slot: MemberSlot.owner,
+          name: '하늘',
+          photo: MemberPhoto(
+            ledgerId: 'l1',
+            uid: 'sky_1-A',
+            revision: revision,
+          ),
+        ),
+      );
+    });
+
+    test('사진 포인터가 없거나 모양이 다르면 사진 없이 이름만 읽는다', () {
+      for (final photo in <Object?>[
+        null,
+        'https://example.com/avatar.png',
+        'ledger-profile-images/l1/owner/sky/$revision/avatar.png',
+        <String, Object?>{},
+        {'uid': 'sky'},
+        {'revision': revision},
+        {'uid': 'sky', 'revision': revision, 'url': 'https://example.com'},
+        {'uid': 'sky', 'revision': revision.toUpperCase()},
+        {'uid': 'sky', 'revision': revision.substring(1)},
+        {'uid': 'sky/other', 'revision': revision},
+        {'uid': 'sky', 'revision': 12345},
+        {'uid': 3, 'revision': revision},
+      ]) {
+        expect(
+          memberFromFirestore('l1', 'owner', {'name': '하늘', 'photo': photo}),
+          const Member(slot: MemberSlot.owner, name: '하늘'),
+          reason: '$photo',
+        );
+      }
     });
 
     test('분류는 저축 여부가 true일 때만 저축으로 보고, 이름이 없으면 건너뛴다', () {
@@ -167,12 +210,39 @@ void main() {
       expectCreatedBy(data, 'me');
     });
 
-    test('이름표 이름을 바꿀 때는 이름과 고친 기록만 쓴다', () {
+    test('이름표 이름을 바꿀 때는 이름과 고친 기록만 쓴다(사진은 건드리지 않는다)', () {
       final data = memberRenameUpdate(' 바다 ', uid: 'me');
 
       expect(data.keys.toSet(), {'name', ...edited});
       expect(data['name'], '바다');
       expectUpdatedBy(data, 'me');
+    });
+
+    const revision = '0123456789abcdef0123456789abcdef';
+
+    test('사진을 바꿀 때는 내 uid와 revision 두 키의 포인터와 고친 기록만 쓴다', () {
+      final data = memberPhotoSetUpdate(revision, uid: 'me');
+
+      expect(data.keys.toSet(), {'photo', ...edited});
+      expect(data['photo'], {'uid': 'me', 'revision': revision});
+      expectUpdatedBy(data, 'me');
+    });
+
+    test('사진을 지울 때는 null이 아니라 필드 지우기와 고친 기록만 쓴다', () {
+      final data = memberPhotoRemoveUpdate(uid: 'me');
+
+      expect(data.keys.toSet(), {'photo', ...edited});
+      expect(data['photo'], FieldValue.delete());
+      expectUpdatedBy(data, 'me');
+    });
+
+    test('이름표가 없던 가계부에서는 이름·사진·기록 필드로 이름표를 처음 만든다', () {
+      final data = newMemberPhotoData(' 관리자 ', revision, uid: 'me');
+
+      expect(data.keys.toSet(), {'name', 'photo', ...audit});
+      expect(data['name'], '관리자');
+      expect(data['photo'], {'uid': 'me', 'revision': revision});
+      expectCreatedBy(data, 'me');
     });
 
     test('새 분류는 규칙이 받는 필드(이름·저축 집계·순서)만 담는다', () {

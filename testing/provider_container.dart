@@ -20,6 +20,7 @@ Duration? noRetry(int retryCount, Object error) => null;
 /// 쓰기를 하는 가짜 저장소들이 같은 변경 기록 저장소에 기록을 남기게 잇는다. 넘기지 않은 것은 새로 만든다.
 ({
   FakeSettingsRepository settings,
+  FakeMemberPhotoRepository memberPhotos,
   FakeEntriesRepository entries,
   FakeTemplatesRepository templates,
   FakeInstallmentsRepository installments,
@@ -28,6 +29,7 @@ Duration? noRetry(int retryCount, Object error) => null;
 linkActivity({
   FakeLedgerRepository? ledgers,
   FakeSettingsRepository? settings,
+  FakeMemberPhotoRepository? memberPhotos,
   FakeEntriesRepository? entries,
   FakeTemplatesRepository? templates,
   FakeInstallmentsRepository? installments,
@@ -35,6 +37,7 @@ linkActivity({
 }) {
   final linked = (
     settings: settings ?? FakeSettingsRepository(),
+    memberPhotos: memberPhotos ?? FakeMemberPhotoRepository(),
     entries: entries ?? FakeEntriesRepository(),
     templates: templates ?? FakeTemplatesRepository(),
     installments: installments ?? FakeInstallmentsRepository(),
@@ -43,12 +46,15 @@ linkActivity({
   for (final fake in <LogsActivity>[
     ?ledgers,
     linked.settings,
+    linked.memberPhotos,
     linked.entries,
     linked.templates,
     linked.installments,
   ]) {
     fake.activity ??= linked.activity;
   }
+  // 사진 포인터는 이름표에 있다(실제는 같은 이름표 문서).
+  linked.memberPhotos.settings ??= linked.settings;
   // 항목을 더하면 가계부의 항목 있는 달 목록도 같이 바뀐다(실제는 같은 일괄 쓰기).
   linked.entries.ledgers ??= ledgers;
   // 고정 지출을 더하거나 그만하면 그달 항목도 같이 바뀐다(실제는 같은 트랜잭션).
@@ -67,6 +73,7 @@ ProviderContainer createContainer({
   FakeAuthRepository? auth,
   FakeLedgerRepository? ledgers,
   FakeSettingsRepository? settings,
+  FakeMemberPhotoRepository? memberPhotos,
   FakeEntriesRepository? entries,
   FakeTemplatesRepository? templates,
   FakeInstallmentsRepository? installments,
@@ -80,6 +87,7 @@ ProviderContainer createContainer({
   final fakes = linkActivity(
     ledgers: ledgerFake,
     settings: settings,
+    memberPhotos: memberPhotos,
     entries: entries,
     templates: templates,
     installments: installments,
@@ -91,6 +99,7 @@ ProviderContainer createContainer({
       authRepositoryProvider.overrideWithValue(auth ?? FakeAuthRepository()),
       ledgerRepositoryProvider.overrideWithValue(ledgerFake),
       settingsRepositoryProvider.overrideWithValue(fakes.settings),
+      memberPhotoRepositoryProvider.overrideWithValue(fakes.memberPhotos),
       entriesRepositoryProvider.overrideWithValue(fakes.entries),
       templatesRepositoryProvider.overrideWithValue(fakes.templates),
       installmentsRepositoryProvider.overrideWithValue(fakes.installments),

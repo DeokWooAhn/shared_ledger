@@ -46,6 +46,10 @@ dependencies:
   rxdart: ^0.28.0
   # 앱 테마(라이트·다크·시스템)를 기기에 저장한다. 가계부 데이터와 달리 기기마다 따로 둔다.
   shared_preferences: ^2.5.6
+  # 구성원 프로필 사진을 가계부 구성원만 읽을 수 있게 올리고 받는다. firebase_core 4.x 세대와 맞는 13.x.
+  firebase_storage: ^13.6.0
+  # 설정 탭에서 프로필 사진을 사진 보관함에서 고른다(Android는 시스템 사진 선택기라 저장소 권한이 없다).
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

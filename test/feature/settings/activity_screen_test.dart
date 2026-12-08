@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_ledger/domain/activity/activity_summary.dart';
 import 'package:shared_ledger/domain/model/activity.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/category.dart';
@@ -214,6 +215,34 @@ void main() {
       expect(inRow('partner', find.text('휴지통')), findsOneWidget);
     });
 
+    testWidgets('프로필 사진을 바꾸거나 지운 기록은 누가 했는지와 사진 변경·삭제로 보인다', (tester) async {
+      final activity = FakeActivityRepository([
+        Activity(
+          id: 'photo-set',
+          actorUid: 'partner-uid',
+          action: ActivityAction.memberPhotoSet,
+          summary: memberPhotoSetActivity.summary,
+          at: DateTime(2026, 10, 14, 20),
+        ),
+        Activity(
+          id: 'photo-remove',
+          actorUid: 'me',
+          action: ActivityAction.memberPhotoRemove,
+          summary: memberPhotoRemoveActivity.summary,
+          at: DateTime(2026, 10, 14, 21),
+        ),
+      ]);
+      await pumpActivityApp(tester, activity: activity);
+      await openActivity(tester);
+
+      expect(inRow('photo-set', find.text('바다')), findsOneWidget);
+      expect(inRow('photo-set', find.text('사진 변경')), findsOneWidget);
+      expect(inRow('photo-set', findSentence('프로필 사진 변경')), findsOneWidget);
+      expect(inRow('photo-remove', find.text('하늘')), findsOneWidget);
+      expect(inRow('photo-remove', find.text('사진 삭제')), findsOneWidget);
+      expect(inRow('photo-remove', findSentence('프로필 사진 삭제')), findsOneWidget);
+    });
+
     testWidgets('서버에 닿기 전 기록은 오늘 맨 위에 올리는 중으로 보인다', (tester) async {
       final activity = FakeActivityRepository([
         Activity(
@@ -377,6 +406,20 @@ void main() {
       expect(activityTimeLabel(DateTime(2026, 10, 15, 9, 30)), '오전 9:30');
       expect(activityTimeLabel(DateTime(2026, 10, 15, 12)), '오후 12:00');
       expect(activityTimeLabel(DateTime(2026, 10, 15, 21, 30)), '오후 9:30');
+    });
+
+    test('프로필 사진 기록은 사진 변경·사진 삭제로 표시하고, 요약에는 이름이나 파일 경로를 적지 않는다', () {
+      expect(activityActionLabel(ActivityAction.memberPhotoSet), '사진 변경');
+      expect(activityActionLabel(ActivityAction.memberPhotoRemove), '사진 삭제');
+      expect(memberPhotoSetActivity.summary, '프로필 사진 변경');
+      expect(memberPhotoRemoveActivity.summary, '프로필 사진 삭제');
+      // Firestore action 값은 규칙의 '영문.영문' 형식이다.
+      expect(ActivityAction.memberPhotoSet.code, 'member.photoSet');
+      expect(ActivityAction.memberPhotoRemove.code, 'member.photoRemove');
+      expect(
+        ActivityAction.fromCode('member.photoSet'),
+        ActivityAction.memberPhotoSet,
+      );
     });
 
     test('모르는 동작은 변경으로 표시한다', () {

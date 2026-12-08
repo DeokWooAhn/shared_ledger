@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:shared_ledger/domain/repository/activity_repository.dart';
 import 'package:shared_ledger/domain/activity/activity_summary.dart';
@@ -7,6 +8,7 @@ import 'package:shared_ledger/domain/repository/entries_repository.dart';
 import 'package:shared_ledger/domain/repository/holidays_repository.dart';
 import 'package:shared_ledger/domain/repository/installments_repository.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
+import 'package:shared_ledger/domain/repository/member_photo_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
 import 'package:shared_ledger/domain/repository/templates_repository.dart';
 import 'package:shared_ledger/domain/repository/theme_mode_repository.dart';
@@ -417,6 +419,7 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
 }
 
 /// 화면 테스트용 가짜 설정 저장소. 어느 가계부를 물어도 같은 설정을 돌려준다.
+/// 이름표의 프로필 사진만 가계부·자리마다 따로 둔다([photoOf], [setPhoto]). 이름을 바꿔도 사진은 그대로다.
 ///
 /// 실제 저장소처럼 쓰기는 모두 [offline]이면 [SettingsWriteFailure.offline]으로 실패하고,
 /// 없는 분류·결제수단을 고치면 [SettingsWriteFailure.notFound]로 실패한다. 이름표는 없으면 새로 만든다.
@@ -442,6 +445,9 @@ class FakeSettingsRepository with LogsActivity implements SettingsRepository {
   final List<Category> _categories;
   final List<PaymentMethod> _paymentMethods;
   final _changes = StreamController<void>.broadcast();
+
+  // 가계부·자리별 사진 포인터. 값이 null이면 그 가계부에서 사진을 지운 것이다(넘겨받은 이름표의 사진보다 앞선다).
+  final _photos = <(String, MemberSlot), MemberPhoto?>{};
 
   /// 구독한 가계부 id. 읽기 비용을 확인할 때 쓴다.
   final watched = <String>[];
@@ -500,7 +506,36 @@ class FakeSettingsRepository with LogsActivity implements SettingsRepository {
 
   @override
   Stream<List<Member>> watchMembers(String ledgerId) =>
-      _watch(ledgerId, () => members);
+      _watch(ledgerId, () => membersOf(ledgerId));
+
+  /// [ledgerId] 가계부의 이름표. 그 가계부에서 바꾼 사진을 붙인다.
+  List<Member> membersOf(String ledgerId) => [
+    for (final member in _members)
+      if (_photos.containsKey((ledgerId, member.slot)))
+        Member(
+          slot: member.slot,
+          name: member.name,
+          photo: _photos[(ledgerId, member.slot)],
+        )
+      else
+        member,
+  ];
+
+  /// [ledgerId] 가계부의 [slot] 이름표가 가리키는 사진.
+  MemberPhoto? photoOf(String ledgerId, MemberSlot slot) =>
+      membersOf(ledgerId).where((m) => m.slot == slot).firstOrNull?.photo;
+
+  /// [ledgerId] 가계부의 [slot] 이름표가 [photo]를 가리키게 한다(null이면 사진 없음). 상대가 바꾼 것처럼 쓸 수도 있다.
+  /// 이름표가 없으면 실제처럼 역할 이름으로 만든다. 구독 중인 곳에 다시 알린다.
+  void setPhoto(String ledgerId, MemberSlot slot, MemberPhoto? photo) {
+    if (!_members.any((m) => m.slot == slot)) {
+      _members
+        ..add(Member(slot: slot, name: memberIn(const [], slot).name))
+        ..sort((a, b) => a.slot.index.compareTo(b.slot.index));
+    }
+    _photos[(ledgerId, slot)] = photo;
+    _changes.add(null);
+  }
 
   @override
   Stream<List<Category>> watchCategories(String ledgerId) =>
@@ -748,6 +783,159 @@ class FakeSettingsRepository with LogsActivity implements SettingsRepository {
   static T _existing<T>(List<T> items, bool Function(T) test) =>
       items.where(test).firstOrNull ??
       (throw const SettingsWriteException(SettingsWriteFailure.notFound));
+}
+
+/// 화면 테스트용 가짜 프로필 사진 저장소. 사진 포인터는 [settings]의 이름표에 두고(구독 중인 곳에 바로 보인다),
+/// 사진 파일(바이트)은 가계부·자리·올린 사람·revision마다 따로 둔다.
+///
+/// 실제 약속을 지킨다: 쓰기는 [offline]이면 [MemberPhotoWriteFailure.offline]으로 실패하고 아무것도 바꾸지 않는다.
+/// 사진을 바꾸면 바꾸기 전 내 파일을 지우고, 지우기는 이름표에서 먼저 지운 뒤 내 파일을 지운다. 이미 사진이 없으면
+/// 지우기가 아무것도 쓰지 않는다(변경 기록도 없다). 파일이 없으면 받기는 null이다.
+/// 기록은 `saved`·`removed`·`downloads`, 지금 파일은 [fileOf]. 진행을 붙잡으려면 [holdWrite]·[holdDownload].
+class FakeMemberPhotoRepository
+    with LogsActivity
+    implements MemberPhotoRepository {
+  FakeMemberPhotoRepository({this.settings});
+
+  /// 사진 포인터를 두는 이름표. `linkActivity`가 같은 가짜 설정 저장소로 잇는다.
+  FakeSettingsRepository? settings;
+
+  final _files = <(String, MemberSlot, String, String), Uint8List>{};
+  var _revisions = 0;
+
+  /// true면 연결이 없는 것처럼 쓰기가 모두 실패한다.
+  bool offline = false;
+
+  /// 값을 넣으면 다음 쓰기 하나가 이 실패로 끝난다(권한이 바뀐 것 등).
+  MemberPhotoWriteFailure? nextFailure;
+
+  /// 값을 넣으면 다음 사진 바꾸기 하나가 이름표를 새 사진으로 바꾼 뒤 이 실패로 끝난다(응답을 잃은 커밋이 확정된 경우).
+  MemberPhotoWriteFailure? nextFailureAfterSave;
+
+  /// true면 다음 쓰기가 [MemberPhotoWriteException]이 아닌 오류로 실패한다.
+  bool failNextWrite = false;
+
+  /// true면 다음 받기가 연결 문제처럼 실패한다.
+  bool failNextDownload = false;
+
+  /// 값을 넣으면 쓰기·받기가 이것이 끝나기를 기다린다.
+  Future<void>? holdWrite;
+  Future<void>? holdDownload;
+
+  final saved = <({String ledgerId, MemberSlot slot, String uid, int bytes})>[];
+  final removed = <({String ledgerId, MemberSlot slot, String uid})>[];
+
+  /// 받기를 부른 사진(다운로드 수를 셀 때).
+  final downloads = <MemberPhoto>[];
+
+  FakeSettingsRepository get _settings =>
+      settings ?? (throw StateError('settings를 잇지 않았다(linkActivity)'));
+
+  static (String, MemberSlot, String, String) _key(
+    MemberSlot slot,
+    MemberPhoto photo,
+  ) => (photo.ledgerId, slot, photo.uid, photo.revision);
+
+  /// [slot] 자리의 [photo] 파일. 없으면(지웠거나 처음부터 없음) null.
+  Uint8List? fileOf(MemberSlot slot, MemberPhoto photo) =>
+      _files[_key(slot, photo)];
+
+  /// 남아 있는 파일 수.
+  int get fileCount => _files.length;
+
+  /// 상대가 사진을 올린 것처럼 [ledgerId] 가계부의 [slot] 자리에 [uid]의 사진 [bytes]를 넣고 이름표가 가리키게 한다.
+  MemberPhoto putPhoto(
+    String ledgerId,
+    MemberSlot slot,
+    String uid,
+    Uint8List bytes,
+  ) {
+    final photo = MemberPhoto(
+      ledgerId: ledgerId,
+      uid: uid,
+      revision: _newRevision(),
+    );
+    _files[_key(slot, photo)] = bytes;
+    _settings.setPhoto(ledgerId, slot, photo);
+    return photo;
+  }
+
+  /// 포인터는 남기고 파일만 없앤다(지워졌거나 올리다 만 경우).
+  void dropFile(MemberSlot slot, MemberPhoto photo) =>
+      _files.remove(_key(slot, photo));
+
+  String _newRevision() => (_revisions++).toRadixString(16).padLeft(32, '0');
+
+  @override
+  Future<Uint8List?> download({
+    required MemberSlot slot,
+    required MemberPhoto photo,
+  }) async {
+    downloads.add(photo);
+    await holdDownload;
+    if (failNextDownload) {
+      failNextDownload = false;
+      throw FakeFailure('download failed');
+    }
+    return _files[_key(slot, photo)];
+  }
+
+  @override
+  Future<void> save({
+    required String ledgerId,
+    required MemberSlot slot,
+    required Uint8List png,
+    required String uid,
+  }) async {
+    await holdWrite;
+    _checkWrite();
+    saved.add((ledgerId: ledgerId, slot: slot, uid: uid, bytes: png.length));
+    final before = _settings.photoOf(ledgerId, slot);
+    final photo = MemberPhoto(
+      ledgerId: ledgerId,
+      uid: uid,
+      revision: _newRevision(),
+    );
+    _files[_key(slot, photo)] = png;
+    logActivity(memberPhotoSetActivity, uid);
+    _settings.setPhoto(ledgerId, slot, photo);
+    if (nextFailureAfterSave case final failure?) {
+      // 실패를 알렸으니 실제 저장소처럼 바꾸기 전 파일은 지우지 않는다.
+      nextFailureAfterSave = null;
+      throw MemberPhotoWriteException(failure);
+    }
+    if (before != null && before.uid == uid) _files.remove(_key(slot, before));
+  }
+
+  @override
+  Future<void> remove({
+    required String ledgerId,
+    required MemberSlot slot,
+    required String uid,
+  }) async {
+    await holdWrite;
+    _checkWrite();
+    final before = _settings.photoOf(ledgerId, slot);
+    if (before == null) return;
+    removed.add((ledgerId: ledgerId, slot: slot, uid: uid));
+    logActivity(memberPhotoRemoveActivity, uid);
+    _settings.setPhoto(ledgerId, slot, null);
+    if (before.uid == uid) _files.remove(_key(slot, before));
+  }
+
+  void _checkWrite() {
+    if (failNextWrite) {
+      failNextWrite = false;
+      throw FakeFailure('photo write failed');
+    }
+    if (nextFailure case final failure?) {
+      nextFailure = null;
+      throw MemberPhotoWriteException(failure);
+    }
+    if (offline) {
+      throw const MemberPhotoWriteException(MemberPhotoWriteFailure.offline);
+    }
+  }
 }
 
 /// 화면 테스트용 가짜 항목 저장소. 넣어 둔 달의 항목을 돌려주고, 없는 달은 빈 달이다.

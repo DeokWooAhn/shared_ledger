@@ -225,10 +225,68 @@ service cloud.firestore {
         }
 
         // 이름표는 두 사람 몫 두 장뿐이다: owner(관리자), partner(초대로 들어온 사람). 이름은 1~10자.
+        // 앱의 newMemberData·newMemberPhotoData(lib/data/settings/firestore_settings_repository.dart)와 같은 필드만 받는다.
         function validMember() {
-          let name = request.resource.data.get('name', null);
+          let data = request.resource.data;
+          let name = data.get('name', null);
           return settings != 'members'
-            || (docId in ['owner', 'partner'] && name is string && name.size() >= 1 && name.size() <= 10);
+            || (docId in ['owner', 'partner']
+              && data.keys().hasOnly(['name', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'photo'])
+              && name is string && name.size() >= 1 && name.size() <= 10
+              && validMemberPhoto());
+        }
+
+        // 프로필 사진 포인터(2026-12-08): 없거나 {uid, revision} 두 키만. uid는 Storage 경로 조각이 되는 사진 올린 사람,
+        // revision은 사진을 바꿀 때마다 새로 만드는 32자리 소문자 16진수다. URL·경로 문자열·null은 받지 않는다.
+        // 파일은 Storage의 ledger-profile-images/{ledgerId}/{자리}/{uid}/{revision}/avatar.png(storage.rules).
+        function validMemberPhoto() {
+          let data = request.resource.data;
+          return !('photo' in data)
+            || (data.photo is map
+              && data.photo.keys().hasOnly(['uid', 'revision'])
+              && data.photo.keys().hasAll(['uid', 'revision'])
+              && data.photo.uid is string
+              && data.photo.uid.matches('^[A-Za-z0-9_-]{1,128}$')
+              && data.photo.revision is string
+              && data.photo.revision.matches('^[0-9a-f]{32}$'));
+        }
+
+        // [ledger]에서 [userId]가 앉은 이름표 자리 가운데 사진을 바꿀 수 있는 자리. 관리자는 ownerSlot(없으면 owner),
+        // 편집자는 다른 자리다. 보기 전용과 구성원이 아닌 사람(구성원이 빈 가계부의 옛 관리자 포함)은 null이다.
+        // 앱의 Ledger.canEditMemberPhoto와 같다. storage.rules의 writerSlotOf도 같은 계산이다.
+        function photoWriterSlot(ledger, userId) {
+          let ownerSlot = ledger.get('ownerSlot', 'owner');
+          return !(userId in ledger.memberUids) ? null
+            : ledger.ownerUid == userId ? ownerSlot
+            : ledger.roles.get(userId, '') == 'editor' ? (ownerSlot == 'owner' ? 'partner' : 'owner')
+            : null;
+        }
+
+        function editsOwnPhoto(ledger) {
+          return signedIn() && photoWriterSlot(ledger, uid()) == docId;
+        }
+
+        // 사진이 있는 이름표를 새로 만들 때(이름표가 없던 옛 가계부, 새 가계부를 만드는 일괄 쓰기): 쓴 뒤의 가계부에서
+        // 자기 자리이고 포인터의 uid가 나여야 한다.
+        function createsMemberPhoto() {
+          let data = request.resource.data;
+          return settings != 'members'
+            || !('photo' in data)
+            || (data.photo.uid == uid() && editsOwnPhoto(ledgerDataAfter(ledgerId)));
+        }
+
+        // 사진을 넣거나 바꾸거나 지울 때: 자기 자리에서만, 사진과 수정 기록만 바꾼다. 넣을 때는 포인터의 uid가 나이고,
+        // 쓴 뒤의 가계부에서도 자기 자리여야 한다. 사진을 건드리지 않는 이름 바꾸기는 지금처럼 두 자리 모두 된다.
+        // 나간 사람이 남긴 포인터는 그 자리에 새로 들어온 사람이 자기 사진으로 바꿀 수 있다.
+        function updatesMemberPhoto() {
+          let after = request.resource.data;
+          let changed = after.diff(resource.data).affectedKeys();
+          return settings != 'members'
+            || !changed.hasAny(['photo'])
+            || (changed.hasOnly(['photo', 'updatedBy', 'updatedAt'])
+              && editsOwnPhoto(ledgerData(ledgerId))
+              && (!('photo' in after)
+                || (after.photo.uid == uid() && editsOwnPhoto(ledgerDataAfter(ledgerId)))));
         }
 
         function settingText(field, max) {
@@ -332,11 +390,11 @@ service cloud.firestore {
 
         allow read: if isSettings() && isMemberOf(ledgerData(ledgerId));
         allow create: if isSettings() && canWriteIn(ledgerDataAfter(ledgerId)) && createdNow()
-          && validSetting();
+          && validSetting() && createsMemberPhoto();
         // 할부는 더하고 그만하기만 해서 고칠 수 없다. 회차마다 이미 만들어진 항목과 어긋나지 않게 한다.
         allow update: if isSettings() && settings != 'installments'
           && canWriteIn(ledgerData(ledgerId)) && updatedNow()
-          && validSetting() && keepsKind();
+          && validSetting() && keepsKind() && updatesMemberPhoto();
         // 고정 지출과 할부만 지운다. 이름표·분류·결제수단은 지난 항목이 가리키고 있어서 숨기기만 한다.
         allow delete: if settings in ['templates', 'installments'] && canWriteIn(ledgerData(ledgerId));
       }

@@ -131,6 +131,19 @@ ActivityDraft? ledgerLeaveActivity(LeaveOutcome outcome) => switch (outcome) {
 ActivityDraft memberRenameActivity({String? from, required String to}) =>
     ActivityDraft(ActivityAction.memberRename, '이름표 ${_renamed(from, to)}');
 
+/// 자기 이름표의 프로필 사진을 넣거나 바꾼 기록. 누가 바꿨는지는 기록의 작성자로 보이고,
+/// 이름·파일 경로·사진 내용은 적지 않는다.
+const memberPhotoSetActivity = ActivityDraft(
+  ActivityAction.memberPhotoSet,
+  '프로필 사진 변경',
+);
+
+/// 자기 이름표의 프로필 사진을 지운 기록.
+const memberPhotoRemoveActivity = ActivityDraft(
+  ActivityAction.memberPhotoRemove,
+  '프로필 사진 삭제',
+);
+
 /// 분류를 더하거나 숨기거나 다시 보이게 한 기록. 예: `분류 '여행'`
 ActivityDraft categoryActivity(ActivityAction action, String name) =>
     ActivityDraft(action, '분류 ${_quoted(name)}');

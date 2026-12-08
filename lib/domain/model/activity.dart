@@ -27,6 +27,8 @@ enum ActivityAction {
   ledgerRename('ledger.rename'),
   ledgerLeave('ledger.leave'),
   memberRename('member.rename'),
+  memberPhotoSet('member.photoSet'),
+  memberPhotoRemove('member.photoRemove'),
   categoryCreate('category.create'),
   categoryUpdate('category.update'),
   categoryHide('category.hide'),

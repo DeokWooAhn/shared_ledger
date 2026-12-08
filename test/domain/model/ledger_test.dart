@@ -115,4 +115,121 @@ void main() {
       isFalse,
     );
   });
+
+  group('프로필 사진 권한', () {
+    const editorLedger = Ledger(
+      id: 'l1',
+      name: '우리 가계부',
+      ownerUid: 'owner',
+      roles: {'partner': MemberRole.editor},
+    );
+
+    test('관리자와 편집자는 자기 자리의 사진만 바꾼다', () {
+      expect(
+        editorLedger.canEditMemberPhoto('owner', MemberSlot.owner),
+        isTrue,
+      );
+      expect(
+        editorLedger.canEditMemberPhoto('owner', MemberSlot.partner),
+        isFalse,
+      );
+      expect(
+        editorLedger.canEditMemberPhoto('partner', MemberSlot.partner),
+        isTrue,
+      );
+      expect(
+        editorLedger.canEditMemberPhoto('partner', MemberSlot.owner),
+        isFalse,
+      );
+    });
+
+    test('보기 전용과 구성원이 아닌 사람은 어느 자리의 사진도 바꾸지 못한다', () {
+      for (final slot in MemberSlot.values) {
+        expect(shared.canEditMemberPhoto('partner', slot), isFalse);
+        expect(shared.canEditMemberPhoto('stranger', slot), isFalse);
+      }
+      // 같은 가계부의 관리자는 된다.
+      expect(shared.canEditMemberPhoto('owner', MemberSlot.owner), isTrue);
+    });
+
+    test(
+      '관리자를 넘겨받아 partner 자리에 앉은 관리자는 partner 자리, 새 편집자는 owner 자리의 사진을 바꾼다',
+      () {
+        const handedOver = Ledger(
+          id: 'l1',
+          name: '우리 가계부',
+          ownerUid: 'partner',
+          roles: {'newcomer': MemberRole.editor},
+          ownerSlot: MemberSlot.partner,
+        );
+
+        expect(
+          handedOver.canEditMemberPhoto('partner', MemberSlot.partner),
+          isTrue,
+        );
+        expect(
+          handedOver.canEditMemberPhoto('partner', MemberSlot.owner),
+          isFalse,
+        );
+        expect(
+          handedOver.canEditMemberPhoto('newcomer', MemberSlot.owner),
+          isTrue,
+        );
+        expect(
+          handedOver.canEditMemberPhoto('newcomer', MemberSlot.partner),
+          isFalse,
+        );
+      },
+    );
+
+    test('사진 검사는 권한, 빈 사진, 512 KiB 상한을 본다', () {
+      expect(memberPhotoProblemOf(editorLedger, 'partner', bytes: 1), isNull);
+      expect(
+        memberPhotoProblemOf(
+          editorLedger,
+          'partner',
+          bytes: memberPhotoMaxBytes,
+        ),
+        isNull,
+      );
+      expect(
+        memberPhotoProblemOf(
+          editorLedger,
+          'partner',
+          bytes: memberPhotoMaxBytes + 1,
+        ),
+        MemberPhotoProblem.tooLarge,
+      );
+      expect(
+        memberPhotoProblemOf(editorLedger, 'partner', bytes: 0),
+        MemberPhotoProblem.empty,
+      );
+      expect(
+        memberPhotoProblemOf(shared, 'partner', bytes: 1),
+        MemberPhotoProblem.notAllowed,
+      );
+      expect(
+        memberPhotoProblemOf(shared, 'stranger', bytes: 1),
+        MemberPhotoProblem.notAllowed,
+      );
+    });
+
+    test('지울 때(크기 없음)는 권한만 본다', () {
+      expect(memberPhotoProblemOf(editorLedger, 'owner'), isNull);
+      expect(
+        memberPhotoProblemOf(shared, 'partner'),
+        MemberPhotoProblem.notAllowed,
+      );
+    });
+
+    test('경로에 쓸 수 없는 모양의 uid는 관리자여도 사진을 올리지 못한다(규칙이 받지 않는다)', () {
+      const slashed = Ledger(id: 'l3', name: '우리 가계부', ownerUid: 'bad/uid');
+
+      expect(slashed.canEditMemberPhoto('bad/uid', MemberSlot.owner), isTrue);
+      expect(
+        memberPhotoProblemOf(slashed, 'bad/uid', bytes: 1),
+        MemberPhotoProblem.notAllowed,
+      );
+    });
+  });
 }

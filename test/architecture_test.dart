@@ -6,9 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 /// lib의 import를 읽어 어기면 실패한다.
 ///
 /// - domain: 다른 레이어와 패키지를 import하지 않는다(순수 Dart, dart: 만)
-/// - data: domain과 Firebase·RxDart·shared_preferences(기기 저장) 패키지만
+/// - data: domain과 Firebase(Storage 포함)·RxDart·shared_preferences(기기 저장) 패키지만
 /// - core: domain과 Flutter·Riverpod만. data·feature는 못 본다
-/// - feature/<기능>: domain·core와 자기 기능 폴더, Flutter·Riverpod·go_router만. data와 다른 기능은 못 본다
+/// - feature/<기능>: domain·core와 자기 기능 폴더, Flutter·Riverpod·go_router만. data와 다른 기능은 못 본다.
+///   사진 선택기(image_picker)는 설정 기능(feature/settings)의 프로필 사진 시트만 쓴다
 /// - lib 바로 아래(main·app·router·di): 모두 조립하는 자리라 제한이 없다
 /// - 저장소 자리(core/providers/repositories.dart)는 feature가 보지 못하고 아무도 export하지 않는다.
 ///   feature는 UseCase 홀더(usecases.dart)로만 저장소에 닿는다(AGENTS.md 'UseCase')
@@ -19,6 +20,7 @@ const _allowedPackages = <String, Set<String>>{
   'data': {
     'cloud_firestore',
     'firebase_auth',
+    'firebase_storage',
     'google_sign_in',
     'rxdart',
     'shared_preferences',
@@ -26,6 +28,19 @@ const _allowedPackages = <String, Set<String>>{
   'core': {'flutter', 'flutter_riverpod'},
   'feature': {'flutter', 'flutter_riverpod', 'go_router'},
 };
+
+/// 기능 폴더 하나에만 더 허용하는 패키지. 플랫폼 선택기 타입이 다른 기능이나 domain·data로 퍼지지 않게 한다.
+const _featureOnlyPackages = <String, Set<String>>{
+  'feature/settings': {'image_picker'},
+};
+
+/// [layer]('feature/settings'처럼 기능 폴더까지)의 파일이 [package]를 import해도 되는지. 표에 없는 레이어(앱)는 제한이 없다.
+bool _mayUsePackage(String layer, String package) {
+  final allowed = _allowedPackages[layer.split('/').first];
+  if (allowed == null) return true;
+  return allowed.contains(package) ||
+      (_featureOnlyPackages[layer]?.contains(package) ?? false);
+}
 
 /// lib 안의 파일이 속한 레이어. 기능 폴더는 'feature/<기능>'.
 String _layerOf(String libPath) {
@@ -151,10 +166,9 @@ void main() {
   test('레이어마다 허용한 패키지만 import한다', () {
     final violations = [
       for (final i in imports)
-        if (i.layer == 'package')
-          if (_allowedPackages[_layerOf(i.file).split('/').first]
-              case final allowed? when !allowed.contains(_packageOf(i.spec)))
-            '${i.file} → ${i.spec}',
+        if (i.layer == 'package' &&
+            !_mayUsePackage(_layerOf(i.file), _packageOf(i.spec)))
+          '${i.file} → ${i.spec}',
     ];
     expect(violations, isEmpty, reason: violations.join('\n'));
   });
@@ -179,6 +193,12 @@ void main() {
     expect(_mayImport('feature/entries', 'core'), isTrue);
     expect(_mayImport('app', 'data'), isTrue);
     expect(_mayImport('core', 'lib 밖'), isFalse);
+    expect(_mayUsePackage('feature/settings', 'image_picker'), isTrue);
+    expect(_mayUsePackage('feature/entries', 'image_picker'), isFalse);
+    expect(_mayUsePackage('core', 'image_picker'), isFalse);
+    expect(_mayUsePackage('domain', 'firebase_storage'), isFalse);
+    expect(_mayUsePackage('data', 'firebase_storage'), isTrue);
+    expect(_mayUsePackage('app', 'firebase_storage'), isTrue);
     expect(_directivesOf("export '../../data/x.dart';"), [
       (directive: 'export', uri: '../../data/x.dart'),
     ]);

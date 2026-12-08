@@ -6,6 +6,7 @@ import '../../domain/repository/entries_repository.dart';
 import '../../domain/repository/holidays_repository.dart';
 import '../../domain/repository/installments_repository.dart';
 import '../../domain/repository/ledger_repository.dart';
+import '../../domain/repository/member_photo_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 import '../../domain/repository/templates_repository.dart';
 import '../../domain/repository/theme_mode_repository.dart';
@@ -25,6 +26,10 @@ final ledgerRepositoryProvider = Provider<LedgerRepository>(
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(
   (ref) => _notProvided('settingsRepositoryProvider'),
+);
+
+final memberPhotoRepositoryProvider = Provider<MemberPhotoRepository>(
+  (ref) => _notProvided('memberPhotoRepositoryProvider'),
 );
 
 final entriesRepositoryProvider = Provider<EntriesRepository>(
