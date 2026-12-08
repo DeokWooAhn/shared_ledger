@@ -50,7 +50,11 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 
 ## 보안 규칙 배포
 
-저장소의 `firestore.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-02, PR #50의 신용카드 할부 규칙
+저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-08, PR #55의 구성원 프로필 사진
+(`firestore.rules`의 이름표 `photo` 포인터 모양 `validMemberPhoto`와 쓰기 권한 `photoWriterSlot`, 그리고 **`storage.rules` 첫 배포**)이다.
+`members` 쓰기에 `hasOnly`가 생겨 좁아졌지만 옛 앱이 쓰는 필드는 모두 목록에 있어 그대로 돌았다. 두 벌을 한 번에 배포한다
+(`--only firestore:rules,storage`). 한쪽만 배포하면 포인터는 써지는데 파일을 못 올리거나 그 반대가 된다.
+그 전에는 2026-12-02, PR #50의 신용카드 할부 규칙
 (설정 컬렉션 `installments`, 받는 필드와 범위를 보는 `validInstallment`, 할부는 더하기·지우기만 되고 고치지 못함)이다.
 넓히는 변경이라 옛 앱은 그대로 돌았다. 그 전에는 2026-11-06에 PR #34의 가계부 삭제 금지와
 새 가계부 ID 모양(`isOwnLedgerId`, 만든 사람 uid + '_' + 자동 ID)을 배포했다. 이 규칙부터 옛 앱(ID를 자동 ID로 만듦)은 새 가계부를 만들지 못해서,
@@ -66,10 +70,31 @@ PR #21의 공휴일(`holidays`) 읽기 규칙을 배포했다. TTL 정책 5개(`
 2. PR이 `main`에 합쳐진 뒤 배포한다. 합쳐지기 전 브랜치의 규칙을 배포하지 않는다.
 
 ```bash
-firebase deploy --only firestore:rules --project simple-shared-ledger
+firebase deploy --only firestore:rules,storage --project simple-shared-ledger
 ```
 
 색인을 바꿨으면 `--only firestore:indexes`도 배포한다.
+
+## Storage 버킷과 교차 서비스 권한
+
+기본 버킷 `simple-shared-ledger.firebasestorage.app`를 2026-12-08에 만들었다. 서울(`asia-northeast3`), Standard, 프로덕션 모드다.
+Firestore와 같은 지역이어야 한다(`storage.rules`가 평가할 때마다 Firestore를 읽는다). 위치는 바꿀 수 없다.
+무료 할당량이 붙는 US-EAST1 대신 서울을 골랐다. 저장할 것이 사람당 512 KiB 이하 PNG 한 장이라 요금 차이보다 지연 시간이 중요하다.
+
+버킷이 있는지는 인증 없이 조회해서 구분한다. 없으면 404, 있으면 규칙이 막아 403이 온다.
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://firebasestorage.googleapis.com/v0/b/simple-shared-ledger.firebasestorage.app/o
+```
+
+`storage.rules`는 `firestore.get()`으로 가계부와 이름표를 읽는 **교차 서비스 규칙**이라, Firebase Storage 서비스 계정
+(`@gcp-sa-firebasestorage.iam.gserviceaccount.com`으로 끝난다)에 **Firebase Rules Firestore Service Agent** 역할이 있어야 한다.
+문서는 교차 서비스 규칙을 처음 저장할 때 콘솔이나 CLI가 권한을 켤지 묻는다고 하는데, **2026-12-08 `firebase deploy`에서는 묻지 않았다.**
+배포만으로 권한이 붙는지는 확인하지 못했다. 콘솔 Storage → Rules에서 그대로 한 번 게시해 프롬프트를 받거나,
+Google Cloud IAM에서 'Google 제공 역할 부여 포함'을 켜고 그 계정에 역할이 있는지 본다.
+권한이 없으면 규칙이 Firestore를 못 읽어 사진 읽기·올리기가 모두 막힌다.
+
+규칙 평가 한 번에 Firestore 문서를 최대 2개 읽고, **그 읽기는 일반 Firestore 읽기로 과금된다**(규칙이 거부해도 과금된다).
 
 ## Cloud Functions
 
