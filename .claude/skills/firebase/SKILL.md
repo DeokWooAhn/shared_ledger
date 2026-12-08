@@ -78,7 +78,8 @@ firebase deploy --only firestore:rules,storage --project simple-shared-ledger
 ## Storage 버킷과 교차 서비스 권한
 
 기본 버킷 `simple-shared-ledger.firebasestorage.app`를 2026-12-08에 만들었다. 서울(`asia-northeast3`), Standard, 프로덕션 모드다.
-Firestore와 같은 지역이어야 한다(`storage.rules`가 평가할 때마다 Firestore를 읽는다). 위치는 바꿀 수 없다.
+Firestore와 같은 지역으로 맞췄다. 지역이 달라도 교차 서비스 규칙은 동작한다. 다만 `storage.rules`는 평가할 때마다 Firestore를 읽으므로
+같은 지역이면 그만큼 빠르다. **위치는 만든 뒤 바꿀 수 없으니** 고르기 전에 정한다.
 무료 할당량이 붙는 US-EAST1 대신 서울을 골랐다. 저장할 것이 사람당 512 KiB 이하 PNG 한 장이라 요금 차이보다 지연 시간이 중요하다.
 
 버킷이 있는지는 인증 없이 조회해서 구분한다. 없으면 404, 있으면 규칙이 막아 403이 온다.
