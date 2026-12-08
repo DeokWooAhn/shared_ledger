@@ -282,7 +282,7 @@ void _requireWriter(
   if (data == null ||
       memberUids is! List ||
       !memberUids.contains(uid) ||
-      !ledgerFromFirestore(ledgerId, data).canEditMemberPhoto(uid, slot)) {
+      !ledgerFromFirestore(ledgerId, data).canEditOwnProfile(uid, slot)) {
     throw const MemberPhotoWriteException(MemberPhotoWriteFailure.notAllowed);
   }
 }

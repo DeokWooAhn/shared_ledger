@@ -45,7 +45,7 @@ Future<ProviderContainer> ready({
 }
 
 void main() {
-  test('준비된 사진을 올리면 진행 중을 거쳐 끝난 상태가 된다', () async {
+  test('준비된 사진을 올리면 진행 중을 거쳐 쉬는 상태로 돌아온다', () async {
     final photos = FakeMemberPhotoRepository();
     final container = await ready(photos: photos);
     final states = recordStates(container, memberPhotoNotifierProvider(args));
@@ -54,7 +54,8 @@ void main() {
 
     expect(states, [
       const MemberPhotoState(pending: MemberPhotoAction.save),
-      const MemberPhotoState(done: true),
+      // 시트가 열린 채로 남아 사진을 또 바꿀 수 있어야 해서 쉬는 상태로 돌아온다.
+      const MemberPhotoState(),
     ]);
     expect(photos.saved, [
       (ledgerId: 'l1', slot: MemberSlot.owner, uid: 'me', bytes: 3),
@@ -121,7 +122,7 @@ void main() {
     await notifier.save(png);
 
     expect(photos.saved, hasLength(1));
-    expect(container.read(memberPhotoNotifierProvider(args)).done, isTrue);
+    expect(container.read(memberPhotoNotifierProvider(args)).busy, isFalse);
   });
 
   test('연결이 없으면 실패를 알리고 지금 사진은 그대로이며, 연결된 뒤 다시 올리면 된다', () async {
@@ -139,7 +140,7 @@ void main() {
 
     photos.offline = false;
     await notifier.save(png);
-    expect(container.read(memberPhotoNotifierProvider(args)).done, isTrue);
+    expect(container.read(memberPhotoNotifierProvider(args)).failure, isNull);
     expect(photos.settings?.photoOf('l1', MemberSlot.owner), isNotNull);
   });
 
@@ -302,7 +303,7 @@ void main() {
     expect(photos.saved, hasLength(1));
   });
 
-  test('보기 전용이면 고르기를 시작하지 않는다', () async {
+  test('보기 전용도 자기 자리는 고르고, 상대 자리는 고르지 않는다', () async {
     const viewerLedger = Ledger(
       id: 'l3',
       name: '보기 가계부',
@@ -317,11 +318,23 @@ void main() {
       uid: 'me',
       slot: MemberSlot.partner,
     );
+    // 보기 전용이 앉은 자리는 partner다. 자기 자리는 되고 관리자 자리는 안 된다(2026-12-08).
+    const ownerArgs = MemberPhotoArgs(
+      ledgerId: 'l3',
+      uid: 'me',
+      slot: MemberSlot.owner,
+    );
     recordStates(container, memberPhotoNotifierProvider(viewerArgs));
 
     expect(
       container
           .read(memberPhotoNotifierProvider(viewerArgs).notifier)
+          .startPicking(),
+      isTrue,
+    );
+    expect(
+      container
+          .read(memberPhotoNotifierProvider(ownerArgs).notifier)
           .startPicking(),
       isFalse,
     );
@@ -335,7 +348,7 @@ void main() {
     final notifier = container.read(memberPhotoNotifierProvider(args).notifier);
 
     await notifier.remove();
-    expect(container.read(memberPhotoNotifierProvider(args)).done, isTrue);
+    expect(container.read(memberPhotoNotifierProvider(args)).failure, isNull);
     expect(activity.logged, isEmpty);
   });
 

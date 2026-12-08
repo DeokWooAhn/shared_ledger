@@ -1422,7 +1422,7 @@ describe('가계부 설정', () => {
   });
 
   // 앱의 memberRenameUpdate(lib/core/data/settings_repository.dart)와 같은 필드로 바꾼다.
-  test('편집자는 두 이름표를 모두 고칠 수 있고, 보기 전용은 고칠 수 없다', async () => {
+  test('이름은 자기 자리만 고친다. 보기 전용도 자기 이름은 고치고 상대 자리는 아무도 못 고친다', async () => {
     await seed(async (db) => {
       for (const [ledger, slot] of [
         [LEDGER, 'owner'],
@@ -1445,10 +1445,44 @@ describe('가계부 설정', () => {
         updatedAt: serverTimestamp(),
       });
 
-    await assertSucceeds(rename(EDITOR, LEDGER, 'owner'));
+    // 편집자는 partner 자리에 앉아 있다. 관리자 자리는 건드리지 못한다.
+    await assertFails(rename(EDITOR, LEDGER, 'owner'));
     await assertSucceeds(rename(EDITOR, LEDGER, 'partner'));
-    await assertFails(rename(VIEWER, VIEWER_LEDGER, 'partner'));
-    await assertSucceeds(rename(OWNER, VIEWER_LEDGER, 'partner'));
+    await assertSucceeds(rename(OWNER, LEDGER, 'owner'));
+    // 보기 전용은 금액·항목은 못 쓰지만 자기 이름표는 고친다. 관리자도 그 자리는 못 고친다.
+    await assertSucceeds(rename(VIEWER, VIEWER_LEDGER, 'partner'));
+    await assertFails(rename(OWNER, VIEWER_LEDGER, 'partner'));
+  });
+
+  // 이름표가 없던 옛 가계부에서는 이름이나 사진을 처음 바꿀 때 이름표를 새로 만든다(고치기가 아니라 만들기다).
+  // 만들기는 좁히지 않아서 관리자·편집자는 두 자리 모두 만들 수 있지만(가계부를 만들 때 한꺼번에 쓴다,
+  // 위의 '이름표 문서는 owner·partner 두 장만 만들 수 있다'), 보기 전용은 자기 자리만 만든다.
+  test('이름표가 없으면 보기 전용도 자기 자리를 만들고, 상대 자리와 사진 주인이 다른 포인터는 막는다', async () => {
+    const REVISION = '0123456789abcdef0123456789abcdef';
+    const create = (uid, ledger, slot, fields = {}) =>
+      setDoc(
+        settingRef(firestoreAs(uid), ledger, 'members', slot),
+        setting(uid, { name: '바다', ...fields }),
+      );
+
+    // 보기 전용으로 들어온 VIEWER는 partner 자리다. 상대(owner) 자리는 사진이 없어도, 내 사진이어도 만들지 못한다.
+    // 아래 두 성공과 자리 하나만 다르다.
+    await assertFails(create(VIEWER, VIEWER_LEDGER, 'owner'));
+    await assertFails(
+      create(VIEWER, VIEWER_LEDGER, 'owner', { photo: { uid: VIEWER, revision: REVISION } }),
+    );
+    // 사진을 함께 넣어 만들 때 포인터의 uid는 나여야 한다(성공과 uid 하나만 다르다).
+    await assertFails(
+      create(VIEWER, VIEWER_LEDGER, 'partner', { photo: { uid: OWNER, revision: REVISION } }),
+    );
+    await assertFails(create(OUTSIDER, VIEWER_LEDGER, 'partner'));
+    // 사진 없이도, 내 사진과 함께도 자기 자리는 만든다. 앞의 거부들은 문서를 남기지 않아 둘 다 만들기다.
+    await assertSucceeds(
+      create(VIEWER, VIEWER_LEDGER, 'partner', { photo: { uid: VIEWER, revision: REVISION } }),
+    );
+    // 두 번째도 만들기가 되게 규칙 밖에서 지운다(이름표는 규칙으로 지울 수 없다).
+    await seed((db) => deleteDoc(doc(db, 'ledgers', VIEWER_LEDGER, 'members', 'partner')));
+    await assertSucceeds(create(VIEWER, VIEWER_LEDGER, 'partner'));
   });
 
   test('이름표는 앱이 쓰는 필드만 받는다', async () => {
@@ -1595,8 +1629,9 @@ describe('이름표 프로필 사진', () => {
     await assertSucceeds(setPhoto(OWNER, LEDGER, 'owner', { uid: OWNER, revision: REV_A }));
   });
 
-  test('보기 전용, 다른 가계부 사람, 로그인하지 않은 사람은 사진을 넣을 수 없다', async () => {
-    await assertFails(setPhoto(VIEWER, VIEWER_LEDGER, 'partner'));
+  test('보기 전용은 자기 사진을 넣고, 다른 가계부 사람과 로그인하지 않은 사람은 넣을 수 없다', async () => {
+    // 보기 전용도 자기 자리의 사진은 자기 것이다(2026-12-08).
+    await assertSucceeds(setPhoto(VIEWER, VIEWER_LEDGER, 'partner'));
     await assertFails(setPhoto(OUTSIDER, LEDGER, 'partner'));
     await assertFails(
       updateDoc(memberRef(firestoreAs(null), LEDGER, 'partner'), {
@@ -1609,7 +1644,7 @@ describe('이름표 프로필 사진', () => {
     await assertSucceeds(setPhoto(OWNER, VIEWER_LEDGER, 'owner'));
   });
 
-  test('상대 이름표의 이름을 바꿔도 그 자리의 사진은 그대로 남는다', async () => {
+  test('자기 이름을 바꿔도 그 자리의 사진은 그대로 남는다', async () => {
     await seedMember(LEDGER, 'owner', { photo: { uid: OWNER, revision: REV_A } });
     await seedMember(LEDGER, 'partner', { name: '바다', photo: { uid: EDITOR, revision: REV_B } });
     const rename = (uid, slot) =>
@@ -1618,8 +1653,8 @@ describe('이름표 프로필 사진', () => {
         updatedBy: uid,
         updatedAt: serverTimestamp(),
       });
-    await assertSucceeds(rename(EDITOR, 'owner'));
-    await assertSucceeds(rename(OWNER, 'partner'));
+    await assertSucceeds(rename(OWNER, 'owner'));
+    await assertSucceeds(rename(EDITOR, 'partner'));
     const owner = await getDoc(memberRef(firestoreAs(EDITOR), LEDGER, 'owner'));
     if (owner.data().photo?.revision !== REV_A) {
       throw new Error('이름을 바꾸며 사진 포인터가 바뀌었다');

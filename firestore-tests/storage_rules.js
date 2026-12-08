@@ -267,8 +267,9 @@ describe('프로필 사진 올리기', () => {
     await assertSucceeds(upload(EDITOR, photoPath(LEDGER, 'partner', EDITOR, REV_A)));
   });
 
-  test('보기 전용, 다른 가계부 사람, 로그인하지 않은 사람은 올릴 수 없다', async () => {
-    await assertFails(upload(VIEWER, photoPath(VIEWER_LEDGER, 'partner', VIEWER, REV_A)));
+  test('보기 전용은 자기 자리에 올리고, 다른 가계부 사람과 로그인하지 않은 사람은 올릴 수 없다', async () => {
+    // 보기 전용도 자기 사진은 자기 것이다(2026-12-08). firestore.rules의 ownProfileSlot과 같은 계산이다.
+    await assertSucceeds(upload(VIEWER, photoPath(VIEWER_LEDGER, 'partner', VIEWER, REV_A)));
     await assertFails(upload(OUTSIDER, photoPath(LEDGER, 'partner', OUTSIDER, REV_A)));
     await assertFails(upload(null, photoPath(LEDGER, 'partner', EDITOR, REV_A)));
     await assertSucceeds(upload(OWNER, photoPath(VIEWER_LEDGER, 'owner', OWNER, REV_A)));
@@ -348,9 +349,9 @@ describe('프로필 사진 지우기', () => {
     await assertSucceeds(remove(EDITOR, photoPath(LEDGER, 'partner', EDITOR, REV_A)));
   });
 
-  test('보기 전용과 나간 사람은 자기 uid 경로의 파일도 지울 수 없다', async () => {
+  test('보기 전용은 자기 파일을 지우고, 나간 사람은 자기 uid 경로의 파일도 지울 수 없다', async () => {
     await seedObject(photoPath(VIEWER_LEDGER, 'partner', VIEWER, REV_A));
-    await assertFails(remove(VIEWER, photoPath(VIEWER_LEDGER, 'partner', VIEWER, REV_A)));
+    await assertSucceeds(remove(VIEWER, photoPath(VIEWER_LEDGER, 'partner', VIEWER, REV_A)));
     await seedPhoto(LEDGER, 'partner', EDITOR);
     await seedLedger(LEDGER, ledgerData(OWNER, {}));
     await assertFails(remove(EDITOR, photoPath(LEDGER, 'partner', EDITOR, REV_A)));

@@ -251,19 +251,20 @@ service cloud.firestore {
               && data.photo.revision.matches('^[0-9a-f]{32}$'));
         }
 
-        // [ledger]에서 [userId]가 앉은 이름표 자리 가운데 사진을 바꿀 수 있는 자리. 관리자는 ownerSlot(없으면 owner),
-        // 편집자는 다른 자리다. 보기 전용과 구성원이 아닌 사람(구성원이 빈 가계부의 옛 관리자 포함)은 null이다.
-        // 앱의 Ledger.canEditMemberPhoto와 같다. storage.rules의 writerSlotOf도 같은 계산이다.
-        function photoWriterSlot(ledger, userId) {
+        // [ledger]에서 [userId]가 앉은 이름표 자리. 관리자는 ownerSlot(없으면 owner), 초대로 들어온 사람은 다른 자리다.
+        // **역할을 보지 않는다**: 보기 전용도 자기 이름과 사진은 고친다(2026-12-08). 자기 이름표는 자기 것이고,
+        // 아무도 못 고치면 처음 받은 이름에 갇힌다. 금액·항목은 그대로 읽기만 한다.
+        // 구성원이 아닌 사람(구성원이 빈 가계부의 옛 관리자 포함)은 null이다.
+        // 앱의 Ledger.canEditOwnProfile과 같다. storage.rules의 slotOf도 같은 계산이다.
+        function ownProfileSlot(ledger, userId) {
           let ownerSlot = ledger.get('ownerSlot', 'owner');
           return !(userId in ledger.memberUids) ? null
             : ledger.ownerUid == userId ? ownerSlot
-            : ledger.roles.get(userId, '') == 'editor' ? (ownerSlot == 'owner' ? 'partner' : 'owner')
-            : null;
+            : (ownerSlot == 'owner' ? 'partner' : 'owner');
         }
 
-        function editsOwnPhoto(ledger) {
-          return signedIn() && photoWriterSlot(ledger, uid()) == docId;
+        function editsOwnMember(ledger) {
+          return signedIn() && ownProfileSlot(ledger, uid()) == docId;
         }
 
         // 사진이 있는 이름표를 새로 만들 때(이름표가 없던 옛 가계부, 새 가계부를 만드는 일괄 쓰기): 쓴 뒤의 가계부에서
@@ -272,7 +273,7 @@ service cloud.firestore {
           let data = request.resource.data;
           return settings != 'members'
             || !('photo' in data)
-            || (data.photo.uid == uid() && editsOwnPhoto(ledgerDataAfter(ledgerId)));
+            || (data.photo.uid == uid() && editsOwnMember(ledgerDataAfter(ledgerId)));
         }
 
         // 사진을 넣거나 바꾸거나 지울 때: 자기 자리에서만, 사진과 수정 기록만 바꾼다. 넣을 때는 포인터의 uid가 나이고,
@@ -284,9 +285,9 @@ service cloud.firestore {
           return settings != 'members'
             || !changed.hasAny(['photo'])
             || (changed.hasOnly(['photo', 'updatedBy', 'updatedAt'])
-              && editsOwnPhoto(ledgerData(ledgerId))
+              && editsOwnMember(ledgerData(ledgerId))
               && (!('photo' in after)
-                || (after.photo.uid == uid() && editsOwnPhoto(ledgerDataAfter(ledgerId)))));
+                || (after.photo.uid == uid() && editsOwnMember(ledgerDataAfter(ledgerId)))));
         }
 
         function settingText(field, max) {
@@ -389,12 +390,19 @@ service cloud.firestore {
         }
 
         allow read: if isSettings() && isMemberOf(ledgerData(ledgerId));
-        allow create: if isSettings() && canWriteIn(ledgerDataAfter(ledgerId)) && createdNow()
-          && validSetting() && createsMemberPhoto();
+        // 이름표는 가계부를 만들 때 관리자가 두 자리를 한꺼번에 쓰므로(newLedgerSettings) 만들기는 좁히지 않는다.
+        // 이름표가 없던 옛 가계부에서는 보기 전용도 자기 자리를 만들 수 있다.
+        allow create: if isSettings() && createdNow() && validSetting() && createsMemberPhoto()
+          && (settings == 'members'
+            ? (canWriteIn(ledgerDataAfter(ledgerId)) || editsOwnMember(ledgerDataAfter(ledgerId)))
+            : canWriteIn(ledgerDataAfter(ledgerId)));
         // 할부는 더하고 그만하기만 해서 고칠 수 없다. 회차마다 이미 만들어진 항목과 어긋나지 않게 한다.
+        // 이름표는 자기 자리만 고친다(2026-12-08). 보기 전용도 자기 이름·사진은 고치고, 상대 자리는 아무도 고치지 못한다.
         allow update: if isSettings() && settings != 'installments'
-          && canWriteIn(ledgerData(ledgerId)) && updatedNow()
-          && validSetting() && keepsKind() && updatesMemberPhoto();
+          && (settings == 'members'
+            ? editsOwnMember(ledgerData(ledgerId))
+            : canWriteIn(ledgerData(ledgerId)))
+          && updatedNow() && validSetting() && keepsKind() && updatesMemberPhoto();
         // 고정 지출과 할부만 지운다. 이름표·분류·결제수단은 지난 항목이 가리키고 있어서 숨기기만 한다.
         allow delete: if settings in ['templates', 'installments'] && canWriteIn(ledgerData(ledgerId));
       }

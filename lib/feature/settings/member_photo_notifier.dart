@@ -78,30 +78,27 @@ enum MemberPhotoFailure {
 /// 사진 시트 상태. 문구는 넣지 않는다.
 @immutable
 class MemberPhotoState {
-  const MemberPhotoState({this.pending, this.failure, this.done = false});
+  const MemberPhotoState({this.pending, this.failure});
 
   /// 진행 중인 동작. null이면 쉬는 중.
   final MemberPhotoAction? pending;
   final MemberPhotoFailure? failure;
 
-  /// 사진을 바꾸거나 지웠다. 시트가 닫힌다.
-  final bool done;
-
-  /// 고르기·올리기·지우기 중이거나 끝나 닫히는 중이다. 버튼을 막는다.
-  bool get busy => pending != null || done;
+  /// 고르기·올리기·지우기 중이다. 버튼을 막는다.
+  bool get busy => pending != null;
 
   @override
   bool operator ==(Object other) =>
       other is MemberPhotoState &&
       other.pending == pending &&
       other.failure == failure &&
-      other.done == done;
+      other.failure == failure;
 
   @override
-  int get hashCode => Object.hash(pending, failure, done);
+  int get hashCode => Object.hash(pending, failure);
 
   @override
-  String toString() => 'MemberPhotoState($pending, $failure, done: $done)';
+  String toString() => 'MemberPhotoState($pending, $failure)';
 }
 
 /// 저장소의 실패를 시트의 실패로 바꾼다.
@@ -153,7 +150,7 @@ class MemberPhotoNotifier extends Notifier<MemberPhotoState> {
     if (uid != args.uid ||
         ledger == null ||
         ledger.id != args.ledgerId ||
-        !ledger.canEditMemberPhoto(args.uid, args.slot)) {
+        !ledger.canEditOwnProfile(args.uid, args.slot)) {
       return null;
     }
     return ledger;
@@ -186,8 +183,8 @@ class MemberPhotoNotifier extends Notifier<MemberPhotoState> {
   ///
   /// 그사이 가계부·로그인·자리가 바뀌었으면 올리지 않고 [MemberPhotoFailure.changed]로 알린다.
   Future<void> save(Uint8List png) async {
-    if (state.done ||
-        state.pending == MemberPhotoAction.save ||
+    // 올리거나 지우는 중에만 막는다. 시트가 열린 채로 남아서 사진을 여러 번 바꿀 수 있다(2026-12-08).
+    if (state.pending == MemberPhotoAction.save ||
         state.pending == MemberPhotoAction.remove) {
       return;
     }
@@ -240,7 +237,7 @@ class MemberPhotoNotifier extends Notifier<MemberPhotoState> {
       if (!ref.mounted) return;
       state = _settled(
         refused == null
-            ? const MemberPhotoState(done: true)
+            ? const MemberPhotoState()
             : MemberPhotoState(failure: memberPhotoProblemFailure(refused)),
       );
     } on MemberPhotoWriteException catch (e) {

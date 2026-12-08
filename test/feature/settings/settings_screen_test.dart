@@ -21,6 +21,7 @@ import 'package:shared_ledger/feature/home/home_shell.dart';
 import 'package:shared_ledger/feature/settings/categories_screen.dart';
 import 'package:shared_ledger/feature/settings/member_photo_sheet.dart';
 import 'package:shared_ledger/feature/settings/payment_methods_screen.dart';
+import 'package:shared_ledger/feature/settings/profile_sheet.dart';
 import 'package:shared_ledger/feature/settings/rename_sheet.dart';
 import 'package:shared_ledger/feature/settings/setting_sheet.dart';
 import 'package:shared_ledger/feature/settings/settings_screen.dart';
@@ -350,7 +351,7 @@ void main() {
       expect(ledgers.renames, isEmpty);
     });
 
-    testWidgets('편집자는 가계부 이름은 못 바꾸고, 이름표를 바꾸면 항목 입력에 바뀐 이름이 보인다', (
+    testWidgets('편집자는 가계부 이름은 못 바꾸고, 내 이름을 바꾸면 항목 입력에 바뀐 이름이 보인다', (
       tester,
     ) async {
       final settings = settingsOf();
@@ -362,12 +363,13 @@ void main() {
       );
 
       expect(find.byKey(const Key('rename-ledger')), findsNothing);
+      // 편집자로 들어온 나는 partner 자리다.
       await tapShown(tester, find.byKey(const Key('member-partner')));
       await saveInSheet(
         tester,
         fieldKey: const Key('rename-field'),
         name: '파도',
-        saveKey: const Key('rename-save'),
+        saveKey: const Key('profile-confirm'),
       );
 
       expect(settings.renamedMembers.single.slot, MemberSlot.partner);
@@ -381,12 +383,26 @@ void main() {
       expect(inEntryForm(find.text('파도')), findsOneWidget);
     });
 
-    testWidgets('보기 전용은 연필이 없고 이름표를 눌러도 시트가 열리지 않는다', (tester) async {
-      await pumpSettings(tester, ledger: asViewer);
+    testWidgets('보기 전용은 연필이 없고 상대 이름표도 못 누르지만, 내 이름은 바꾼다', (tester) async {
+      final settings = settingsOf();
+      await pumpSettings(tester, ledger: asViewer, settings: settings);
 
       expect(find.byKey(const Key('rename-ledger')), findsNothing);
+      // 보기 전용으로 들어온 나는 partner 자리이고, owner 자리가 상대다.
       await tapShown(tester, find.byKey(const Key('member-owner')));
-      expect(find.byType(RenameSheet), findsNothing);
+      expect(find.byType(ProfileSheet), findsNothing);
+
+      // 금액·항목은 못 써도 자기 이름표는 자기 것이라 고칠 수 있다(2026-12-08).
+      await tapShown(tester, find.byKey(const Key('member-partner')));
+      await saveInSheet(
+        tester,
+        fieldKey: const Key('rename-field'),
+        name: '파도',
+        saveKey: const Key('profile-confirm'),
+      );
+
+      expect(settings.renamedMembers.single.slot, MemberSlot.partner);
+      expect(inSettings(find.text('파도 (나)')), findsOneWidget);
     });
 
     testWidgets('설정 시트(초대·이름)는 떠 있는 탭 막대에 가리지 않게 앱 맨 위에 뜬다', (tester) async {
@@ -430,7 +446,7 @@ void main() {
     });
   });
 
-  group('프로필 사진', () {
+  group('프로필 편집', () {
     // [row] 줄의 아바타가 사진을 그리는지.
     Finder photoIn(String row) => inSettings(
       find.descendant(
@@ -468,22 +484,80 @@ void main() {
       return aspect;
     }
 
-    /// 사진 고르기 단추를 누르고 고른 사진을 PNG로 다시 만들어 올릴 때까지 기다린다.
-    /// 이미지 코덱은 실제 시간으로 돌아서 runAsync 안에서 누른다.
+    /// [row] 자리의 이름표를 눌러 '프로필 편집' 시트를 연다. 기본값은 내 자리다(ledger가 [mine]일 때).
+    Future<void> openProfile(
+      WidgetTester tester, [
+      String row = 'member-owner',
+    ]) => tapShown(tester, find.byKey(Key(row)));
+
+    /// 아바타에 겹친 카메라 단추를 눌러 사진 메뉴를 펼친다.
+    /// 메뉴는 시트 안이 아니라 앱 맨 위 겹칩에 뜨므로 메뉴 항목은 [inSheet] 없이 찾는다.
+    Future<void> openPhotoMenu(WidgetTester tester) =>
+        tapShown(tester, inSheet(find.byKey(const Key('member-photo'))));
+
+    /// 펼친 메뉴의 항목 위젯. 누를 수 있는지(onPressed) 보려고 꺼낸다.
+    MenuItemButton menuItem(WidgetTester tester, String key) =>
+        tester.widget<MenuItemButton>(find.byKey(Key(key)));
+
+    /// 펼친 메뉴에서 '앨범에서 선택'을 누르고, 고른 사진을 PNG로 다시 만들어 올릴 때까지 기다린다.
+    /// 먼저 [openPhotoMenu]로 메뉴를 펼쳐야 한다.
+    ///
+    /// 이미지 코덱은 실제 시간으로 돌아서 runAsync 안에서 기다리고, 메뉴를 닫고 진행 표시를 그리는 것은
+    /// 화면을 그려야 넘어가므로 그 사이사이에 pump한다(runAsync 안에서는 pump할 수 없다).
     Future<void> pickInSheet(
       WidgetTester tester,
       bool Function() finished,
     ) async {
-      await tester.runAsync(() async {
-        await tester.tap(inSheet(find.byKey(const Key('member-photo-pick'))));
-        for (var i = 0; i < 100 && !finished(); i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-        }
-      });
+      await tester.runAsync(
+        () => tester.tap(find.byKey(const Key('member-photo-pick'))),
+      );
+      for (var i = 0; i < 100 && !finished(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
       await settle(tester);
     }
 
-    testWidgets('관리자가 사진을 고르면 내 이름표에 올리고 시트를 닫으며, 내 아바타가 사진으로 바뀐다', (
+    testWidgets('내 이름표를 누르면 한 시트에서 이름과 사진을 고치고, 이름을 저장해야 닫힌다', (tester) async {
+      final settings = settingsOf();
+      await pumpSettings(tester, settings: settings);
+
+      // 설정 탭에 사진만 따로 바꾸는 줄은 없다. 사진은 이 시트 안에 있다.
+      expect(inSettings(find.byKey(const Key('member-photo'))), findsNothing);
+      await openProfile(tester);
+
+      expect(find.byType(ProfileSheet), findsOneWidget);
+      expect(inSheet(find.text('프로필 편집')), findsOneWidget);
+      expect(inSheet(find.text('이름')), findsOneWidget);
+      expect(inSheet(find.byKey(const Key('member-photo'))), findsOneWidget);
+
+      await saveInSheet(
+        tester,
+        fieldKey: const Key('rename-field'),
+        name: '바다',
+        saveKey: const Key('profile-confirm'),
+      );
+
+      expect(find.byType(ProfileSheet), findsNothing);
+      expect(settings.renamedMembers.single.slot, MemberSlot.owner);
+      expect(inSettings(find.text('바다 (나)')), findsOneWidget);
+    });
+
+    testWidgets('카메라 단추는 작게 그리되 48×48 이상으로 누를 수 있다', (tester) async {
+      await pumpSettings(tester);
+      await openProfile(tester);
+
+      // 보이는 원은 32지만 터치 영역은 48×48 이상이어야 한다(작은 단추를 누르기 어렵지 않게).
+      final size = tester.getSize(
+        inSheet(find.byKey(const Key('member-photo'))),
+      );
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    });
+
+    testWidgets('관리자가 사진을 고르면 내 이름표에 올리고, 시트는 열린 채 내 아바타가 사진으로 바뀐다', (
       tester,
     ) async {
       final photos = FakeMemberPhotoRepository();
@@ -497,16 +571,15 @@ void main() {
       );
       expect(photoIn('member-owner'), findsNothing);
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
-      expect(find.byType(MemberPhotoSheet), findsOneWidget);
-      expect(inSheet(find.text('사진 고르기')), findsOneWidget);
-      expect(
-        inSheet(find.byKey(const Key('member-photo-remove'))),
-        findsNothing,
-      );
+      await openProfile(tester);
+      await openPhotoMenu(tester);
+      expect(find.text('앨범에서 선택'), findsOneWidget);
+      // 사진이 없으면 되돌릴 기본 이미지가 이미 보이고 있어서 누를 수 없다.
+      expect(menuItem(tester, 'member-photo-remove').onPressed, isNull);
       await pickInSheet(tester, () => photos.saved.isNotEmpty);
 
-      expect(find.byType(MemberPhotoSheet), findsNothing);
+      // 사진은 여러 번 바꿀 수 있어서 올린 뒤에도 시트를 닫지 않는다.
+      expect(find.byType(ProfileSheet), findsOneWidget);
       expect(photos.saved.single.slot, MemberSlot.owner);
       expect(photos.saved.single.uid, 'me');
       expect(photoIn('member-owner'), findsOneWidget);
@@ -519,14 +592,12 @@ void main() {
       final picker = FakeMemberPhotoPicker();
       await pumpSettings(tester, memberPhotos: photos, photoPicker: picker);
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
-      await tapShown(
-        tester,
-        inSheet(find.byKey(const Key('member-photo-pick'))),
-      );
+      await openProfile(tester);
+      await openPhotoMenu(tester);
+      await tapShown(tester, find.byKey(const Key('member-photo-pick')));
 
       expect(picker.picks, 1);
-      expect(find.byType(MemberPhotoSheet), findsOneWidget);
+      expect(find.byType(ProfileSheet), findsOneWidget);
       expect(find.byKey(const Key('member-photo-failure')), findsNothing);
       expect(photos.saved, isEmpty);
     });
@@ -543,17 +614,15 @@ void main() {
       photos.putPhoto('l1', MemberSlot.owner, 'me', Uint8List.fromList([1]));
       await settle(tester);
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
-      await tapShown(
-        tester,
-        inSheet(find.byKey(const Key('member-photo-pick'))),
-      );
+      await openProfile(tester);
+      await openPhotoMenu(tester);
+      await tapShown(tester, find.byKey(const Key('member-photo-pick')));
 
       expect(
         findSentence('사진 보관함에 접근할 수 없어요.\n기기 설정에서 이 앱의 사진 접근을 허용했는지 확인해 주세요.'),
         findsOneWidget,
       );
-      expect(find.byType(MemberPhotoSheet), findsOneWidget);
+      expect(find.byType(ProfileSheet), findsOneWidget);
       expect(photos.saved, isEmpty);
       expect(settings.photoOf('l1', MemberSlot.owner), isNotNull);
     });
@@ -568,7 +637,8 @@ void main() {
         ),
       );
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
+      await openProfile(tester);
+      await openPhotoMenu(tester);
       await pickInSheet(
         tester,
         () =>
@@ -588,7 +658,8 @@ void main() {
         photoPicker: FakeMemberPhotoPicker(next: PhotoPicked(picked)),
       );
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
+      await openProfile(tester);
+      await openPhotoMenu(tester);
       await pickInSheet(
         tester,
         () =>
@@ -599,11 +670,11 @@ void main() {
         findSentence('인터넷에 연결된 뒤에 다시 시도해 주세요.\n사진은 연결돼 있을 때만 바꿀 수 있어요.'),
         findsOneWidget,
       );
-      expect(find.byType(MemberPhotoSheet), findsOneWidget);
+      expect(find.byType(ProfileSheet), findsOneWidget);
       expect(photoIn('member-owner'), findsNothing);
     });
 
-    testWidgets('사진이 있으면 바꾸기로 새 사진을 올리고 바꾸기 전 파일을 지운다', (tester) async {
+    testWidgets('사진이 있을 때 새 사진을 올리면 바꾸기 전 파일을 지운다', (tester) async {
       final photos = FakeMemberPhotoRepository();
       // 두 장을 가로세로 비율로 구분한다: 바꾸기 전은 가로가 두 배, 고른 사진은 정사각형.
       final (wide, picked) = (await tester.runAsync(
@@ -618,8 +689,10 @@ void main() {
       await settle(tester);
       expect(await drawnAspectIn(tester, 'member-owner', 2), closeTo(2, 0.05));
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
-      expect(inSheet(find.text('사진 바꾸기')), findsOneWidget);
+      await openProfile(tester);
+      await openPhotoMenu(tester);
+      // 사진이 있으면 기본 이미지로 되돌릴 수 있다.
+      expect(menuItem(tester, 'member-photo-remove').onPressed, isNotNull);
       await pickInSheet(tester, () => photos.saved.isNotEmpty);
 
       expect(photos.fileOf(MemberSlot.owner, before), isNull);
@@ -627,7 +700,7 @@ void main() {
       expect(await drawnAspectIn(tester, 'member-owner', 1), closeTo(1, 0.05));
     });
 
-    testWidgets('사진을 지우면 시트가 닫히고 내 아바타가 이름 첫 글자로 돌아간다', (tester) async {
+    testWidgets('기본 이미지를 고르면 시트는 열린 채 내 아바타가 이름 첫 글자로 돌아간다', (tester) async {
       final photos = FakeMemberPhotoRepository();
       final activity = FakeActivityRepository();
       final png = (await tester.runAsync(() => pngOf(40, 40)))!;
@@ -637,13 +710,11 @@ void main() {
       expect(await drawnAspectIn(tester, 'member-owner', 1), closeTo(1, 0.05));
       expect(inSettings(find.text('하')), findsNothing);
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
-      await tapShown(
-        tester,
-        inSheet(find.byKey(const Key('member-photo-remove'))),
-      );
+      await openProfile(tester);
+      await openPhotoMenu(tester);
+      await tapShown(tester, find.byKey(const Key('member-photo-remove')));
 
-      expect(find.byType(MemberPhotoSheet), findsNothing);
+      expect(find.byType(ProfileSheet), findsOneWidget);
       expect(photoIn('member-owner'), findsNothing);
       expect(inSettings(find.text('하')), findsWidgets);
       expect(activity.logged, [memberPhotoRemoveActivity]);
@@ -688,7 +759,8 @@ void main() {
         photoPicker: FakeMemberPhotoPicker(next: PhotoPicked(picked)),
       );
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
+      await openProfile(tester, 'member-partner');
+      await openPhotoMenu(tester);
       await pickInSheet(tester, () => photos.saved.isNotEmpty);
 
       expect(photos.saved.single.slot, MemberSlot.partner);
@@ -696,20 +768,27 @@ void main() {
       expect(photoIn('member-owner'), findsNothing);
     });
 
-    testWidgets('보기 전용에게는 사진 줄이 없고, 이름표를 눌러도 사진을 바꿀 수 없다', (tester) async {
-      await pumpSettings(tester, ledger: asViewer);
+    testWidgets('보기 전용도 자기 자리는 고치고, 상대 이름표는 눌러도 열리지 않는다', (tester) async {
+      final photos = FakeMemberPhotoRepository();
+      final picked = (await tester.runAsync(() => pngOf(40, 40)))!;
+      await pumpSettings(
+        tester,
+        ledger: asViewer,
+        memberPhotos: photos,
+        photoPicker: FakeMemberPhotoPicker(next: PhotoPicked(picked)),
+      );
 
-      expect(find.byKey(const Key('member-photo')), findsNothing);
-      await tapShown(tester, find.byKey(const Key('member-partner')));
-      expect(find.byType(MemberPhotoSheet), findsNothing);
-    });
-
-    testWidgets('이름표를 누르면 이름 시트가 열리고 사진 시트는 따로다', (tester) async {
-      await pumpSettings(tester);
-
+      // 보기 전용으로 들어온 나는 partner 자리이고, owner 자리가 상대다.
       await tapShown(tester, find.byKey(const Key('member-owner')));
-      expect(find.byType(RenameSheet), findsOneWidget);
-      expect(find.byType(MemberPhotoSheet), findsNothing);
+      expect(find.byType(ProfileSheet), findsNothing);
+
+      await openProfile(tester, 'member-partner');
+      await openPhotoMenu(tester);
+      await pickInSheet(tester, () => photos.saved.isNotEmpty);
+
+      expect(photos.saved.single.slot, MemberSlot.partner);
+      expect(photoIn('member-partner'), findsOneWidget);
+      expect(photoIn('member-owner'), findsNothing);
     });
 
     testWidgets('지난번 고르던 도중 앱이 다시 시작됐으면 시트를 열 때 다시 고르라고 알리고 올리지 않는다', (
@@ -722,7 +801,7 @@ void main() {
         photoPicker: FakeMemberPhotoPicker()..interrupted = true,
       );
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
+      await openProfile(tester);
 
       expect(
         findSentence('사진을 고르는 중에 앱이 다시 시작됐어요.\n사진을 다시 골라 주세요.'),
@@ -744,14 +823,15 @@ void main() {
         photoPicker: picker,
       );
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
-      await tester.tap(inSheet(find.byKey(const Key('member-photo-pick'))));
+      await openProfile(tester, 'member-partner');
+      await openPhotoMenu(tester);
+      await tester.tap(find.byKey(const Key('member-photo-pick')));
       await settle(tester);
       ledgers.replaceAll([
         const Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'partner-uid'),
       ]);
       await settle(tester);
-      expect(find.byType(MemberPhotoSheet), findsNothing);
+      expect(find.byType(ProfileSheet), findsNothing);
 
       picker.hold?.complete();
       await settle(tester);
@@ -770,7 +850,8 @@ void main() {
         photoPicker: FakeMemberPhotoPicker(next: PhotoPicked(picked)),
       );
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
+      await openProfile(tester);
+      await openPhotoMenu(tester);
       // 고른 사진을 PNG로 다시 만들고 올리기를 시작할 때까지(올리기는 hold에서 멈춘다).
       await pickInSheet(
         tester,
@@ -782,21 +863,21 @@ void main() {
             .evaluate()
             .isNotEmpty,
       );
-      expect(find.byType(MemberPhotoSheet), findsOneWidget);
+      expect(find.byType(ProfileSheet), findsOneWidget);
       expect(photos.saved, isEmpty);
 
       // 바깥을 눌러 닫고, 내려가는 애니메이션이 끝나기 전에 올리기를 끝낸다.
       await tester.tapAt(const Offset(195, 40));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byType(MemberPhotoSheet), findsOneWidget);
+      expect(find.byType(ProfileSheet), findsOneWidget);
       hold.complete();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       await settleRoute(tester);
 
       expect(photos.saved, hasLength(1));
-      expect(find.byType(MemberPhotoSheet), findsNothing);
+      expect(find.byType(ProfileSheet), findsNothing);
       expect(find.byType(HomeShell), findsOneWidget);
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -811,8 +892,9 @@ void main() {
         ..hold = Completer<void>();
       await pumpSettings(tester, memberPhotos: photos, photoPicker: picker);
 
-      await tapShown(tester, find.byKey(const Key('member-photo')));
-      await tester.tap(inSheet(find.byKey(const Key('member-photo-pick'))));
+      await openProfile(tester);
+      await openPhotoMenu(tester);
+      await tester.tap(find.byKey(const Key('member-photo-pick')));
       await settle(tester);
 
       // 바깥을 눌러 닫고, 내려가는 애니메이션이 끝나기 전에 고르기를 끝낸다.
@@ -820,7 +902,7 @@ void main() {
       await tester.tapAt(const Offset(195, 40));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byType(MemberPhotoSheet), findsOneWidget);
+      expect(find.byType(ProfileSheet), findsOneWidget);
       await tester.runAsync(() async {
         picker.hold?.complete();
         await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -828,7 +910,7 @@ void main() {
       await settleRoute(tester);
 
       expect(photos.saved, isEmpty);
-      expect(find.byType(MemberPhotoSheet), findsNothing);
+      expect(find.byType(ProfileSheet), findsNothing);
       expect(find.byType(HomeShell), findsOneWidget);
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
