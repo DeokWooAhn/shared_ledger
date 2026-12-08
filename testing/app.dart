@@ -9,6 +9,7 @@ import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/core/providers/repositories.dart';
 import 'package:shared_ledger/core/widget/keep_all.dart';
 import 'package:shared_ledger/core/widget/month_header.dart';
+import 'package:shared_ledger/di.dart' show themeModeOverrides;
 import 'package:shared_ledger/feature/home/home_shell.dart';
 
 import 'fakes.dart';
@@ -20,6 +21,10 @@ import 'provider_container.dart';
 const phoneSize = Size(390, 844);
 const tabletSize = Size(1024, 768);
 
+/// 가짜 저장소를 끼운 앱 전체를 띄운다.
+///
+/// 앱 테마는 실제 시작점처럼 [themeMode]에서 한 번 읽은 뒤 띄운다(`themeModeOverrides`).
+/// 첫 프레임을 보는 테스트는 [settleAfterPump]를 false로 넘겨 띄운 직후에 확인한다.
 Future<void> pumpApp(
   WidgetTester tester, {
   required FakeAuthRepository auth,
@@ -30,7 +35,9 @@ Future<void> pumpApp(
   FakeInstallmentsRepository? installments,
   FakeActivityRepository? activity,
   FakeHolidaysRepository? holidays,
+  FakeThemeModeRepository? themeMode,
   Size size = phoneSize,
+  bool settleAfterPump = true,
 }) async {
   tester.view.physicalSize = size * tester.view.devicePixelRatio;
   addTearDown(tester.view.reset);
@@ -42,10 +49,14 @@ Future<void> pumpApp(
     installments: installments,
     activity: activity,
   );
+  final themeOverrides = await themeModeOverrides(
+    repository: themeMode ?? FakeThemeModeRepository(),
+  );
   await tester.pumpWidget(
     ProviderScope(
       retry: noRetry,
       overrides: [
+        ...themeOverrides,
         authRepositoryProvider.overrideWithValue(auth),
         ledgerRepositoryProvider.overrideWithValue(ledgers),
         settingsRepositoryProvider.overrideWithValue(fakes.settings),
@@ -61,7 +72,7 @@ Future<void> pumpApp(
       child: const SharedLedgerApp(),
     ),
   );
-  await settle(tester);
+  if (settleAfterPump) await settle(tester);
 }
 
 /// 키보드가 올라온 상태를 흉내 낸다. 테스트에는 실제 키보드가 없어서 화면 아래 여백으로 알린다.

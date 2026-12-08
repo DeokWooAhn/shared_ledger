@@ -1,10 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'core/providers/repositories.dart';
+import 'core/providers/theme_mode_notifier.dart';
 import 'data/activity/firestore_activity_repository.dart';
+import 'data/app_preferences/shared_preferences_theme_mode_repository.dart';
 import 'data/auth/firebase_auth_repository.dart';
 import 'data/entries/firestore_entries_repository.dart';
 import 'data/holidays/firestore_holidays_repository.dart';
@@ -12,18 +15,23 @@ import 'data/installments/firestore_installments_repository.dart';
 import 'data/ledger/firestore_ledger_repository.dart';
 import 'data/settings/firestore_settings_repository.dart';
 import 'data/templates/firestore_templates_repository.dart';
+import 'domain/model/app_theme_mode.dart';
+import 'domain/repository/theme_mode_repository.dart';
+import 'domain/usecase/theme_mode/theme_mode_use_cases.dart';
 import 'firebase_options.dart';
 
-/// 저장소 인터페이스(domain)에 Firebase 구현(data)을 넣는다. 앱에서 data를 아는 곳은 여기와 시작점뿐이다.
+/// 저장소 인터페이스(domain)에 Firebase 구현과 기기 저장 구현(data)을 넣는다. 앱에서 data를 아는 곳은 여기와 시작점뿐이다.
 ///
-/// 구현은 처음 쓸 때 만든다. Firebase를 초기화한 뒤 [ProviderScope]의 overrides로 넘긴다(main.dart).
+/// Firebase 구현은 처음 쓸 때 만든다. Firebase를 초기화한 뒤 기다려서 [ProviderScope]의 overrides로 넘긴다(main.dart).
+/// 앱 테마는 첫 화면부터 맞는 밝기로 그리려고 여기서 기기 저장소를 한 번 읽는다([themeModeOverrides]).
 /// 항목 저장소([entries])는 앱을 켤 때 다른 Firestore 작업보다 먼저 확인할 것이 있어 시작점이 만들어 넘긴다.
 /// [auth]·[firestore]를 넘기면 테스트 전용 Firebase 앱을 쓰고, 생략하면 기본 앱을 쓴다.
-List<Override> repositoryOverrides({
+Future<List<Override>> repositoryOverrides({
   required FirestoreEntriesRepository entries,
   FirebaseAuth? auth,
   FirebaseFirestore? firestore,
-}) => [
+}) async => [
+  ...await themeModeOverrides(),
   authRepositoryProvider.overrideWith(
     (ref) => FirebaseAuthRepository(
       auth: auth ?? FirebaseAuth.instance,
@@ -58,3 +66,25 @@ List<Override> repositoryOverrides({
         FirestoreHolidaysRepository(firestore ?? FirebaseFirestore.instance),
   ),
 ];
+
+/// 앱 테마 저장소와 앱을 켤 때의 앱 테마를 넣는다. 첫 화면을 그리기 전에 저장한 값을 한 번 읽는다.
+///
+/// [repository]를 넘기면 그것을 쓰고(테스트), 생략하면 기기 저장 구현을 하나 만든다.
+/// 읽지 못하면 시스템으로 시작하고, 저장한 값은 건드리지 않는다.
+Future<List<Override>> themeModeOverrides({
+  ThemeModeRepository? repository,
+}) async {
+  final themeMode = repository ?? SharedPreferencesThemeModeRepository();
+  AppThemeMode initial;
+  try {
+    initial = await ThemeModeUseCases(themeMode).loadThemeMode();
+  } on Exception {
+    // 기기 저장소의 오류 내용은 남기지 않는다.
+    debugPrint('앱 테마를 읽지 못해 시스템 설정으로 시작한다');
+    initial = AppThemeMode.system;
+  }
+  return [
+    themeModeRepositoryProvider.overrideWithValue(themeMode),
+    initialThemeModeProvider.overrideWithValue(initial),
+  ];
+}

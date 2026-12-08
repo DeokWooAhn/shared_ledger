@@ -9,7 +9,9 @@ import 'package:shared_ledger/domain/repository/installments_repository.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
 import 'package:shared_ledger/domain/repository/templates_repository.dart';
+import 'package:shared_ledger/domain/repository/theme_mode_repository.dart';
 import 'package:shared_ledger/domain/model/activity.dart';
+import 'package:shared_ledger/domain/model/app_theme_mode.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/category.dart';
 import 'package:shared_ledger/domain/model/entry_edit.dart';
@@ -1982,5 +1984,52 @@ class FakeHolidaysRepository implements HolidaysRepository {
   Stream<Holidays> watchYear(int year) {
     watched.add(year);
     return Stream.value(_years[year] ?? const Holidays());
+  }
+}
+
+/// 기기 저장소의 앱 테마 가짜. 저장한 값([stored])을 메모리에 두고, 저장한 적이 없으면 실제처럼 시스템이다.
+///
+/// 저장에 성공해야 [stored]가 바뀐다. 같은 가짜를 새 앱에 넘기면 다시 켠 것처럼 저장한 값을 읽는다.
+class FakeThemeModeRepository implements ThemeModeRepository {
+  FakeThemeModeRepository([this.stored = AppThemeMode.system]);
+
+  /// 기기에 저장돼 있는 값.
+  AppThemeMode stored;
+
+  /// 읽은 횟수.
+  int loads = 0;
+
+  /// 저장하라고 받은 값(실패한 것 포함).
+  final saves = <AppThemeMode>[];
+
+  /// true면 다음 읽기가 기기 저장소 오류로 실패한다.
+  bool failNextLoad = false;
+
+  /// true면 다음 저장이 기기 저장소 오류로 실패한다.
+  bool failNextSave = false;
+
+  /// 값을 넣으면 저장을 끝내기 전에 이것이 끝나기를 기다린다. 저장하는 동안의 화면·상태를 보는 테스트가 쓴다.
+  Future<void>? holdSave;
+
+  @override
+  Future<AppThemeMode> load() async {
+    loads++;
+    if (failNextLoad) {
+      failNextLoad = false;
+      throw const FakeFailure('load failed');
+    }
+    return stored;
+  }
+
+  @override
+  Future<void> save(AppThemeMode mode) async {
+    saves.add(mode);
+    final hold = holdSave;
+    if (hold != null) await hold;
+    if (failNextSave) {
+      failNextSave = false;
+      throw const FakeFailure('save failed');
+    }
+    stored = mode;
   }
 }
