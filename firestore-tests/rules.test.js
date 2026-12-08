@@ -1465,9 +1465,13 @@ describe('가계부 설정', () => {
         setting(uid, { name: '바다', ...fields }),
       );
 
-    // 보기 전용으로 들어온 VIEWER는 partner 자리다. 상대(owner) 자리는 만들지 못한다.
+    // 보기 전용으로 들어온 VIEWER는 partner 자리다. 상대(owner) 자리는 사진이 없어도, 내 사진이어도 만들지 못한다.
+    // 아래 두 성공과 자리 하나만 다르다.
     await assertFails(create(VIEWER, VIEWER_LEDGER, 'owner'));
-    // 사진을 함께 넣어 만들 때 포인터의 uid는 나여야 한다.
+    await assertFails(
+      create(VIEWER, VIEWER_LEDGER, 'owner', { photo: { uid: VIEWER, revision: REVISION } }),
+    );
+    // 사진을 함께 넣어 만들 때 포인터의 uid는 나여야 한다(성공과 uid 하나만 다르다).
     await assertFails(
       create(VIEWER, VIEWER_LEDGER, 'partner', { photo: { uid: OWNER, revision: REVISION } }),
     );
