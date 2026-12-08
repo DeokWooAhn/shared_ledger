@@ -229,6 +229,9 @@ class MemberPhotoNotifier extends Notifier<MemberPhotoState> {
       return;
     }
     state = MemberPhotoState(pending: action);
+    // 쓰는 동안에는 시트를 닫아도(바깥 누르기) 이 Notifier를 없애지 않는다. 없애면 시트를 다시 열 때
+    // 쉬는 중으로 보여 두 번째 쓰기를 받고, 먼저 보낸 쓰기가 나중에 보낸 쓰기를 덮어쓸 수 있다.
+    final alive = ref.keepAlive();
     try {
       final refused = await write(
         ref.read(memberPhotoUseCasesProvider),
@@ -252,6 +255,9 @@ class MemberPhotoNotifier extends Notifier<MemberPhotoState> {
       state = _settled(
         const MemberPhotoState(failure: MemberPhotoFailure.failed),
       );
+    } finally {
+      // 끝났으면 다시 버려도 된다. 시트가 닫힌 뒤라면 여기서 사라진다.
+      alive.close();
     }
   }
 

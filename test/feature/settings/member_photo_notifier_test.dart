@@ -263,7 +263,42 @@ void main() {
     hold.complete();
     await saving;
 
-    // 서버 쓰기는 끝까지 간다. 닫힌 시트의 상태는 바꾸지 않는다.
+    // 서버 쓰기는 끝까지 간다.
+    expect(photos.saved, hasLength(1));
+  });
+
+  test('올리는 사이 시트를 닫았다 다시 열어도 두 번 올리지 않는다', () async {
+    final hold = Completer<void>();
+    final photos = FakeMemberPhotoRepository()..holdWrite = hold.future;
+    final container = await ready(photos: photos);
+    final opened = container.listen(
+      memberPhotoNotifierProvider(args),
+      (_, _) {},
+    );
+
+    final saving = container
+        .read(memberPhotoNotifierProvider(args).notifier)
+        .save(png);
+    // 시트를 닫는다. 올리는 중이면 Notifier가 사라지지 않아야 한다.
+    opened.close();
+    await pumpEventQueue();
+
+    // 다시 열면 아직 올리는 중으로 보이고, 두 번째 사진을 받지 않는다.
+    final reopened = container.listen(
+      memberPhotoNotifierProvider(args),
+      (_, _) {},
+    );
+    expect(
+      container.read(memberPhotoNotifierProvider(args)).pending,
+      MemberPhotoAction.save,
+    );
+    await container.read(memberPhotoNotifierProvider(args).notifier).save(png);
+
+    hold.complete();
+    await saving;
+    reopened.close();
+
+    // 먼저 보낸 쓰기 하나뿐이다. 둘이 되면 먼저 끝난 것이 나중 것을 덮어쓸 수 있다.
     expect(photos.saved, hasLength(1));
   });
 
