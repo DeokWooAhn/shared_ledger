@@ -545,6 +545,18 @@ void main() {
       expect(inSettings(find.text('바다 (나)')), findsOneWidget);
     });
 
+    testWidgets('카메라 단추는 작게 그리되 48×48 이상으로 누를 수 있다', (tester) async {
+      await pumpSettings(tester);
+      await openProfile(tester);
+
+      // 보이는 원은 32지만 터치 영역은 48×48 이상이어야 한다(작은 단추를 누르기 어렵지 않게).
+      final size = tester.getSize(
+        inSheet(find.byKey(const Key('member-photo'))),
+      );
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    });
+
     testWidgets('관리자가 사진을 고르면 내 이름표에 올리고, 시트는 열린 채 내 아바타가 사진으로 바뀐다', (
       tester,
     ) async {

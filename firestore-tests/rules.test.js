@@ -1454,6 +1454,33 @@ describe('가계부 설정', () => {
     await assertFails(rename(OWNER, VIEWER_LEDGER, 'partner'));
   });
 
+  // 이름표가 없던 옛 가계부에서는 이름이나 사진을 처음 바꿀 때 이름표를 새로 만든다(고치기가 아니라 만들기다).
+  // 만들기는 좁히지 않아서 관리자·편집자는 두 자리 모두 만들 수 있지만(가계부를 만들 때 한꺼번에 쓴다,
+  // 위의 '이름표 문서는 owner·partner 두 장만 만들 수 있다'), 보기 전용은 자기 자리만 만든다.
+  test('이름표가 없으면 보기 전용도 자기 자리를 만들고, 상대 자리와 사진 주인이 다른 포인터는 막는다', async () => {
+    const REVISION = '0123456789abcdef0123456789abcdef';
+    const create = (uid, ledger, slot, fields = {}) =>
+      setDoc(
+        settingRef(firestoreAs(uid), ledger, 'members', slot),
+        setting(uid, { name: '바다', ...fields }),
+      );
+
+    // 보기 전용으로 들어온 VIEWER는 partner 자리다. 상대(owner) 자리는 만들지 못한다.
+    await assertFails(create(VIEWER, VIEWER_LEDGER, 'owner'));
+    // 사진을 함께 넣어 만들 때 포인터의 uid는 나여야 한다.
+    await assertFails(
+      create(VIEWER, VIEWER_LEDGER, 'partner', { photo: { uid: OWNER, revision: REVISION } }),
+    );
+    await assertFails(create(OUTSIDER, VIEWER_LEDGER, 'partner'));
+    // 사진 없이도, 내 사진과 함께도 자기 자리는 만든다. 앞의 거부들은 문서를 남기지 않아 둘 다 만들기다.
+    await assertSucceeds(
+      create(VIEWER, VIEWER_LEDGER, 'partner', { photo: { uid: VIEWER, revision: REVISION } }),
+    );
+    // 두 번째도 만들기가 되게 규칙 밖에서 지운다(이름표는 규칙으로 지울 수 없다).
+    await seed((db) => deleteDoc(doc(db, 'ledgers', VIEWER_LEDGER, 'members', 'partner')));
+    await assertSucceeds(create(VIEWER, VIEWER_LEDGER, 'partner'));
+  });
+
   test('이름표는 앱이 쓰는 필드만 받는다', async () => {
     const ref = settingRef(firestoreAs(OWNER), SOLO_LEDGER, 'members', 'owner');
     await assertFails(setDoc(ref, setting(OWNER, { name: '하늘', nickname: '하늘이' })));

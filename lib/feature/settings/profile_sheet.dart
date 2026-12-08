@@ -213,8 +213,16 @@ class _AvatarWithCamera extends StatelessWidget {
     required this.onRemove,
   });
 
-  static const _size = 96.0;
-  static const _button = 32.0;
+  static const _avatar = 96.0;
+
+  /// 보이는 카메라 단추의 지름.
+  static const button = 32.0;
+
+  /// 카메라 단추를 누를 수 있는 넓이. 보이는 원보다 커야 작은 단추도 누르기 쉽다(최소 48×48).
+  static const _touch = 48.0;
+
+  /// 터치 영역이 보이는 원보다 큰 만큼. 단추를 아바타 모서리에 그대로 두려고 그만큼 상자를 넓힌다.
+  static const _overflow = (_touch - button) / 2;
 
   final Member member;
   final MemberPhotoAction? pending;
@@ -223,43 +231,60 @@ class _AvatarWithCamera extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SizedBox.square(
-      dimension: _size,
+      dimension: _avatar + _overflow,
       child: Stack(
         children: [
-          MemberAvatar(member: member, size: _size),
+          MemberAvatar(member: member, size: _avatar),
           Positioned(
             right: 0,
             bottom: 0,
-            child: Material(
-              color: theme.colorScheme.secondaryContainer,
-              shape: CircleBorder(
-                side: BorderSide(color: theme.colorScheme.surface, width: 2),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: SizedBox.square(
-                dimension: _button,
+            child: SizedBox.square(
+              dimension: _touch,
+              child: Center(
                 child: switch (pending) {
                   null => _CameraMenu(onPick: onPick, onRemove: onRemove),
-                  final action => Center(
-                    child: Semantics(
-                      label: switch (action) {
-                        MemberPhotoAction.pick => '사진을 고르는 중',
-                        MemberPhotoAction.save => '사진을 올리는 중',
-                        MemberPhotoAction.remove => '사진을 지우는 중',
-                      },
-                      child: const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  ),
+                  final action => _PendingDot(action: action),
                 },
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 카메라 단추 자리에 두는 진행 표시. 보이는 크기는 단추와 같다.
+class _PendingDot extends StatelessWidget {
+  const _PendingDot({required this.action});
+
+  final MemberPhotoAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: switch (action) {
+        MemberPhotoAction.pick => '사진을 고르는 중',
+        MemberPhotoAction.save => '사진을 올리는 중',
+        MemberPhotoAction.remove => '사진을 지우는 중',
+      },
+      child: Container(
+        width: _AvatarWithCamera.button,
+        height: _AvatarWithCamera.button,
+        decoration: ShapeDecoration(
+          color: theme.colorScheme.secondaryContainer,
+          shape: CircleBorder(
+            side: BorderSide(color: theme.colorScheme.surface, width: 2),
+          ),
+        ),
+        child: const Center(
+          child: SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
       ),
     );
   }
@@ -293,12 +318,22 @@ class _CameraMenu extends StatelessWidget {
       builder: (context, controller, _) => IconButton(
         key: const Key('member-photo'),
         tooltip: '프로필 사진 바꾸기',
-        padding: EdgeInsets.zero,
         iconSize: 18,
-        icon: Icon(
-          Icons.photo_camera_outlined,
-          color: theme.colorScheme.onSecondaryContainer,
+        padding: EdgeInsets.zero,
+        // 원은 32로 그리고, 누를 수 있는 넓이만 48×48로 넓힌다(tapTargetSize가 보이는 크기는 두고 넓힌다).
+        constraints: const BoxConstraints.tightFor(
+          width: _AvatarWithCamera.button,
+          height: _AvatarWithCamera.button,
         ),
+        style: IconButton.styleFrom(
+          backgroundColor: theme.colorScheme.secondaryContainer,
+          foregroundColor: theme.colorScheme.onSecondaryContainer,
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: CircleBorder(
+            side: BorderSide(color: theme.colorScheme.surface, width: 2),
+          ),
+        ),
+        icon: const Icon(Icons.photo_camera_outlined),
         onPressed: () =>
             controller.isOpen ? controller.close() : controller.open(),
       ),
