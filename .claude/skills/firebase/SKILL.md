@@ -90,10 +90,15 @@ curl -s -o /dev/null -w "%{http_code}\n" https://firebasestorage.googleapis.com/
 
 `storage.rules`는 `firestore.get()`으로 가계부와 이름표를 읽는 **교차 서비스 규칙**이라, Firebase Storage 서비스 계정
 (`@gcp-sa-firebasestorage.iam.gserviceaccount.com`으로 끝난다)에 **Firebase Rules Firestore Service Agent** 역할이 있어야 한다.
-문서는 교차 서비스 규칙을 처음 저장할 때 콘솔이나 CLI가 권한을 켤지 묻는다고 하는데, **2026-12-08 `firebase deploy`에서는 묻지 않았다.**
-배포만으로 권한이 붙는지는 확인하지 못했다. 콘솔 Storage → Rules에서 그대로 한 번 게시해 프롬프트를 받거나,
-Google Cloud IAM에서 'Google 제공 역할 부여 포함'을 켜고 그 계정에 역할이 있는지 본다.
-권한이 없으면 규칙이 Firestore를 못 읽어 사진 읽기·올리기가 모두 막힌다.
+**`firebase deploy`는 이 권한을 붙이지 않고 묻지도 않는다**(2026-12-08 확인). 배포는 성공하고 규칙도 올라가지만, 권한이 없으면
+규칙이 Firestore를 못 읽어 사진 읽기·올리기가 모두 막힌다. 배포 로그만 보고 끝났다고 보면 안 된다.
+
+권한은 콘솔에서 붙인다. Firebase 콘솔 → Storage → 규칙으로 가면 규칙 위에 띠가 떠 있다.
+
+> 규칙에서 교차 서비스 데이터베이스 호출을 사용하지만 프로젝트가 이러한 호출을 실행하도록 구성되지 않았습니다. **[문제 해결]**
+
+오른쪽 **문제 해결**을 누르면 권한이 붙고 띠가 사라진다(2026-12-08에 이렇게 했다). 띠가 없으면 이미 붙어 있는 것이다.
+Google Cloud IAM에서 'Google 제공 역할 부여 포함'을 켜고 그 계정의 역할을 직접 봐도 된다.
 
 규칙 평가 한 번에 Firestore 문서를 최대 2개 읽고, **그 읽기는 일반 Firestore 읽기로 과금된다**(규칙이 거부해도 과금된다).
 
