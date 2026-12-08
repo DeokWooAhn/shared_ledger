@@ -33,6 +33,8 @@ String activityActionLabel(ActivityAction? action) => switch (action) {
   ActivityAction.categoryHide || ActivityAction.paymentMethodHide => '숨김',
   ActivityAction.categoryShow || ActivityAction.paymentMethodShow => '다시 보임',
   ActivityAction.ledgerLeave => '나감',
+  ActivityAction.memberPhotoSet => '사진 변경',
+  ActivityAction.memberPhotoRemove => '사진 삭제',
   null => '변경',
 };
 

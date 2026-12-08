@@ -108,6 +108,13 @@ class Ledger {
     null => null,
   };
 
+  /// [uid]가 [slot] 자리 이름표의 프로필 사진을 넣고 바꾸고 지울 수 있는지. 관리자·편집자가 자기 자리에서만 된다.
+  ///
+  /// 관리자는 [ownerSlot], 편집자는 다른 자리다. 보기 전용과 구성원이 아닌 사람은 안 된다.
+  /// `firestore.rules`의 photoWriterSlot, `storage.rules`의 writerSlotOf와 같다.
+  bool canEditMemberPhoto(String uid, MemberSlot slot) =>
+      (roleOf(uid)?.canWrite ?? false) && slotOf(uid) == slot;
+
   /// [uid]가 나가면 일어나는 일. 구성원이 아니면 null.
   LeaveOutcome? leaveOutcomeOf(String uid) => switch (roleOf(uid)) {
     MemberRole.editor || MemberRole.viewer => LeaveOutcome.memberLeaves,
@@ -115,4 +122,26 @@ class Ledger {
     MemberRole.owner => LeaveOutcome.closes,
     null => null,
   };
+}
+
+/// [uid]가 [ledger]에서 자기 이름표의 프로필 사진을 바꿀 수 있는지. 문제가 없으면 null.
+///
+/// [bytes]는 올릴 사진(PNG)의 크기이고, null이면 크기는 보지 않는다(사진 지우기).
+/// 사진 경로에 쓸 수 없는 모양의 uid([memberPhotoUidPattern])도 규칙이 받지 않아서 [MemberPhotoProblem.notAllowed]다.
+/// Notifier가 먼저 부르고 `SaveMemberPhotoUseCase`·`RemoveMemberPhotoUseCase`도 다시 부른다.
+MemberPhotoProblem? memberPhotoProblemOf(
+  Ledger ledger,
+  String uid, {
+  int? bytes,
+}) {
+  final slot = ledger.slotOf(uid);
+  if (slot == null ||
+      !ledger.canEditMemberPhoto(uid, slot) ||
+      !memberPhotoUidPattern.hasMatch(uid)) {
+    return MemberPhotoProblem.notAllowed;
+  }
+  if (bytes == null) return null;
+  if (bytes <= 0) return MemberPhotoProblem.empty;
+  if (bytes > memberPhotoMaxBytes) return MemberPhotoProblem.tooLarge;
+  return null;
 }

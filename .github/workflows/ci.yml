@@ -345,6 +345,15 @@ jobs:
           --project demo-shared-ledger
           "npm --prefix firestore-tests test"
 
+      # Storage 규칙은 Firestore를 읽어 구성원인지 보는 교차 서비스 규칙이라 두 에뮬레이터를 같이 띄운다.
+      # 파일 이름이 *.test.js가 아니라 위의 `npm test`(node --test 자동 탐색)에는 들어가지 않는다.
+      - name: Run Storage rules tests on emulator
+        run: >-
+          npx --yes firebase-tools@15.20.0 emulators:exec
+          --only firestore,storage
+          --project demo-shared-ledger
+          "npm --prefix firestore-tests run test:storage"
+
   # Cloud Functions(functions/: 공휴일 동기화, 구성원이 빈 가계부 지우기). 타입 검사·빌드와 판단 함수 테스트만 하고 배포는 하지 않는다.
   functions:
     name: Cloud Functions 빌드·테스트

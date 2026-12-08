@@ -24,7 +24,7 @@ class FirestoreSettingsRepository implements SettingsRepository {
       _settings(ledgerId, 'members').snapshots().map(
         (snapshot) => [
           for (final doc in snapshot.docs)
-            ?memberFromFirestore(doc.id, doc.data()),
+            ?memberFromFirestore(ledgerId, doc.id, doc.data()),
         ]..sort((a, b) => a.slot.index.compareTo(b.slot.index)),
       );
 
@@ -298,9 +298,34 @@ Map<String, Object> newMemberData(String name, {required String uid}) => {
   ..._createdBy(uid),
 };
 
-/// 이름표 이름을 바꿀 때 쓰는 값. 규칙의 validMember·updatedNow와 같다.
+/// 이름표 이름을 바꿀 때 쓰는 값. 규칙의 validMember·updatedNow와 같다. 사진(photo)은 건드리지 않는다.
 Map<String, Object> memberRenameUpdate(String name, {required String uid}) => {
   'name': name.trim(),
+  ..._updatedBy(uid),
+};
+
+// 이름표의 사진 포인터. 규칙의 validMemberPhoto와 같은 두 키만 쓴다. 올린 사람은 늘 쓰는 사람([uid])이다.
+Map<String, Object> _photoPointer(String revision, String uid) => {
+  'uid': uid,
+  'revision': revision,
+};
+
+/// 이름표가 없던 옛 가계부에서 자기 자리 이름표를 사진과 함께 처음 만들 때 쓰는 값. 규칙의 createsMemberPhoto와 같다.
+Map<String, Object> newMemberPhotoData(
+  String name,
+  String revision, {
+  required String uid,
+}) => {...newMemberData(name, uid: uid), 'photo': _photoPointer(revision, uid)};
+
+/// 자기 이름표의 사진을 [revision]으로 바꿀 때 쓰는 값. 규칙의 updatesMemberPhoto는 사진과 수정 기록만 바꾸게 한다.
+Map<String, Object> memberPhotoSetUpdate(
+  String revision, {
+  required String uid,
+}) => {'photo': _photoPointer(revision, uid), ..._updatedBy(uid)};
+
+/// 자기 이름표의 사진을 지울 때 쓰는 값. null을 넣지 않고 필드를 지운다(규칙은 null 사진을 받지 않는다).
+Map<String, Object> memberPhotoRemoveUpdate({required String uid}) => {
+  'photo': FieldValue.delete(),
   ..._updatedBy(uid),
 };
 
@@ -371,12 +396,36 @@ int settingOrder(Map<String, dynamic> data) => switch (data['order']) {
   _ => 1 << 30,
 };
 
-/// Firestore 이름표 문서를 [Member]로 바꾼다. 모르는 id거나 이름이 없으면 null.
-Member? memberFromFirestore(String id, Map<String, dynamic> data) {
+/// [ledgerId] 가계부의 Firestore 이름표 문서를 [Member]로 바꾼다. 모르는 id거나 이름이 없으면 null.
+///
+/// 사진 포인터가 없거나 모양이 다르면(옛 문서, 손상된 값) 사진 없이 이름만 읽는다.
+Member? memberFromFirestore(
+  String ledgerId,
+  String id,
+  Map<String, dynamic> data,
+) {
   final slot = MemberSlot.values.asNameMap()[id];
   final name = data['name'];
   if (slot == null || name is! String) return null;
-  return Member(slot: slot, name: name);
+  return Member(
+    slot: slot,
+    name: name,
+    photo: memberPhotoFromFirestore(ledgerId, data['photo']),
+  );
+}
+
+/// 이름표의 사진 포인터(`photo: {uid, revision}`)를 [MemberPhoto]로 바꾼다. 없거나 규칙이 받는 모양이 아니면 null.
+MemberPhoto? memberPhotoFromFirestore(String ledgerId, Object? value) {
+  if (value is! Map || value.length != 2) return null;
+  final uid = value['uid'];
+  final revision = value['revision'];
+  if (uid is! String ||
+      revision is! String ||
+      !memberPhotoUidPattern.hasMatch(uid) ||
+      !memberPhotoRevisionPattern.hasMatch(revision)) {
+    return null;
+  }
+  return MemberPhoto(ledgerId: ledgerId, uid: uid, revision: revision);
 }
 
 /// Firestore 분류 문서를 [Category]로 바꾼다. 이름이 없으면 null.

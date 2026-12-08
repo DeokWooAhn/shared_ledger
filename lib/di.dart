@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:google_sign_in/google_sign_in.dart';
@@ -13,6 +14,7 @@ import 'data/entries/firestore_entries_repository.dart';
 import 'data/holidays/firestore_holidays_repository.dart';
 import 'data/installments/firestore_installments_repository.dart';
 import 'data/ledger/firestore_ledger_repository.dart';
+import 'data/settings/firebase_member_photo_repository.dart';
 import 'data/settings/firestore_settings_repository.dart';
 import 'data/templates/firestore_templates_repository.dart';
 import 'domain/model/app_theme_mode.dart';
@@ -25,11 +27,13 @@ import 'firebase_options.dart';
 /// Firebase 구현은 처음 쓸 때 만든다. Firebase를 초기화한 뒤 기다려서 [ProviderScope]의 overrides로 넘긴다(main.dart).
 /// 앱 테마는 첫 화면부터 맞는 밝기로 그리려고 여기서 기기 저장소를 한 번 읽는다([themeModeOverrides]).
 /// 항목 저장소([entries])는 앱을 켤 때 다른 Firestore 작업보다 먼저 확인할 것이 있어 시작점이 만들어 넘긴다.
-/// [auth]·[firestore]를 넘기면 테스트 전용 Firebase 앱을 쓰고, 생략하면 기본 앱을 쓴다.
+/// [auth]·[firestore]·[storage]를 넘기면 테스트 전용 Firebase 앱을 쓰고, 생략하면 기본 앱을 쓴다.
+/// 프로필 사진은 같은 Firebase 앱의 Firestore와 Storage를 같이 써야 한다(Storage 규칙이 그 Firestore를 읽는다).
 Future<List<Override>> repositoryOverrides({
   required FirestoreEntriesRepository entries,
   FirebaseAuth? auth,
   FirebaseFirestore? firestore,
+  FirebaseStorage? storage,
 }) async => [
   ...await themeModeOverrides(),
   authRepositoryProvider.overrideWith(
@@ -46,6 +50,16 @@ Future<List<Override>> repositoryOverrides({
   settingsRepositoryProvider.overrideWith(
     (ref) =>
         FirestoreSettingsRepository(firestore ?? FirebaseFirestore.instance),
+  ),
+  // 사진을 처음 그리거나 고를 때 만든다. SDK의 다시 시도는 정한 시간까지만 하고, 그 뒤는 연결 문제로 알린다.
+  memberPhotoRepositoryProvider.overrideWith(
+    (ref) => FirebaseMemberPhotoRepository(
+      firestore ?? FirebaseFirestore.instance,
+      (storage ?? FirebaseStorage.instance)
+        ..setMaxUploadRetryTime(const Duration(seconds: 30))
+        ..setMaxDownloadRetryTime(const Duration(seconds: 30))
+        ..setMaxOperationRetryTime(const Duration(seconds: 15)),
+    ),
   ),
   entriesRepositoryProvider.overrideWithValue(entries),
   templatesRepositoryProvider.overrideWith(

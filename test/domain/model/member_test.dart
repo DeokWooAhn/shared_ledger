@@ -28,4 +28,78 @@ void main() {
       const Member(slot: MemberSlot.owner, name: '관리자'),
     );
   });
+
+  group('프로필 사진', () {
+    const photo = MemberPhoto(
+      ledgerId: 'l1',
+      uid: 'sky',
+      revision: '0123456789abcdef0123456789abcdef',
+    );
+
+    test('사진 포인터가 다르면 다른 이름표로 본다(새 사진을 다시 그린다)', () {
+      const withPhoto = Member(
+        slot: MemberSlot.owner,
+        name: '하늘',
+        photo: photo,
+      );
+      const other = MemberPhoto(
+        ledgerId: 'l1',
+        uid: 'sky',
+        revision: 'fedcba9876543210fedcba9876543210',
+      );
+
+      expect(
+        withPhoto,
+        const Member(slot: MemberSlot.owner, name: '하늘', photo: photo),
+      );
+      expect(
+        withPhoto,
+        isNot(const Member(slot: MemberSlot.owner, name: '하늘')),
+      );
+      expect(
+        withPhoto,
+        isNot(const Member(slot: MemberSlot.owner, name: '하늘', photo: other)),
+      );
+      expect(
+        withPhoto.hashCode,
+        const Member(slot: MemberSlot.owner, name: '하늘', photo: photo).hashCode,
+      );
+    });
+
+    test('같은 사진이라도 다른 가계부의 포인터면 다른 값이다', () {
+      expect(
+        photo,
+        isNot(
+          const MemberPhoto(
+            ledgerId: 'l2',
+            uid: 'sky',
+            revision: '0123456789abcdef0123456789abcdef',
+          ),
+        ),
+      );
+    });
+
+    test('사진이 없는 이름표와 사진이 있는 이름표 모두 이름 첫 글자를 갖고 있다', () {
+      expect(const Member(slot: MemberSlot.owner, name: '하늘').photo, isNull);
+      expect(
+        const Member(slot: MemberSlot.owner, name: '하늘', photo: photo).initial,
+        '하',
+      );
+    });
+
+    test('revision은 32자리 소문자 16진수만, uid는 경로에 쓸 수 있는 모양만 받는다', () {
+      expect(
+        memberPhotoRevisionPattern.hasMatch('0123456789abcdef0123456789abcdef'),
+        isTrue,
+      );
+      expect(memberPhotoRevisionPattern.hasMatch('A' * 32), isFalse);
+      expect(memberPhotoRevisionPattern.hasMatch('a' * 31), isFalse);
+      expect(memberPhotoRevisionPattern.hasMatch('a' * 33), isFalse);
+      expect(memberPhotoUidPattern.hasMatch('Sky_1-a'), isTrue);
+      expect(memberPhotoUidPattern.hasMatch('a' * 128), isTrue);
+      expect(memberPhotoUidPattern.hasMatch('a' * 129), isFalse);
+      expect(memberPhotoUidPattern.hasMatch('sky/other'), isFalse);
+      expect(memberPhotoUidPattern.hasMatch(''), isFalse);
+    });
+  });
 }

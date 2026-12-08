@@ -6,6 +6,7 @@ import '../../domain/usecase/entry/entry_use_cases.dart';
 import '../../domain/usecase/holiday/holiday_use_cases.dart';
 import '../../domain/usecase/installment/installment_use_cases.dart';
 import '../../domain/usecase/ledger/ledger_use_cases.dart';
+import '../../domain/usecase/member_photo/member_photo_use_cases.dart';
 import '../../domain/usecase/month/month_use_cases.dart';
 import '../../domain/usecase/settings/settings_use_cases.dart';
 import '../../domain/usecase/summary/summary_use_cases.dart';
@@ -31,6 +32,10 @@ final ledgerUseCasesProvider = Provider<LedgerUseCases>(
 
 final settingsUseCasesProvider = Provider<SettingsUseCases>(
   (ref) => SettingsUseCases(ref.watch(settingsRepositoryProvider)),
+);
+
+final memberPhotoUseCasesProvider = Provider<MemberPhotoUseCases>(
+  (ref) => MemberPhotoUseCases(ref.watch(memberPhotoRepositoryProvider)),
 );
 
 final entryUseCasesProvider = Provider<EntryUseCases>(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,7 +13,7 @@ import 'data/entries/firestore_entries_repository.dart';
 import 'di.dart';
 import 'firebase_options.dart';
 
-/// 개발할 때 운영 DB 대신 로컬 Firestore 에뮬레이터를 쓰려면
+/// 개발할 때 운영 DB 대신 로컬 Firestore·Storage 에뮬레이터를 쓰려면
 /// `--dart-define=FIRESTORE_EMULATOR_HOST=<주소>`를 넘긴다. 주소는 그대로 쓴다.
 /// 실기기는 `adb reverse` 후 127.0.0.1, Android 에뮬레이터는 10.0.2.2(방법은 verification 스킬).
 /// 디버그 빌드에서만 쓰인다.
@@ -26,11 +27,19 @@ Future<void> main() async {
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   if (kDebugMode && _firestoreEmulatorHost.isNotEmpty) {
+    // Firestore와 Storage는 같이 에뮬레이터로 보낸다. 사진 포인터(Firestore)만 로컬이고 사진 파일(Storage)이
+    // 운영 버킷이면, 사진을 바꾸거나 지울 때 포인터는 로컬에서 바뀌는데 운영 사진 파일이 실제로 지워진다.
+    // Storage 에뮬레이터가 떠 있지 않으면 사진 작업은 연결 실패로 끝난다. 운영에 쓰는 것보다 그쪽이 낫다.
     // 플러그인은 Android에서 localhost·127.0.0.1을 에뮬레이터 주소(10.0.2.2)로 바꾸는데,
-    // 실기기에서는 adb reverse로 127.0.0.1을 써야 해서 바꾸지 않게 한다.
+    // 실기기에서는 adb reverse로 127.0.0.1을 써야 해서 둘 다 바꾸지 않게 한다. 포트는 firebase.json과 같다.
     FirebaseFirestore.instance.useFirestoreEmulator(
       _firestoreEmulatorHost,
       8080,
+      automaticHostMapping: false,
+    );
+    await FirebaseStorage.instance.useStorageEmulator(
+      _firestoreEmulatorHost,
+      9199,
       automaticHostMapping: false,
     );
   }

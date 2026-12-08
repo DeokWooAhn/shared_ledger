@@ -1,0 +1,74 @@
+rules_version = '2';
+
+// 구성원 프로필 사진(2026-12-08). 구조·비용·정리 절차는 docs/firestore.md, 테스트는 firestore-tests/storage_rules.js.
+// 가계부 문서(ledgers/{ledgerId})와 이름표(members/{자리})를 Firestore에서 읽어 판단한다(교차 서비스 규칙).
+// 읽기는 가계부 1건과 이름표 1건, 올리기·지우기는 가계부 1건을 읽는다(평가 한 번에 Firestore 문서 2개까지).
+service firebase.storage {
+  match /b/{bucket}/o {
+    // 사진 하나: {자리}에 앉은 {photoUid}가 올린 {revision}번째 사진. 사진을 바꿀 때마다 revision이 새로 생겨
+    // 같은 경로의 내용이 바뀌는 일이 없다. 이름표의 photo 포인터({uid, revision})가 지금 보여 줄 사진을 가리킨다.
+    match /ledger-profile-images/{ledgerId}/{slot}/{photoUid}/{revision}/avatar.png {
+      function validPath() {
+        return slot in ['owner', 'partner']
+          && photoUid.matches('^[A-Za-z0-9_-]{1,128}$')
+          && revision.matches('^[0-9a-f]{32}$');
+      }
+
+      function ledger() {
+        return firestore.get(/databases/(default)/documents/ledgers/$(ledgerId)).data;
+      }
+
+      // [userId]가 앉은 이름표 자리. 관리자는 ownerSlot(없으면 owner), 초대로 들어온 사람은 다른 자리, 구성원이 아니면 null.
+      function slotOf(data, userId) {
+        let ownerSlot = data.get('ownerSlot', 'owner');
+        return !(userId in data.memberUids) ? null
+          : data.ownerUid == userId ? ownerSlot
+          : (ownerSlot == 'owner' ? 'partner' : 'owner');
+      }
+
+      // [userId]가 사진을 바꿀 수 있는 자리. 관리자·편집자만이고 보기 전용은 null이다.
+      // firestore.rules의 photoWriterSlot, 앱의 Ledger.canEditMemberPhoto와 같다.
+      function writerSlotOf(data, userId) {
+        return data.ownerUid == userId || data.roles.get(userId, '') == 'editor'
+          ? slotOf(data, userId)
+          : null;
+      }
+
+      // 같은 가계부 구성원(보기 전용 포함)이, 지금 그 자리에 앉은 사람의, 이름표가 지금 가리키는 사진만 읽는다.
+      // 지웠거나 바꿔서 포인터에서 벗어난 파일, 나간 사람이 남긴 파일, 구성원이 빈 가계부의 파일은 읽을 수 없다.
+      function readsCurrentPhoto() {
+        let data = ledger();
+        let photo = firestore.get(/databases/(default)/documents/ledgers/$(ledgerId)/members/$(slot)).data.get('photo', null);
+        return request.auth.uid in data.memberUids
+          && slotOf(data, photoUid) == slot
+          && photo is map
+          && photo.get('uid', null) == photoUid
+          && photo.get('revision', null) == revision;
+      }
+
+      // 자기 자리에, 자기 uid 경로로만 올리고 지운다. 지우기는 포인터를 따지지 않는다. 바꾸기 전 사진과
+      // 이름표에 아직 잇지 못한 업로드도 앱이 정리할 수 있게 한다.
+      function writesOwnPhoto() {
+        return request.auth.uid == photoUid && writerSlotOf(ledger(), photoUid) == slot;
+      }
+
+      allow get: if request.auth != null && validPath() && readsCurrentPhoto();
+      allow list: if false;
+      // 512 KiB까지의 PNG만. 앱은 고른 사진을 디코딩해 PNG로 다시 만든 뒤 올린다(규칙의 MIME은 메타데이터 검사다).
+      // 이미 있는 경로에는 올리지 않는다(resource == null). Storage 에뮬레이터는 덮어쓰기도 create로 평가해서
+      // update 규칙만으로는 막히지 않는다.
+      allow create: if request.auth != null && validPath() && resource == null && writesOwnPhoto()
+        && request.resource.size > 0
+        && request.resource.size <= 524288
+        && request.resource.contentType == 'image/png';
+      // 같은 경로에 덮어쓰지 않는다. 사진을 바꾸면 새 revision으로 올린다.
+      allow update: if false;
+      allow delete: if request.auth != null && validPath() && writesOwnPhoto();
+    }
+
+    // 그 밖의 경로는 모두 막는다.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

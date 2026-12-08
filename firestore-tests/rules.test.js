@@ -1450,6 +1450,235 @@ describe('가계부 설정', () => {
     await assertFails(rename(VIEWER, VIEWER_LEDGER, 'partner'));
     await assertSucceeds(rename(OWNER, VIEWER_LEDGER, 'partner'));
   });
+
+  test('이름표는 앱이 쓰는 필드만 받는다', async () => {
+    const ref = settingRef(firestoreAs(OWNER), SOLO_LEDGER, 'members', 'owner');
+    await assertFails(setDoc(ref, setting(OWNER, { name: '하늘', nickname: '하늘이' })));
+    await assertSucceeds(setDoc(ref, setting(OWNER, { name: '하늘' })));
+  });
+});
+
+// 이름표의 프로필 사진(photo: {uid, revision}). 앱의 memberPhotoSetUpdate·memberPhotoRemoveUpdate·newMemberPhotoData
+// (lib/data/settings/firestore_settings_repository.dart)와 같은 필드로 쓴다. 사진 파일 자체는 storage_rules.js가 본다.
+describe('이름표 프로필 사진', () => {
+  const REV_A = '0123456789abcdef0123456789abcdef';
+  const REV_B = 'fedcba9876543210fedcba9876543210';
+  // 관리자를 넘겨받은 EDITOR가 partner 자리의 관리자이고, 나중에 초대로 들어온 NEWCOMER가 owner 자리의 편집자다.
+  const HANDED_LEDGER = 'ledger-handed';
+  // 혼자 쓰던 관리자가 나가 구성원이 빈 가계부.
+  const CLOSED_LEDGER = 'ledger-closed';
+
+  function memberRef(db, ledger, slot) {
+    return doc(db, 'ledgers', ledger, 'members', slot);
+  }
+
+  function seedMember(ledger, slot, fields = {}) {
+    return seed((db) =>
+      setDoc(memberRef(db, ledger, slot), {
+        name: '하늘',
+        createdBy: OWNER,
+        updatedBy: OWNER,
+        createdAt: Timestamp.fromMillis(0),
+        updatedAt: Timestamp.fromMillis(0),
+        ...fields,
+      }),
+    );
+  }
+
+  function setPhoto(uid, ledger, slot, photo = { uid, revision: REV_B }) {
+    return updateDoc(memberRef(firestoreAs(uid), ledger, slot), {
+      photo,
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  function removePhoto(uid, ledger, slot) {
+    return updateDoc(memberRef(firestoreAs(uid), ledger, slot), {
+      photo: deleteField(),
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  function newMember(uid, fields = {}) {
+    return {
+      name: '상대',
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...fields,
+    };
+  }
+
+  beforeEach(async () => {
+    await seed(async (db) => {
+      await setDoc(ledgerRef(db, HANDED_LEDGER), {
+        ...ledgerData(EDITOR, { [NEWCOMER]: 'editor' }),
+        ownerSlot: 'partner',
+      });
+      await setDoc(ledgerRef(db, CLOSED_LEDGER), { ...ledgerData(OWNER, {}), memberUids: [] });
+    });
+    for (const ledger of [LEDGER, VIEWER_LEDGER, SOLO_LEDGER, HANDED_LEDGER, CLOSED_LEDGER]) {
+      await seedMember(ledger, 'owner');
+      await seedMember(ledger, 'partner', { name: '바다' });
+    }
+  });
+
+  test('관리자와 편집자는 자기 자리 이름표에 사진을 넣고, 바꾸고, 지울 수 있다', async () => {
+    await assertSucceeds(setPhoto(OWNER, LEDGER, 'owner'));
+    await assertSucceeds(setPhoto(OWNER, LEDGER, 'owner', { uid: OWNER, revision: REV_A }));
+    await assertSucceeds(removePhoto(OWNER, LEDGER, 'owner'));
+    await assertSucceeds(setPhoto(EDITOR, LEDGER, 'partner'));
+    await assertSucceeds(removePhoto(EDITOR, LEDGER, 'partner'));
+  });
+
+  test('다른 자리의 사진은 넣거나 바꾸거나 지울 수 없다', async () => {
+    await seedMember(LEDGER, 'owner', { photo: { uid: OWNER, revision: REV_A } });
+    await assertFails(setPhoto(EDITOR, LEDGER, 'owner'));
+    await assertFails(setPhoto(EDITOR, LEDGER, 'owner', { uid: OWNER, revision: REV_B }));
+    await assertFails(removePhoto(EDITOR, LEDGER, 'owner'));
+    await assertFails(setPhoto(OWNER, LEDGER, 'partner'));
+    // 같은 사람이 자기 자리에서는 된다.
+    await assertSucceeds(setPhoto(EDITOR, LEDGER, 'partner'));
+  });
+
+  test('사진 포인터의 uid는 쓰는 사람 자신이어야 한다', async () => {
+    await assertFails(setPhoto(OWNER, LEDGER, 'owner', { uid: EDITOR, revision: REV_A }));
+    await assertSucceeds(setPhoto(OWNER, LEDGER, 'owner', { uid: OWNER, revision: REV_A }));
+  });
+
+  test('사진 포인터는 uid와 32자리 소문자 16진수 revision 두 키만 받는다', async () => {
+    for (const photo of [
+      null,
+      'https://example.com/avatar.png',
+      'ledger-profile-images/ledger-1/owner/owner-uid/rev/avatar.png',
+      { uid: OWNER, revision: REV_A, url: 'https://example.com/avatar.png' },
+      { uid: OWNER },
+      { revision: REV_A },
+      { uid: OWNER, revision: REV_A.toUpperCase() },
+      { uid: OWNER, revision: REV_A.slice(1) },
+      { uid: OWNER, revision: `${REV_A}0` },
+      { uid: OWNER, revision: 12345 },
+    ]) {
+      await assertFails(setPhoto(OWNER, LEDGER, 'owner', photo));
+    }
+    await assertSucceeds(setPhoto(OWNER, LEDGER, 'owner', { uid: OWNER, revision: REV_A }));
+  });
+
+  test('경로에 쓸 수 없는 모양의 uid로는 사진을 넣을 수 없다', async () => {
+    const SLASHED = 'bad/uid';
+    await seed((db) => setDoc(ledgerRef(db, 'ledger-slashed'), ledgerData(SLASHED, {})));
+    await seedMember('ledger-slashed', 'owner');
+    await assertFails(setPhoto(SLASHED, 'ledger-slashed', 'owner'));
+    // 같은 가계부에서 사진 말고 이름은 바꿀 수 있다(uid 모양 때문에 막힌 것이다).
+    await assertSucceeds(
+      updateDoc(memberRef(firestoreAs(SLASHED), 'ledger-slashed', 'owner'), {
+        name: '바다',
+        updatedBy: SLASHED,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('사진을 바꾸면서 이름 같은 다른 칸을 같이 바꿀 수 없다', async () => {
+    const ref = memberRef(firestoreAs(OWNER), LEDGER, 'owner');
+    await assertFails(
+      updateDoc(ref, {
+        name: '구름',
+        photo: { uid: OWNER, revision: REV_A },
+        updatedBy: OWNER,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(setPhoto(OWNER, LEDGER, 'owner', { uid: OWNER, revision: REV_A }));
+  });
+
+  test('보기 전용, 다른 가계부 사람, 로그인하지 않은 사람은 사진을 넣을 수 없다', async () => {
+    await assertFails(setPhoto(VIEWER, VIEWER_LEDGER, 'partner'));
+    await assertFails(setPhoto(OUTSIDER, LEDGER, 'partner'));
+    await assertFails(
+      updateDoc(memberRef(firestoreAs(null), LEDGER, 'partner'), {
+        photo: { uid: EDITOR, revision: REV_A },
+        updatedBy: EDITOR,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    // 같은 가계부의 관리자는 자기 자리에 넣을 수 있다.
+    await assertSucceeds(setPhoto(OWNER, VIEWER_LEDGER, 'owner'));
+  });
+
+  test('상대 이름표의 이름을 바꿔도 그 자리의 사진은 그대로 남는다', async () => {
+    await seedMember(LEDGER, 'owner', { photo: { uid: OWNER, revision: REV_A } });
+    await seedMember(LEDGER, 'partner', { name: '바다', photo: { uid: EDITOR, revision: REV_B } });
+    const rename = (uid, slot) =>
+      updateDoc(memberRef(firestoreAs(uid), LEDGER, slot), {
+        name: '구름',
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+    await assertSucceeds(rename(EDITOR, 'owner'));
+    await assertSucceeds(rename(OWNER, 'partner'));
+    const owner = await getDoc(memberRef(firestoreAs(EDITOR), LEDGER, 'owner'));
+    if (owner.data().photo?.revision !== REV_A) {
+      throw new Error('이름을 바꾸며 사진 포인터가 바뀌었다');
+    }
+  });
+
+  test('관리자를 넘겨받아 partner 자리에 앉은 관리자는 partner 자리의 사진만 바꾼다', async () => {
+    await assertSucceeds(setPhoto(EDITOR, HANDED_LEDGER, 'partner'));
+    await assertFails(setPhoto(EDITOR, HANDED_LEDGER, 'owner'));
+  });
+
+  test('나간 사람이 남긴 자리에 새로 들어온 편집자는 남은 사진을 자기 사진으로 바꾸고, 나간 사람은 지우지 못한다', async () => {
+    await seedMember(HANDED_LEDGER, 'owner', { photo: { uid: OWNER, revision: REV_A } });
+    await assertFails(removePhoto(OWNER, HANDED_LEDGER, 'owner'));
+    await assertFails(setPhoto(NEWCOMER, HANDED_LEDGER, 'partner'));
+    await assertSucceeds(setPhoto(NEWCOMER, HANDED_LEDGER, 'owner'));
+  });
+
+  test('구성원이 빈 가계부에서는 옛 관리자도 사진을 바꿀 수 없다', async () => {
+    await assertFails(setPhoto(OWNER, CLOSED_LEDGER, 'owner'));
+    await assertSucceeds(setPhoto(OWNER, SOLO_LEDGER, 'owner'));
+  });
+
+  test('이름표가 없던 옛 가계부는 자기 자리 이름표를 사진과 함께 처음 만들 수 있다', async () => {
+    await seed(async (db) => {
+      await deleteDoc(memberRef(db, LEDGER, 'owner'));
+      await deleteDoc(memberRef(db, LEDGER, 'partner'));
+    });
+    const photo = (uid) => ({ photo: { uid, revision: REV_A } });
+    await assertFails(setDoc(memberRef(firestoreAs(EDITOR), LEDGER, 'owner'), newMember(EDITOR, photo(EDITOR))));
+    await assertFails(setDoc(memberRef(firestoreAs(EDITOR), LEDGER, 'partner'), newMember(EDITOR, photo(OWNER))));
+    await assertSucceeds(setDoc(memberRef(firestoreAs(EDITOR), LEDGER, 'partner'), newMember(EDITOR, photo(EDITOR))));
+    await assertSucceeds(setDoc(memberRef(firestoreAs(OWNER), LEDGER, 'owner'), newMember(OWNER, photo(OWNER))));
+  });
+
+  test('가계부를 만드는 일괄 쓰기에서도 사진은 만든 사람의 자리에만 넣을 수 있다', async () => {
+    const db = firestoreAs(NEWCOMER);
+    const make = (slotWithPhoto, tag) => {
+      const id = ownLedgerId(NEWCOMER, tag);
+      const batch = writeBatch(db);
+      batch.set(ledgerRef(db, id), newLedger(NEWCOMER));
+      for (const slot of ['owner', 'partner']) {
+        batch.set(
+          memberRef(db, id, slot),
+          newMember(NEWCOMER, slot === slotWithPhoto ? { photo: { uid: NEWCOMER, revision: REV_A } } : {}),
+        );
+      }
+      return batch.commit();
+    };
+    await assertFails(make('partner', 'photo1'));
+    await assertSucceeds(make('owner', 'photo2'));
+    await assertSucceeds(make(null, 'photo3'));
+  });
+
+  test('사진이 있는 이름표도 구성원만 읽는다', async () => {
+    await seedMember(VIEWER_LEDGER, 'owner', { photo: { uid: OWNER, revision: REV_A } });
+    await assertSucceeds(getDoc(memberRef(firestoreAs(VIEWER), VIEWER_LEDGER, 'owner')));
+    await assertFails(getDoc(memberRef(firestoreAs(OUTSIDER), VIEWER_LEDGER, 'owner')));
+  });
 });
 
 describe('변경 기록', () => {

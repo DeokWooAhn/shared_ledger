@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,7 @@ import 'package:shared_ledger/core/widget/keep_all.dart';
 import 'package:shared_ledger/core/widget/month_header.dart';
 import 'package:shared_ledger/di.dart' show themeModeOverrides;
 import 'package:shared_ledger/feature/home/home_shell.dart';
+import 'package:shared_ledger/feature/settings/member_photo_sheet.dart';
 
 import 'fakes.dart';
 import 'provider_container.dart';
@@ -30,6 +33,8 @@ Future<void> pumpApp(
   required FakeAuthRepository auth,
   required FakeLedgerRepository ledgers,
   FakeSettingsRepository? settings,
+  FakeMemberPhotoRepository? memberPhotos,
+  FakeMemberPhotoPicker? photoPicker,
   FakeEntriesRepository? entries,
   FakeTemplatesRepository? templates,
   FakeInstallmentsRepository? installments,
@@ -44,6 +49,7 @@ Future<void> pumpApp(
   final fakes = linkActivity(
     ledgers: ledgers,
     settings: settings,
+    memberPhotos: memberPhotos,
     entries: entries,
     templates: templates,
     installments: installments,
@@ -60,6 +66,11 @@ Future<void> pumpApp(
         authRepositoryProvider.overrideWithValue(auth),
         ledgerRepositoryProvider.overrideWithValue(ledgers),
         settingsRepositoryProvider.overrideWithValue(fakes.settings),
+        memberPhotoRepositoryProvider.overrideWithValue(fakes.memberPhotos),
+        // 실제 사진 보관함 대신 테스트가 정한 결과를 돌려준다(플러그인을 부르지 않는다).
+        memberPhotoPickerProvider.overrideWithValue(
+          photoPicker ?? FakeMemberPhotoPicker(),
+        ),
         entriesRepositoryProvider.overrideWithValue(fakes.entries),
         templatesRepositoryProvider.overrideWithValue(fakes.templates),
         installmentsRepositoryProvider.overrideWithValue(fakes.installments),
@@ -181,3 +192,31 @@ String? monthTitle(WidgetTester tester) =>
 // 키를 단 금액 글자의 내용.
 String? textOf(WidgetTester tester, Key key) =>
     tester.widget<Text>(find.byKey(key)).data;
+
+/// 화면 테스트용 사진 보관함. [next]를 돌려주고(기본은 취소), [hold]가 있으면 그것이 끝나기를 기다린다.
+class FakeMemberPhotoPicker implements MemberPhotoPicker {
+  FakeMemberPhotoPicker({this.next = const PhotoPickCanceled()});
+
+  PickedPhoto next;
+
+  /// 값을 넣으면 고르는 동안 시트를 붙잡아 둔다(고르는 중 화면을 보는 테스트).
+  Completer<void>? hold;
+
+  /// true면 시트를 열 때 지난번 고르던 도중 앱이 다시 시작된 결과가 남아 있다(Android).
+  bool interrupted = false;
+  int picks = 0;
+
+  @override
+  Future<PickedPhoto> pick() async {
+    picks++;
+    await hold?.future;
+    return next;
+  }
+
+  @override
+  Future<bool> hadInterruptedPick() async {
+    final found = interrupted;
+    interrupted = false;
+    return found;
+  }
+}
