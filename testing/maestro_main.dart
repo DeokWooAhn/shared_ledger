@@ -55,15 +55,16 @@ Future<void> main() async {
     password: 'maestro-test-password',
   );
   debugPrint('MAESTRO_STARTUP authenticated');
+  final overrides = await repositoryOverrides(
+    auth: auth,
+    firestore: firestore,
+    entries: FirestoreEntriesRepository(firestore),
+  );
   runApp(
     ProviderScope(
       observers: [MaestroProviderDiagnostics(log: debugPrint)],
       overrides: [
-        ...repositoryOverrides(
-          auth: auth,
-          firestore: firestore,
-          entries: FirestoreEntriesRepository(firestore),
-        ),
+        ...overrides,
         clockProvider.overrideWithValue(() => DateTime(2026, 10, 15, 9)),
       ],
       child: const SharedLedgerApp(),

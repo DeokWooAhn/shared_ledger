@@ -38,10 +38,7 @@ Future<void> main() async {
   // 다른 Firestore 작업보다 먼저 시작해야 한다. 끝나기를 기다리지 않고, 거부는 저장소가 모아 뒀다가 홈 화면에 알린다.
   final entries = FirestoreEntriesRepository(FirebaseFirestore.instance);
   unawaited(entries.checkUnsentFromLastRun());
-  runApp(
-    ProviderScope(
-      overrides: repositoryOverrides(entries: entries),
-      child: const SharedLedgerApp(),
-    ),
-  );
+  // 앱 테마를 기기에서 읽어 둔 뒤에 띄워서, 로그인·불러오는 중 화면부터 고른 밝기로 그린다.
+  final overrides = await repositoryOverrides(entries: entries);
+  runApp(ProviderScope(overrides: overrides, child: const SharedLedgerApp()));
 }

@@ -8,6 +8,7 @@ import '../../domain/repository/installments_repository.dart';
 import '../../domain/repository/ledger_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 import '../../domain/repository/templates_repository.dart';
+import '../../domain/repository/theme_mode_repository.dart';
 
 // 저장소 공급자. core는 구현(data)을 모르고 domain의 인터페이스만 내놓는다.
 // 실제 구현은 앱 시작점이 ProviderScope(overrides:)로 넣고(lib/di.dart), 테스트는 가짜를 넣는다.
@@ -44,4 +45,8 @@ final activityRepositoryProvider = Provider<ActivityRepository>(
 
 final holidaysRepositoryProvider = Provider<HolidaysRepository>(
   (ref) => _notProvided('holidaysRepositoryProvider'),
+);
+
+final themeModeRepositoryProvider = Provider<ThemeModeRepository>(
+  (ref) => _notProvided('themeModeRepositoryProvider'),
 );

@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/providers/theme_mode_notifier.dart';
 import 'core/theme/app_theme.dart';
+import 'domain/model/app_theme_mode.dart';
 import 'router.dart';
 
 /// 앱 최상위 위젯. 화면 구성은 router.dart, 색과 글자는 core/theme에 있다.
@@ -12,11 +14,17 @@ class SharedLedgerApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(themeModeProvider.select((s) => s.mode));
     return MaterialApp.router(
       title: '심플 공유 가계부',
-      // 기기 설정(라이트·다크)을 따른다.
+      // 설정 탭에서 고른 앱 테마. 시스템이면 기기 설정(라이트·다크)을 따른다.
       theme: buildAppTheme(),
       darkTheme: buildAppTheme(Brightness.dark),
+      themeMode: switch (mode) {
+        AppThemeMode.light => ThemeMode.light,
+        AppThemeMode.dark => ThemeMode.dark,
+        AppThemeMode.system => ThemeMode.system,
+      },
       // 앱은 한국어만 쓴다. 달력·입력란 메뉴 같은 Material 위젯 문구도 한국어로 보여준다.
       locale: const Locale('ko'),
       supportedLocales: const [Locale('ko')],

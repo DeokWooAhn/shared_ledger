@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/core/providers/repositories.dart';
+import 'package:shared_ledger/core/providers/theme_mode_notifier.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
 
 import 'fakes.dart';
@@ -60,6 +61,8 @@ linkActivity({
 }
 
 /// 가짜 저장소를 끼운 ProviderContainer. 테스트가 끝나면 정리된다.
+///
+/// 앱 테마는 [themeMode]에 저장된 값으로 시작한다(앱 시작점이 읽어 넣는 처음 값).
 ProviderContainer createContainer({
   FakeAuthRepository? auth,
   FakeLedgerRepository? ledgers,
@@ -69,9 +72,11 @@ ProviderContainer createContainer({
   FakeInstallmentsRepository? installments,
   FakeActivityRepository? activity,
   FakeHolidaysRepository? holidays,
+  FakeThemeModeRepository? themeMode,
   DateTime? now,
 }) {
   final ledgerFake = ledgers ?? FakeLedgerRepository();
+  final themeModeFake = themeMode ?? FakeThemeModeRepository();
   final fakes = linkActivity(
     ledgers: ledgerFake,
     settings: settings,
@@ -93,6 +98,8 @@ ProviderContainer createContainer({
       holidaysRepositoryProvider.overrideWithValue(
         holidays ?? FakeHolidaysRepository(),
       ),
+      themeModeRepositoryProvider.overrideWithValue(themeModeFake),
+      initialThemeModeProvider.overrideWithValue(themeModeFake.stored),
       clockProvider.overrideWithValue(() => now ?? testNow),
     ],
   );

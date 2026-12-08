@@ -10,6 +10,7 @@ import '../../domain/usecase/month/month_use_cases.dart';
 import '../../domain/usecase/settings/settings_use_cases.dart';
 import '../../domain/usecase/summary/summary_use_cases.dart';
 import '../../domain/usecase/template/template_use_cases.dart';
+import '../../domain/usecase/theme_mode/theme_mode_use_cases.dart';
 import 'clock.dart';
 import 'repositories.dart';
 
@@ -68,4 +69,8 @@ final summaryUseCasesProvider = Provider<SummaryUseCases>(
 
 final holidayUseCasesProvider = Provider<HolidayUseCases>(
   (ref) => HolidayUseCases(ref.watch(holidaysRepositoryProvider)),
+);
+
+final themeModeUseCasesProvider = Provider<ThemeModeUseCases>(
+  (ref) => ThemeModeUseCases(ref.watch(themeModeRepositoryProvider)),
 );

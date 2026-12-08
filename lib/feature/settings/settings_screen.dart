@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/providers.dart';
+import '../../core/providers/theme_mode_notifier.dart';
+import '../../domain/model/app_theme_mode.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/member.dart';
 import '../../core/widget/keep_all.dart';
@@ -23,7 +25,7 @@ typedef OpenSettingPage = void Function(BuildContext context);
 const settingsPaymentNamesShown = 2;
 
 /// 설정 탭(design/app/07). 가계부 이름, 두 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단),
-/// 기록 관리(변경 기록·휴지통), 가계부 나가기, 맨 아래에 계정 화면으로 가는 '계정 · 로그아웃'.
+/// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 가계부 나가기, 맨 아래에 계정 화면으로 가는 '계정 · 로그아웃'.
 ///
 /// 묶음 제목은 카드 밖에 굵게 두고, 다른 화면으로 가는 줄은 이름 아래에 작은 설명을 단다([SettingLinkRow]).
 /// 가계부 이름은 관리자만, 이름표 이름은 관리자·편집자가 시트에서 바꾼다. 분류와 결제수단은 목록 화면에서 고친다.
@@ -116,10 +118,119 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 24),
+        // 이 기기에만 적용된다. 가계부 역할과 상관없이 고를 수 있다.
+        const SettingGroup(title: '내 기기 설정', children: [_ThemeModeRow()]),
+        const SizedBox(height: 24),
         _LeaveLedgerCard(ledger: ledger, uid: user.uid, members: members),
         const SizedBox(height: 12),
         _AccountLink(onTap: () => openAccount(context)),
       ],
+    );
+  }
+}
+
+/// 앱 테마 고르기의 선택지 이름.
+String appThemeModeLabel(AppThemeMode mode) => switch (mode) {
+  AppThemeMode.light => '라이트',
+  AppThemeMode.dark => '다크',
+  AppThemeMode.system => '시스템',
+};
+
+/// 앱 테마를 저장하지 못했을 때의 안내.
+String themeModeFailureMessage(ThemeModeFailure failure) => switch (failure) {
+  ThemeModeFailure.notSaved => '앱 테마를 저장하지 못했어요. 다시 시도해 주세요.',
+};
+
+/// '앱 테마' 줄. 라이트·다크·시스템 가운데 하나를 바로 고른다. 고르면 앱 전체에 바로 반영되고 이 기기에 저장된다.
+///
+/// 폭이 좁거나 글자가 커서 세 선택지가 한 줄에 들어가지 않으면 위아래로 놓는다.
+class _ThemeModeRow extends ConsumerWidget {
+  const _ThemeModeRow();
+
+  // 고르고 저장한다. 저장하지 못하면 앞의 값으로 돌아가고 스낵바로 알린다.
+  // 기다리는 동안 스크롤해 이 줄이 목록에서 버려질 수 있으므로 알림은 미리 잡은 messenger로 띄운다.
+  Future<void> _select(
+    BuildContext context,
+    WidgetRef ref,
+    AppThemeMode mode,
+  ) async {
+    final notifier = ref.read(themeModeProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final failure = await notifier.select(mode);
+    if (failure == null) return;
+    messenger.showSnackBar(
+      SnackBar(
+        key: const Key('theme-mode-failure'),
+        content: Text(keepAll(themeModeFailureMessage(failure))),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final state = ref.watch(themeModeProvider);
+    final textScaler = MediaQuery.textScalerOf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Row(
+            spacing: 14,
+            children: [
+              Icon(
+                Icons.contrast,
+                size: 22,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              Expanded(
+                child: Text(
+                  '앱 테마',
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // 선택지 이름(세 글자)과 선택 표식·안쪽 여백이 한 칸에 들어가는지 본다.
+              final segmentWidth =
+                  constraints.maxWidth / AppThemeMode.values.length;
+              // SegmentedButton은 선택지 이름을 테마의 labelLarge로 그리므로 그 글자 크기로 잰다.
+              final fontSize = theme.textTheme.labelLarge?.fontSize ?? 16;
+              final needed = textScaler.scale(fontSize) * 3 + 56;
+              return SegmentedButton<AppThemeMode>(
+                key: const Key('theme-mode'),
+                direction: segmentWidth < needed
+                    ? Axis.vertical
+                    : Axis.horizontal,
+                style: const ButtonStyle(
+                  minimumSize: WidgetStatePropertyAll(Size(48, 48)),
+                ),
+                segments: [
+                  for (final mode in AppThemeMode.values)
+                    ButtonSegment(
+                      value: mode,
+                      label: Text(
+                        appThemeModeLabel(mode),
+                        key: Key('theme-mode-${mode.name}'),
+                      ),
+                    ),
+                ],
+                selected: {state.mode},
+                onSelectionChanged: state.saving
+                    ? null
+                    : (selected) => _select(context, ref, selected.first),
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

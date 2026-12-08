@@ -94,16 +94,18 @@ lib/
     format/               원 표기(won)
   data/<영역>/           domain의 저장소를 Firebase로 구현한다. Firestore 구현 + 문서 ↔ 모델 변환 함수
                         영역: auth, ledger, settings, entries, templates, installments, activity, holidays
+                        기기 저장(app_preferences)만 shared_preferences로 구현한다(앱 테마)
   core/                 여러 기능이 같이 쓰는 것. domain만 본다
     providers/            공급자: repositories.dart(저장소 자리), usecases.dart(UseCase 홀더), clock.dart(지금 시각),
-                          providers.dart(로그인·가계부·보고 있는 달 같은 앱 공통 상태)
+                          providers.dart(로그인·가계부·보고 있는 달 같은 앱 공통 상태), theme_mode_notifier.dart(앱 테마)
     theme/                design/app.pen 토큰으로 만든 테마
     widget/               공용 위젯과 화면 도우미(keepAll, signOutWithFeedback, MonthHeader)
   feature/<기능>/        화면: <이름>_screen.dart(View) + <이름>_notifier.dart(Notifier)
                           feature/home은 홈의 탭 틀(홈·내역·통계·설정)
   main.dart, app.dart   앱 시작점
   router.dart           화면 이동 규칙(go_router). feature 화면을 모은다
-  di.dart               저장소 공급자에 Firebase 구현(data)을 넣는다. data를 아는 곳은 여기뿐이다
+  di.dart               저장소 공급자에 Firebase 구현과 기기 저장 구현(data)을 넣고, 앱 테마를 첫 화면 전에 읽는다.
+                        data를 아는 곳은 여기뿐이다
 test/                   lib와 같은 구조 + architecture_test.dart(레이어 규칙 검사), 앱 전체 흐름 테스트
 testing/                테스트에서만 쓰는 가짜 저장소와 도우미(fakes, provider_container, app). 배포하지 않는다
 firestore.rules         보안 규칙. 테스트는 firestore-tests/
@@ -115,13 +117,13 @@ functions/              Cloud Functions(TypeScript). 공휴일 동기화(syncHol
 ```
 feature ──→ core ──→ domain ←── data ←── 앱(main·di·router: 모두를 조립)
 View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/usecases.dart) ─→ UseCase(domain/usecase)
-       └──────── State를 그린다 ←─────────┘                 ─→ 저장소 인터페이스(domain) ⇠ Firestore 구현(data, di.dart가 넣음)
+       └──────── State를 그린다 ←─────────┘                 ─→ 저장소 인터페이스(domain) ⇠ Firestore·기기 저장 구현(data, di.dart가 넣음)
 ```
 
 | 레이어 | import해도 되는 것 | 패키지 |
 | --- | --- | --- |
 | `domain` | domain | 없음(`dart:`만) |
-| `data` | domain, data | cloud_firestore, firebase_auth, google_sign_in, rxdart |
+| `data` | domain, data | cloud_firestore, firebase_auth, google_sign_in, rxdart, shared_preferences |
 | `core` | domain, core | flutter, flutter_riverpod |
 | `feature/<기능>` | domain, core, 자기 기능 폴더 | flutter, flutter_riverpod, go_router |
 | 앱(lib 바로 아래) | 모두 | 모두 |
@@ -144,7 +146,7 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
 
 - **UseCase 하나 = 파일 하나 = `call()` 하나짜리 클래스**(`save_category_use_case.dart`). 저장소와 시간(`DateTime Function() now`)은 생성자로 받는다. 순수 Dart다.
 - **영역마다 홀더 하나**(`settings_use_cases.dart`의 `SettingsUseCases`)를 두고 홀더 공급자(`lib/core/providers/usecases.dart`)로 꺼낸다.
-  영역: auth, ledger, settings, entry, month, template, installment, activity, summary, holiday.
+  영역: auth, ledger, settings, entry, month, template, installment, activity, summary, holiday, theme_mode.
 - **입력 검사처럼 바로 답이 나오는 규칙은 domain 함수**(`nameProblemOf`, `inviteCodeProblemOf`)다. Notifier가 먼저 부르고 쓰는 UseCase도 같은 함수로 다시 검사한다.
 - 저장소의 실패(`SettingsWriteException` 등)는 UseCase가 그대로 던지고, 화면용 실패로 바꾸는 것은 Notifier다.
   입력란 문제로 보여 줄 것만 예외다 — `JoinLedgerUseCase`는 `JoinLedgerException`을 `InviteCodeProblem` 값으로 바꿔 돌려준다.
@@ -175,6 +177,7 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
   `StreamSubscription`과 Notifier는 닫는 곳이 있어야 한다.
 - **오류:** 빈 `catch`를 쓰지 않는다. 처리할 예외만 `on XxxException`으로 잡고 나머지는 다시 던진다.
   `Error`(StateError, TypeError 같은 프로그래머 오류)를 잡아 숨기지 않는다. 사용자가 취소한 것은 실패가 아니다(로그인은 false를 돌려준다).
+  기록된 예외는 앱 테마 읽기(`SharedPreferencesThemeModeRepository.load`) 한 곳으로, 기기에 남은 다른 형식 값에 플러그인이 던지는 `TypeError`만 잡아 시스템 테마로 둔다(앱 시작 전이라 놓치면 앱이 뜨지 않는다).
   Notifier의 마지막 처리도 `catch (e)`가 아니라 `on Exception catch (e)`다(2026-11-06). 가짜 저장소는 예상 밖 실패를 `FakeFailure`(Exception)로 흉내 낸다.
   Riverpod은 공급자가 `Exception`으로 실패하면 최대 10번 다시 시도하고 `Error`는 다시 시도하지 않는다. 테스트는 `noRetry`로 끈다(`testing/provider_container.dart`).
 - **실패는 문구가 아니라 값으로:** 저장소는 도메인 실패(`JoinFailure`)를, UseCase와 domain 검사는 입력 문제(`InviteCodeProblem`, `NameProblem`)를,
