@@ -24,9 +24,23 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- 초대 링크(App Links). 기본 카메라로 QR을 비추면 이 앱이 연다.
+                 도메인이 우리 것임을 증명하는 파일은 public/.well-known/assetlinks.json이다. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"
+                      android:host="simple-shared-ledger.web.app"
+                      android:pathPrefix="/invite/"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <!-- 들어온 링크를 go_router가 받게 한다(Flutter 기본 딥링크). -->
+        <meta-data
+            android:name="flutter_deeplinking_enabled"
+            android:value="true" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

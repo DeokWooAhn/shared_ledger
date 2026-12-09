@@ -106,6 +106,28 @@ Google Cloud IAM에서 'Google 제공 역할 부여 포함'을 켜고 그 계정
 
 규칙 평가 한 번에 Firestore 문서를 최대 2개 읽고, **그 읽기는 일반 Firestore 읽기로 과금된다**(규칙이 거부해도 과금된다).
 
+## 초대 링크 호스팅 (App Links·Universal Links)
+
+초대 QR에는 `https://simple-shared-ledger.web.app/invite/<코드>`가 담긴다(2026-12-09). 기본 카메라로 비추면 앱이 깔려 있으면 앱이 열리고,
+없으면 그 주소의 안내 페이지가 열린다. Firebase Dynamic Links는 2025-08-25에 종료돼 쓰지 않는다.
+
+- 페이지와 증명 파일은 저장소의 `public/`에 있다. `public/.well-known/assetlinks.json`(Android), `public/.well-known/apple-app-site-association`(iOS).
+  **둘 다 비밀 값이 아니다.** 공개 주소로 받아 가야 동작한다.
+- 앱 쪽은 `android/app/src/main/AndroidManifest.xml`의 `autoVerify` intent-filter와 `ios/Runner/Runner.entitlements`의
+  `com.apple.developer.associated-domains`다. 도메인을 바꾸면 이 둘과 `lib/domain/model/invite.dart`의 `inviteLinkHost`를 같이 바꾼다.
+
+```bash
+firebase deploy --only hosting --project simple-shared-ledger
+```
+
+- **처음 배포 전에 콘솔에서 Hosting을 한 번 시작해야 할 수 있다**(Firebase 콘솔 → Hosting → 시작하기). 기본 사이트 주소는 프로젝트 ID를 따른다.
+- 배포는 PR이 합쳐진 뒤에 한다. **앱보다 먼저 배포해도 된다.** 증명 파일이 먼저 올라가 있어야 기기가 앱을 깔 때 검증한다.
+- Android 검증 확인: `adb shell pm get-app-links com.ahn.sharedledger`. `verified`가 아니면 assetlinks.json의 지문과 설치한 빌드의 서명이 다른 것이다.
+  지금 파일에는 이 컴퓨터의 디버그 서명 지문만 있다. **출시할 때 Play 앱 서명 지문을 Play Console에서 받아 같이 넣는다.**
+- iOS 검증 확인: 기기에서 메모 앱 등에 링크를 붙여 넣고 길게 눌러 '"심플 공유 가계부"에서 열기'가 나오는지 본다.
+  Associated Domains는 Apple 개발자 포털의 App ID 기능이라, 자동 서명이 켜져 있으면 Xcode가 빌드할 때 켠다. 안 되면 포털에서 사용자가 직접 켠다.
+- 안내 페이지의 iOS 스토어 주소(`public/index.html`의 `IOS_STORE`)는 출시 때 채운다. 비어 있으면 '아직 스토어에 올라가기 전이에요'로 보인다.
+
 ## Cloud Functions
 
 `functions/`(TypeScript, Node 22, 서울 지역). 공휴일을 받아 두는 `syncHolidays`(`docs/firestore.md`의 holidays)와,

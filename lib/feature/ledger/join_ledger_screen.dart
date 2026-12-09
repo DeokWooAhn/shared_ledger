@@ -14,10 +14,13 @@ import 'ledger_start_screen.dart';
 ///
 /// 들어오면 초대에 정해진 역할을 받고, 가계부 목록이 바뀌어 화면 이동 규칙(router.dart)이 홈으로 옮긴다.
 class JoinLedgerScreen extends ConsumerStatefulWidget {
-  const JoinLedgerScreen({required this.openScan, super.key});
+  const JoinLedgerScreen({required this.openScan, this.initialCode, super.key});
 
   /// QR 스캔 화면을 열고 읽은 초대 코드를 돌려준다. 그만두면 null이다. router.dart가 넘겨준다.
   final Future<String?> Function(BuildContext context) openScan;
+
+  /// 초대 링크로 들어왔을 때 미리 채울 초대 코드. 있으면 누르지 않아도 바로 들어간다.
+  final String? initialCode;
 
   @override
   ConsumerState<JoinLedgerScreen> createState() => _JoinLedgerScreenState();
@@ -26,6 +29,18 @@ class JoinLedgerScreen extends ConsumerStatefulWidget {
 class _JoinLedgerScreenState extends ConsumerState<JoinLedgerScreen> {
   // 입력란 내용은 화면에만 필요한 상태라 위젯이 갖는다.
   final _code = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final code = widget.initialCode;
+    if (code == null) return;
+    _code.text = code;
+    // 첫 프레임 뒤에 부른다. 화면을 그리는 중에 상태를 바꾸면 안 된다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _join();
+    });
+  }
 
   @override
   void dispose() {

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../domain/model/invite.dart';
 import '../../domain/model/ledger.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widget/keep_all.dart';
@@ -186,7 +187,7 @@ class InviteQr extends StatelessWidget {
     ),
     child: QrImageView(
       key: const Key('invite-qr'),
-      data: code,
+      data: inviteLink(code),
       version: QrVersions.auto,
       size: 184,
       // QR 둘레의 여백(조용한 구역)이 없으면 읽지 못한다.

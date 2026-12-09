@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.ahn.sharedledger",
+      "sha256_cert_fingerprints": [
+        "E8:24:35:15:5D:09:FD:3B:05:0C:A5:03:5C:51:A8:A8:0A:04:BE:E2:05:21:03:22:2E:FB:B7:FF:51:60:AA:71"
+      ]
+    }
+  }
+]

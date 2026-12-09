@@ -28,7 +28,47 @@ void main() {
     expect(isInviteCodeShaped('가나다라마바사아'), isFalse);
   });
 
+  group('초대 링크', () {
+    test('코드로 링크를 만들고, 경로에서 코드를 도로 꺼낸다', () {
+      expect(
+        inviteLink('ABCDEFGH23'),
+        'https://simple-shared-ledger.web.app/invite/ABCDEFGH23',
+      );
+      expect(inviteCodeInPath('/invite/ABCDEFGH23'), 'ABCDEFGH23');
+      // 손으로 친 주소도 손으로 적은 코드처럼 정리해서 본다.
+      expect(inviteCodeInPath('/invite/abcd-efgh23'), 'ABCDEFGH23');
+    });
+
+    test('초대 링크가 아닌 경로는 걸러서 입장 화면으로 보내지 않는다', () {
+      expect(inviteCodeInPath('/invite/ABC'), isNull);
+      expect(inviteCodeInPath('/invite/'), isNull);
+      expect(inviteCodeInPath('/'), isNull);
+      expect(inviteCodeInPath('/settings'), isNull);
+      // 코드가 더 붙어 있으면 그 자리의 코드가 아니다.
+      expect(inviteCodeInPath('/invite/ABCDEFGH23/extra'), isNull);
+    });
+  });
+
   group('QR에서 읽은 글자', () {
+    test('우리 초대 링크면 그 안의 코드를 꺼낸다', () {
+      expect(
+        inviteCodeFromScan(
+          'https://simple-shared-ledger.web.app/invite/ABCDEFGH23',
+        ),
+        'ABCDEFGH23',
+      );
+      // 남의 주소에 같은 경로가 있어도 받지 않는다.
+      expect(
+        inviteCodeFromScan('https://example.com/invite/ABCDEFGH23'),
+        isNull,
+      );
+      // 우리 주소라도 초대 링크가 아니면 null이다.
+      expect(
+        inviteCodeFromScan('https://simple-shared-ledger.web.app/'),
+        isNull,
+      );
+    });
+
     test('초대 코드만 꺼내고, 다른 QR은 걸러서 서버에 묻지 않는다', () {
       expect(inviteCodeFromScan('ABCDEFGH23'), 'ABCDEFGH23');
       // 우리가 만든 QR은 코드 글자 그대로지만, 손으로 적을 때처럼 정리해서 본다.

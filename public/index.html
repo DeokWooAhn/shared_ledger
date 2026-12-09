@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>심플 공유 가계부 초대</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f7f9;
+        --card: #ffffff;
+        --text: #16181d;
+        --muted: #5f6672;
+        --line: #e2e5ea;
+        --accent: #2f6df6;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #15171b;
+          --card: #1e2127;
+          --text: #f1f2f4;
+          --muted: #a2a9b5;
+          --line: #2e323a;
+          --accent: #6d9bff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 24px;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+          "Pretendard", "Noto Sans KR", sans-serif;
+        line-height: 1.6;
+        word-break: keep-all;
+      }
+      main {
+        width: 100%;
+        max-width: 420px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 28px 24px 24px;
+        text-align: center;
+      }
+      h1 { margin: 0 0 4px; font-size: 20px; }
+      p { margin: 0 0 20px; color: var(--muted); font-size: 15px; }
+      .code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 26px;
+        letter-spacing: 3px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        margin-bottom: 12px;
+        user-select: all;
+      }
+      button, a.store {
+        display: block;
+        width: 100%;
+        padding: 14px;
+        margin-top: 10px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--text);
+        font-size: 15px;
+        font-family: inherit;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      a.store { background: var(--accent); border-color: var(--accent); color: #fff; }
+      .steps { margin: 20px 0 0; padding: 0; list-style: none; text-align: left; font-size: 14px; color: var(--muted); }
+      .steps li { margin-bottom: 6px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>가계부에 초대받았어요</h1>
+      <p>앱을 설치한 뒤 이 코드로 들어오면 돼요.</p>
+      <div class="code" id="code">— — —</div>
+      <button id="copy" type="button">코드 복사하기</button>
+      <a class="store" id="store" href="#">앱 설치하기</a>
+      <ol class="steps">
+        <li>1. 앱을 설치하고 로그인해요.</li>
+        <li>2. '초대 코드로 입장'에서 이 코드를 붙여 넣어요.</li>
+        <li>3. 상대 화면의 QR을 다시 비춰도 돼요.</li>
+      </ol>
+    </main>
+    <script>
+      // 주소의 /invite/<코드>에서 코드를 꺼낸다. 앱이 깔려 있으면 이 페이지까지 오지 않는다.
+      var code = decodeURIComponent(location.pathname.split('/').pop() || '').toUpperCase();
+      if (/^[A-Z0-9]{8,32}$/.test(code)) {
+        document.getElementById('code').textContent = code;
+      }
+      document.getElementById('copy').addEventListener('click', function () {
+        navigator.clipboard.writeText(code).then(function () {
+          document.getElementById('copy').textContent = '복사했어요';
+        });
+      });
+      // 스토어 주소. 출시 전에는 안내만 한다.
+      var ANDROID_STORE = 'https://play.google.com/store/apps/details?id=com.ahn.sharedledger';
+      var IOS_STORE = '';
+      var store = document.getElementById('store');
+      var url = /iPhone|iPad|iPod/.test(navigator.userAgent) ? IOS_STORE : ANDROID_STORE;
+      if (url) {
+        store.href = url;
+      } else {
+        store.removeAttribute('href');
+        store.textContent = '아직 스토어에 올라가기 전이에요';
+      }
+    </script>
+  </body>
+</html>
