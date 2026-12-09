@@ -113,14 +113,6 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
                     keepAll('초대 코드를 만들었어요'),
                     style: theme.textTheme.titleMedium,
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    keepAll(
-                      '상대에게 이 코드를 보내 주세요. '
-                      '${memberRoleWithRo(invite.role)} 들어와요.',
-                    ),
-                    style: theme.textTheme.bodySmall,
-                  ),
                   const SizedBox(height: 16),
                   Center(child: InviteQr(code: invite.code)),
                   const SizedBox(height: 16),
