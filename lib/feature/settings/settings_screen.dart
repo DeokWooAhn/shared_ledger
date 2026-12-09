@@ -9,24 +9,18 @@ import '../../domain/model/member.dart';
 import '../../core/widget/keep_all.dart';
 import '../../core/widget/member_avatar.dart';
 import '../../core/widget/tab_page.dart';
-import '../../core/widget/wallet_glyph.dart';
 import 'invite_sheet.dart';
 import 'leave_ledger_notifier.dart';
 import 'member_photo_notifier.dart';
 import 'profile_sheet.dart';
 import 'member_role_label.dart';
-import 'rename_notifier.dart';
-import 'rename_sheet.dart';
 import 'setting_list.dart';
 import 'setting_sheet.dart';
 
 /// 설정 탭 안의 화면(분류, 결제수단·카드, 휴지통, 변경 기록, 계정)을 연다. 화면 이동은 router.dart가 정해서 넘겨준다.
 typedef OpenSettingPage = void Function(BuildContext context);
 
-/// 결제수단 줄의 설명에 이름을 몇 개까지 보여줄지. 더 있으면 '외 N개'로 줄인다.
-const settingsPaymentNamesShown = 2;
-
-/// 설정 탭(design/app/07). 가계부 이름, 두 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단),
+/// 설정 탭(design/app/07). 내 프로필, 함께 쓰는 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단),
 /// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 가계부 나가기, 맨 아래에 계정 화면으로 가는 '계정 · 로그아웃'.
 ///
 /// 묶음 제목은 카드 밖에 굵게 두고, 다른 화면으로 가는 줄은 이름 아래에 작은 설명을 단다([SettingLinkRow]).
@@ -56,23 +50,10 @@ class SettingsScreen extends ConsumerWidget {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final members = ref.watch(membersProvider).value ?? const [];
-    final canWrite = ledger.roleOf(user.uid)?.canWrite ?? false;
-    final categories = ref.watch(categoriesProvider).value;
-    final methods = ref.watch(paymentMethodsProvider).value;
-    final month = ref.watch(selectedMonthProvider);
-    final trashed = ref.watch(monthLedgerProvider).value?.trashed;
-    final visibleMethods = methods?.where((m) => !m.hidden).toList();
     return TabPage(
       header: const TabTitle('설정'),
       children: [
-        _LedgerCard(ledger: ledger, canRename: ledger.canRename(user.uid)),
-        const SizedBox(height: 24),
-        _MembersSection(
-          ledger: ledger,
-          uid: user.uid,
-          members: members,
-          canWrite: canWrite,
-        ),
+        _MembersSection(ledger: ledger, uid: user.uid, members: members),
         const SizedBox(height: 24),
         SettingGroup(
           title: '가계부 관리',
@@ -81,18 +62,12 @@ class SettingsScreen extends ConsumerWidget {
               key: const Key('open-categories'),
               icon: Icons.sell_outlined,
               title: '분류',
-              subtitle: categories == null
-                  ? null
-                  : '${categories.where((c) => !c.hidden).length}개',
               onTap: () => openCategories(context),
             ),
             SettingLinkRow(
               key: const Key('open-payment-methods'),
               icon: Icons.account_balance_wallet_outlined,
               title: '결제수단',
-              subtitle: visibleMethods == null
-                  ? null
-                  : paymentNamesLabel([for (final m in visibleMethods) m.name]),
               onTap: () => openPaymentMethods(context),
             ),
           ],
@@ -112,9 +87,6 @@ class SettingsScreen extends ConsumerWidget {
               identifier: 'open-trash',
               icon: Icons.delete_outline,
               title: '휴지통',
-              subtitle: trashed == null || trashed.isEmpty
-                  ? null
-                  : '${month.month}월 ${trashed.length}건',
               onTap: () => openTrash(context),
             ),
           ],
@@ -387,15 +359,6 @@ class _LeaveLedgerDialog extends StatelessWidget {
   }
 }
 
-/// 결제수단 줄의 설명. 이름을 [settingsPaymentNamesShown]개까지 ' · '로 잇고, 더 있으면 '외 N개'를 붙인다.
-/// 하나도 없으면 '없음'.
-String paymentNamesLabel(List<String> names) {
-  if (names.isEmpty) return '없음';
-  final shown = names.take(settingsPaymentNamesShown).join(' · ');
-  final rest = names.length - settingsPaymentNamesShown;
-  return rest > 0 ? '$shown 외 $rest개' : shown;
-}
-
 /// 맨 아래의 작은 '계정 · 로그아웃'. 누르면 계정 화면(로그인 방법·로그아웃)으로 간다.
 class _AccountLink extends StatelessWidget {
   const _AccountLink({required this.onTap});
@@ -422,163 +385,101 @@ class _AccountLink extends StatelessWidget {
   }
 }
 
-/// 가계부 이름과 구성원 수, 만든 달. 관리자에게는 이름을 바꾸는 연필 단추가 있다.
-class _LedgerCard extends StatelessWidget {
-  const _LedgerCard({required this.ledger, required this.canRename});
-
-  final Ledger ledger;
-  final bool canRename;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final createdAt = ledger.createdAt?.toLocal();
-    final caption = [
-      '구성원 ${ledger.memberUids.length}명',
-      if (createdAt != null) '${createdAt.year}년 ${createdAt.month}월부터',
-    ].join(' · ');
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
-        child: Row(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: scheme.tertiary,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: WalletGlyph(size: 28, color: scheme.onTertiary),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(ledger.name, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 2),
-                  Text(
-                    keepAll(caption),
-                    key: const Key('ledger-caption'),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            if (canRename)
-              IconButton(
-                key: const Key('rename-ledger'),
-                tooltip: '가계부 이름 바꾸기',
-                onPressed: () => showSettingSheet<void>(
-                  context,
-                  (_) => RenameSheet(
-                    target: const LedgerNameTarget(),
-                    initialName: ledger.name,
-                  ),
-                ),
-                icon: Icon(Icons.edit_outlined, color: scheme.onSurfaceVariant),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 두 사람의 이름표와 역할, 초대 코드 만들기. 자기 자리를 누르면 '프로필 편집' 시트에서 사진과 이름을 함께 고친다.
-/// 보기 전용도 자기 자리는 고칠 수 있고, 상대 자리는 아무도 누를 수 없다.
+/// 내 이름표와 상대 이름표, 초대 코드 만들기.
+///
+/// 내 자리를 누르면 '프로필 편집' 시트에서 사진과 이름을 함께 고친다. 보기 전용도 자기 자리는 고칠 수 있고,
+/// 상대 자리는 그 사람 것이라 아무도 누르지 못한다(2026-12-08).
+/// 누를 수 있는 줄에만 화살표가 붙어 한 묶음에 두면 두 줄의 오른쪽 끝이 어긋난다. 그래서 묶음을 나눈다(2026-12-09).
 class _MembersSection extends StatelessWidget {
   const _MembersSection({
     required this.ledger,
     required this.uid,
     required this.members,
-    required this.canWrite,
   });
 
   final Ledger ledger;
   final String uid;
   final List<Member> members;
-  final bool canWrite;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SettingGroup(
-      title: '구성원',
-      footer: [
-        if (ledger.canInvite(uid)) ...[
-          const SizedBox(height: 12),
-          FilledButton.tonal(
-            key: const Key('create-invite'),
-            // 다른 설정 시트처럼 떠 있는 탭 막대까지 덮게 띄운다.
-            onPressed: () => showSettingSheet<void>(
-              context,
-              (_) => InviteSheet(ledgerId: ledger.id, uid: uid),
-            ),
-            child: const Text('초대 코드 만들기'),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            keepAll('만들 때 편집자·보기 전용 중에서 고르고, 7일 동안 쓸 수 있어요.'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.labelSmall,
-          ),
-          const SizedBox(height: 8),
-        ] else if (ledger.isFull) ...[
-          const SizedBox(height: 8),
-          Text(keepAll('두 사람이 함께 쓰고 있어요.'), style: theme.textTheme.bodySmall),
-          const SizedBox(height: 8),
-        ],
-      ],
+    final mySlot = ledger.slotOf(uid);
+    final others = [
+      for (final slot in MemberSlot.values)
+        if (slot != mySlot) slot,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final slot in MemberSlot.values)
-          _MemberRow(
-            key: Key('member-${slot.name}'),
-            member: memberIn(members, slot),
-            isMe: ledger.uidOf(slot) == uid,
-            role: switch (ledger.uidOf(slot)) {
-              final memberUid? => ledger.roleOf(memberUid),
-              null => null,
-            },
-            // 내 자리만 누를 수 있다. 상대 이름표는 그 사람 것이라 역할과 상관없이 고치지 못한다(2026-12-08).
-            onTap: ledger.canEditOwnProfile(uid, slot)
-                ? () => showSettingSheet<void>(
-                    context,
-                    (_) => ProfileSheet(
-                      args: MemberPhotoArgs(
-                        ledgerId: ledger.id,
-                        uid: uid,
-                        slot: slot,
-                      ),
-                      initialName: memberIn(members, slot).name,
-                    ),
-                  )
-                : null,
-          ),
+        if (mySlot != null) ...[
+          SettingGroup(title: '내 프로필', children: [_row(context, mySlot)]),
+          const SizedBox(height: 24),
+        ],
+        SettingGroup(
+          // 내 자리를 뺀 나머지는 한 자리뿐이다(한 가계부에 두 명). 내가 구성원이 아닐 때만 두 자리가 남는다.
+          title: others.length == 1 ? '함께 쓰는 사람' : '구성원',
+          footer: [
+            if (ledger.canInvite(uid)) ...[
+              const SizedBox(height: 12),
+              FilledButton.tonal(
+                key: const Key('create-invite'),
+                // 다른 설정 시트처럼 떠 있는 탭 막대까지 덮게 띄운다.
+                onPressed: () => showSettingSheet<void>(
+                  context,
+                  (_) => InviteSheet(ledgerId: ledger.id, uid: uid),
+                ),
+                child: const Text('초대 코드 만들기'),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                keepAll('만들 때 편집자·보기 전용 중에서 고르고, 7일 동안 쓸 수 있어요.'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelSmall,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+          children: [for (final slot in others) _row(context, slot)],
+        ),
       ],
     );
   }
+
+  /// [slot] 자리의 이름표 한 줄. 내 자리면 누를 수 있다.
+  Widget _row(BuildContext context, MemberSlot slot) => _MemberRow(
+    key: Key('member-${slot.name}'),
+    member: memberIn(members, slot),
+    role: switch (ledger.uidOf(slot)) {
+      final memberUid? => ledger.roleOf(memberUid),
+      null => null,
+    },
+    onTap: ledger.canEditOwnProfile(uid, slot)
+        ? () => showSettingSheet<void>(
+            context,
+            (_) => ProfileSheet(
+              args: MemberPhotoArgs(ledgerId: ledger.id, uid: uid, slot: slot),
+              initialName: memberIn(members, slot).name,
+            ),
+          )
+        : null,
+  );
 }
 
 class _MemberRow extends StatelessWidget {
   const _MemberRow({
     required this.member,
-    required this.isMe,
     required this.role,
     required this.onTap,
     super.key,
   });
 
   final Member member;
-  final bool isMe;
 
   /// null이면 아직 들어오지 않은 자리다.
   final MemberRole? role;
 
-  /// 이름을 바꾸는 시트를 연다. null이면 누를 수 없다(보기 전용).
+  /// '프로필 편집' 시트를 연다. null이면 누를 수 없다(상대 자리).
   final VoidCallback? onTap;
 
   @override
@@ -587,7 +488,7 @@ class _MemberRow extends StatelessWidget {
     return SettingRow(
       inset: 16,
       leading: MemberAvatar(member: member, size: 40),
-      title: isMe ? '${member.name} (나)' : member.name,
+      title: member.name,
       trailing: SettingChip(role == null ? '초대 전' : memberRoleLabel(role)),
       onTap: onTap,
     );

@@ -22,7 +22,6 @@ import 'package:shared_ledger/feature/settings/categories_screen.dart';
 import 'package:shared_ledger/feature/settings/member_photo_sheet.dart';
 import 'package:shared_ledger/feature/settings/payment_methods_screen.dart';
 import 'package:shared_ledger/feature/settings/profile_sheet.dart';
-import 'package:shared_ledger/feature/settings/rename_sheet.dart';
 import 'package:shared_ledger/feature/settings/setting_sheet.dart';
 import 'package:shared_ledger/feature/settings/settings_screen.dart';
 
@@ -220,28 +219,14 @@ Future<void> openEntryForm(WidgetTester tester, EntryKind kind) async {
 
 void main() {
   group('설정 탭', () {
-    testWidgets('가계부 이름과 만든 달, 보이는 분류 개수와 결제수단 이름을 보여주고, 로그인 방법은 계정 화면에 있다', (
-      tester,
-    ) async {
+    testWidgets('가계부 이름도 줄 아래 설명도 두지 않고, 로그인 방법은 계정 화면에 있다', (tester) async {
       await pumpSettings(tester);
 
-      expect(find.text('우리 가계부'), findsOneWidget);
-      expect(findSentence('구성원 2명 · 2026년 10월부터'), findsOneWidget);
-      // 숨긴 분류(예전 분류)는 세지 않는다.
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('open-categories')),
-          matching: findSentence('2개'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('open-payment-methods')),
-          matching: findSentence('공동 통장 · 공용 카드'),
-        ),
-        findsOneWidget,
-      );
+      // 가계부 이름을 바꿀 일이 없어 카드째 뺐다(2026-12-09).
+      expect(find.text('우리 가계부'), findsNothing);
+      // 분류 개수·결제수단 이름·휴지통 건수는 줄 아래에 적지 않는다.
+      expect(findSentence('2개'), findsNothing);
+      expect(findSentence('공동 통장 · 공용 카드'), findsNothing);
       expect(find.byKey(const Key('sign-in-method')), findsNothing);
 
       await tapVisible(tester, const Key('open-account'));
@@ -255,47 +240,25 @@ void main() {
       );
     });
 
-    testWidgets('묶음 제목은 카드 밖에 있고, 결제수단이 많으면 두 개까지 이름을 보이고 나머지는 개수로 줄인다', (
-      tester,
-    ) async {
-      await pumpSettings(
-        tester,
-        settings: settingsOf(
-          paymentMethods: const [
-            account,
-            sharedCard,
-            PaymentMethod(
-              id: 'p-auto',
-              name: '자동이체',
-              kind: PaymentKind.account,
-            ),
-          ],
-        ),
-      );
+    testWidgets('묶음 제목은 카드 밖에 있고, 내 자리와 상대 자리는 묶음이 다르다', (tester) async {
+      await pumpSettings(tester);
 
+      expect(find.text('내 프로필'), findsOneWidget);
+      expect(find.text('함께 쓰는 사람'), findsOneWidget);
       expect(find.text('가계부 관리'), findsOneWidget);
       expect(find.text('기록 관리'), findsOneWidget);
       expect(
         find.ancestor(of: find.text('가계부 관리'), matching: find.byType(Card)),
         findsNothing,
       );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('open-payment-methods')),
-          matching: findSentence('공동 통장 · 공용 카드 외 1개'),
-        ),
-        findsOneWidget,
-      );
-      expect(paymentNamesLabel(const []), '없음');
     });
 
-    testWidgets('화면 읽기 도구는 설정 줄을 이름·설명과 함께 버튼으로 읽는다', (tester) async {
+    testWidgets('화면 읽기 도구는 설정 줄을 버튼으로 읽는다', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpSettings(tester);
 
       final row = tester.getSemantics(find.byKey(const Key('open-categories')));
       expect(row.label, contains('분류'));
-      expect(row.label.replaceAll('\u2060', ''), contains('2개'));
       expect(row.flagsCollection.isButton, isTrue);
       await tapVisible(tester, const Key('open-account'));
       await settleRoute(tester);
@@ -306,54 +269,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('관리자는 연필 단추로 가계부 이름을 바꾼다', (tester) async {
-      final ledgers = FakeLedgerRepository([mine]);
-      await pumpSettings(tester, ledgers: ledgers);
-
-      await tapShown(tester, find.byKey(const Key('rename-ledger')));
-      expect(find.byType(RenameSheet), findsOneWidget);
-      await saveInSheet(
-        tester,
-        fieldKey: const Key('rename-field'),
-        name: '하늘바다 가계부',
-        saveKey: const Key('rename-save'),
-      );
-
-      expect(find.byType(RenameSheet), findsNothing);
-      expect(ledgers.renames, [(ledgerId: 'l1', name: '하늘바다 가계부')]);
-      expect(inSettings(find.text('하늘바다 가계부')), findsOneWidget);
-    });
-
-    testWidgets('이름을 비우거나 연결이 없으면 시트 안에 알리고 닫지 않는다', (tester) async {
-      final ledgers = FakeLedgerRepository([mine])..offline = true;
-      await pumpSettings(tester, ledgers: ledgers);
-      await tapShown(tester, find.byKey(const Key('rename-ledger')));
-
-      await saveInSheet(
-        tester,
-        fieldKey: const Key('rename-field'),
-        name: '  ',
-        saveKey: const Key('rename-save'),
-      );
-      expect(findSentence('이름을 입력해 주세요.'), findsOneWidget);
-
-      await saveInSheet(
-        tester,
-        fieldKey: const Key('rename-field'),
-        name: '새 이름',
-        saveKey: const Key('rename-save'),
-      );
-      expect(
-        findSentence('인터넷에 연결된 뒤에 다시 시도해 주세요. 설정은 연결돼 있을 때만 바꿀 수 있어요.'),
-        findsOneWidget,
-      );
-      expect(find.byType(RenameSheet), findsOneWidget);
-      expect(ledgers.renames, isEmpty);
-    });
-
-    testWidgets('편집자는 가계부 이름은 못 바꾸고, 내 이름을 바꾸면 항목 입력에 바뀐 이름이 보인다', (
-      tester,
-    ) async {
+    testWidgets('편집자가 내 이름을 바꾸면 항목 입력에 바뀐 이름이 보인다', (tester) async {
       final settings = settingsOf();
       await pumpSettings(
         tester,
@@ -362,7 +278,6 @@ void main() {
         templates: FakeTemplatesRepository(const [phoneBill]),
       );
 
-      expect(find.byKey(const Key('rename-ledger')), findsNothing);
       // 편집자로 들어온 나는 partner 자리다.
       await tapShown(tester, find.byKey(const Key('member-partner')));
       await saveInSheet(
@@ -373,7 +288,7 @@ void main() {
       );
 
       expect(settings.renamedMembers.single.slot, MemberSlot.partner);
-      expect(inSettings(find.text('파도 (나)')), findsOneWidget);
+      expect(inSettings(find.text('파도')), findsOneWidget);
 
       await openEntryForm(tester, EntryKind.extra);
       expect(
@@ -383,11 +298,10 @@ void main() {
       expect(inEntryForm(find.text('파도')), findsOneWidget);
     });
 
-    testWidgets('보기 전용은 연필이 없고 상대 이름표도 못 누르지만, 내 이름은 바꾼다', (tester) async {
+    testWidgets('보기 전용은 상대 이름표를 못 누르지만, 내 이름은 바꾼다', (tester) async {
       final settings = settingsOf();
       await pumpSettings(tester, ledger: asViewer, settings: settings);
 
-      expect(find.byKey(const Key('rename-ledger')), findsNothing);
       // 보기 전용으로 들어온 나는 partner 자리이고, owner 자리가 상대다.
       await tapShown(tester, find.byKey(const Key('member-owner')));
       expect(find.byType(ProfileSheet), findsNothing);
@@ -402,7 +316,7 @@ void main() {
       );
 
       expect(settings.renamedMembers.single.slot, MemberSlot.partner);
-      expect(inSettings(find.text('파도 (나)')), findsOneWidget);
+      expect(inSettings(find.text('파도')), findsOneWidget);
     });
 
     testWidgets('설정 시트(초대·이름)는 떠 있는 탭 막대에 가리지 않게 앱 맨 위에 뜬다', (tester) async {
@@ -536,13 +450,40 @@ void main() {
       await saveInSheet(
         tester,
         fieldKey: const Key('rename-field'),
-        name: '바다',
+        name: '파도',
         saveKey: const Key('profile-confirm'),
       );
 
       expect(find.byType(ProfileSheet), findsNothing);
       expect(settings.renamedMembers.single.slot, MemberSlot.owner);
-      expect(inSettings(find.text('바다 (나)')), findsOneWidget);
+      expect(inSettings(find.text('파도')), findsOneWidget);
+    });
+
+    testWidgets('이름을 비우거나 연결이 없으면 시트 안에 알리고 닫지 않는다', (tester) async {
+      final settings = settingsOf()..offline = true;
+      await pumpSettings(tester, settings: settings);
+      await openProfile(tester);
+
+      await saveInSheet(
+        tester,
+        fieldKey: const Key('rename-field'),
+        name: '  ',
+        saveKey: const Key('profile-confirm'),
+      );
+      expect(findSentence('이름을 입력해 주세요.'), findsOneWidget);
+
+      await saveInSheet(
+        tester,
+        fieldKey: const Key('rename-field'),
+        name: '새 이름',
+        saveKey: const Key('profile-confirm'),
+      );
+      expect(
+        findSentence('인터넷에 연결된 뒤에 다시 시도해 주세요. 설정은 연결돼 있을 때만 바꿀 수 있어요.'),
+        findsOneWidget,
+      );
+      expect(find.byType(ProfileSheet), findsOneWidget);
+      expect(settings.renamedMembers, isEmpty);
     });
 
     testWidgets('카메라 단추는 작게 그리되 48×48 이상으로 누를 수 있다', (tester) async {

@@ -142,7 +142,6 @@ void main() {
       expect(monthTitle(tester), '10월');
 
       await openTab(tester, HomeTab.settings);
-      expect(find.text('하늘바다 가계부'), findsOneWidget);
       expect(find.text('관리자'), findsOneWidget);
     });
 
@@ -226,7 +225,6 @@ void main() {
       expect(monthTitle(tester), '10월');
 
       await openTab(tester, HomeTab.settings);
-      expect(find.text('바다네 가계부'), findsOneWidget);
       expect(find.text('보기 전용'), findsOneWidget);
     });
 
@@ -566,7 +564,7 @@ void main() {
       expect(railIcon(HomeTab.settings), Icons.settings_outlined);
 
       await openTab(tester, HomeTab.settings);
-      expect(find.text('우리 가계부'), findsOneWidget);
+      expect(find.text('내 프로필'), findsOneWidget);
       expect(railIcon(HomeTab.home), Icons.home_outlined);
       expect(railIcon(HomeTab.settings), Icons.settings);
     });
@@ -615,11 +613,9 @@ void main() {
 
       await openTab(tester, HomeTab.settings);
 
-      expect(find.text('우리 가계부'), findsOneWidget);
-      expect(findSentence('구성원 2명'), findsOneWidget);
       expect(find.text('하늘'), findsOneWidget);
       expect(find.text('관리자'), findsOneWidget);
-      expect(find.text('바다 (나)'), findsOneWidget);
+      expect(find.text('바다'), findsOneWidget);
       expect(find.text('보기 전용'), findsOneWidget);
       expect(find.byKey(const Key('create-invite')), findsNothing);
 
@@ -643,7 +639,7 @@ void main() {
       );
       await openTab(tester, HomeTab.settings);
 
-      expect(find.text('하늘 (나)'), findsOneWidget);
+      expect(find.text('하늘'), findsOneWidget);
       expect(find.text('초대 전'), findsOneWidget);
 
       await tapVisible(tester, const Key('create-invite'));
@@ -676,7 +672,6 @@ void main() {
 
       expect(find.text('편집자'), findsOneWidget);
       expect(find.byKey(const Key('create-invite')), findsNothing);
-      expect(findSentence('두 사람이 함께 쓰고 있어요.'), findsOneWidget);
     });
 
     testWidgets('이름표가 생기기 전에 만든 가계부는 역할 이름으로 보여준다', (tester) async {
@@ -690,7 +685,8 @@ void main() {
       );
       await openTab(tester, HomeTab.settings);
 
-      expect(find.text('관리자 (나)'), findsOneWidget);
+      // 이름표가 없으면 이름 자리에도 역할 이름이 와서 역할 칩과 같은 글자가 두 번 보인다.
+      expect(find.text('관리자'), findsNWidgets(2));
       expect(find.text('상대'), findsOneWidget);
     });
   });
