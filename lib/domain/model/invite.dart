@@ -44,6 +44,15 @@ String normalizeInviteCode(String input) =>
 bool isInviteCodeShaped(String code) =>
     RegExp(r'^[A-Z0-9]{8,32}$').hasMatch(code);
 
+/// QR에서 읽은 글자에서 초대 코드를 꺼낸다. 초대 코드 모양이 아니면 null이다.
+///
+/// 카메라는 아무 QR이나 읽으므로, 읽자마자 이것으로 걸러 엉뚱한 글자로 서버에 묻지 않는다.
+/// 우리가 만든 QR에는 코드 글자만 담긴다([generateInviteCode]).
+String? inviteCodeFromScan(String raw) {
+  final code = normalizeInviteCode(raw);
+  return isInviteCodeShaped(code) ? code : null;
+}
+
 /// 초대 코드 입력란 아래에 보여 줄 문제. 입력 검사와 참여 실패를 한곳에서 다룬다.
 enum InviteCodeProblem {
   empty,

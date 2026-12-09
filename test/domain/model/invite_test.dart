@@ -28,6 +28,19 @@ void main() {
     expect(isInviteCodeShaped('가나다라마바사아'), isFalse);
   });
 
+  group('QR에서 읽은 글자', () {
+    test('초대 코드만 꺼내고, 다른 QR은 걸러서 서버에 묻지 않는다', () {
+      expect(inviteCodeFromScan('ABCDEFGH23'), 'ABCDEFGH23');
+      // 우리가 만든 QR은 코드 글자 그대로지만, 손으로 적을 때처럼 정리해서 본다.
+      expect(inviteCodeFromScan(' abcd-efgh 23 '), 'ABCDEFGH23');
+      // 아무 QR이나 읽히므로 초대 코드가 아니면 null이다.
+      expect(inviteCodeFromScan('https://example.com'), isNull);
+      expect(inviteCodeFromScan('ABC'), isNull);
+      expect(inviteCodeFromScan(''), isNull);
+      expect(inviteCodeFromScan('가나다라마바사아'), isNull);
+    });
+  });
+
   group('초대 코드 입력 검사', () {
     test('비었거나 모양이 다르면 문제를 돌려주고, 공백·하이픈·소문자는 정리해서 본다', () {
       expect(inviteCodeProblemOf(''), InviteCodeProblem.empty);

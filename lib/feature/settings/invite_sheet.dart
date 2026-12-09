@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../domain/model/ledger.dart';
 import '../../core/theme/app_theme.dart';
@@ -44,7 +45,8 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
     final notifier = ref.read(inviteNotifierProvider.notifier);
     final invite = state.invite;
     return SafeArea(
-      child: Padding(
+      // QR까지 들어가면 작은 화면에서 넘친다. 다른 설정 시트(SettingSheet)처럼 스크롤되게 둔다.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -119,6 +121,8 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
                     style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 16),
+                  Center(child: InviteQr(code: invite.code)),
+                  const SizedBox(height: 16),
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: theme.colorScheme.primaryContainer,
@@ -162,4 +166,41 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
       ),
     );
   }
+}
+
+/// 초대 코드를 QR로 그린다. 상대가 카메라로 비추면 코드를 적지 않고 들어온다.
+///
+/// **테마 색을 쓰지 않고 흰 바탕에 검은 무늬로 그린다.** 다크 모드에서 어두운 바탕에 밝은 무늬로 그리면
+/// 명암이 뒤집혀 읽지 못하는 카메라가 있다. Apple 로그인 단추의 검정·흰색과 같은 예외다.
+class InviteQr extends StatelessWidget {
+  const InviteQr({required this.code, super.key});
+
+  /// QR에 담을 초대 코드. 코드 글자 그대로라 읽는 쪽이 지금 검사 함수를 그대로 쓴다.
+  final String code;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: QrImageView(
+      key: const Key('invite-qr'),
+      data: code,
+      version: QrVersions.auto,
+      size: 184,
+      // QR 둘레의 여백(조용한 구역)이 없으면 읽지 못한다.
+      padding: const EdgeInsets.all(14),
+      backgroundColor: Colors.white,
+      eyeStyle: const QrEyeStyle(
+        eyeShape: QrEyeShape.square,
+        color: Colors.black,
+      ),
+      dataModuleStyle: const QrDataModuleStyle(
+        dataModuleShape: QrDataModuleShape.square,
+        color: Colors.black,
+      ),
+      semanticsLabel: '초대 코드 QR',
+    ),
+  );
 }
