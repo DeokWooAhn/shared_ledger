@@ -108,6 +108,15 @@ ActivityDraft installmentActivity(
   );
 }
 
+/// [uid]가 [ledger]에 변경 기록을 남길 수 있는지. 관리자·편집자만 된다.
+///
+/// `firestore.rules`의 변경 기록 create는 `canWriteIn`이라 보기 전용은 쓰지 못한다. 저장소는 설정 쓰기와 변경 기록을
+/// **같은 트랜잭션**에 담으므로(`runSettingsWrite`), 보기 전용이 자기 이름표를 고칠 때 기록까지 남기려 하면
+/// 트랜잭션이 통째로 막혀 이름·사진이 저장되지 않는다(2026-12-09). 그래서 그때는 기록 없이 쓴다.
+/// 규칙을 넓히지 않으려는 선택이라, 보기 전용이 자기 이름표를 고친 것은 변경 기록에 남지 않는다.
+bool canLogActivityIn(Ledger ledger, String uid) =>
+    ledger.roleOf(uid)?.canWrite ?? false;
+
 /// 가계부 이름을 바꾼 기록. 예: `가계부 이름 '우리 가계부' → '하늘바다 가계부'`
 ActivityDraft ledgerRenameActivity({String? from, required String to}) =>
     ActivityDraft(ActivityAction.ledgerRename, '가계부 이름 ${_renamed(from, to)}');
