@@ -33,6 +33,19 @@ class _JoinLedgerScreenState extends ConsumerState<JoinLedgerScreen> {
   @override
   void initState() {
     super.initState();
+    _joinInitialCode();
+  }
+
+  @override
+  void didUpdateWidget(JoinLedgerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 이 화면에 머무는 동안 다른 초대 링크로 들어올 수 있다(앞 코드로 못 들어갔을 때).
+    // 같은 경로라 State가 그대로 쓰여서 initState가 다시 불리지 않는다.
+    if (widget.initialCode != oldWidget.initialCode) _joinInitialCode();
+  }
+
+  // 초대 링크로 받은 코드를 채우고 바로 들어간다.
+  void _joinInitialCode() {
     final code = widget.initialCode;
     if (code == null) return;
     _code.text = code;

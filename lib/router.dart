@@ -221,13 +221,17 @@ String? redirectFor(AppGate gate, String location) {
 ///
 /// 초대 링크에는 화면이 없다. 코드를 들고 입장 화면으로 보내되, 로그인 전이면 로그인부터 거친다.
 /// 로그인을 마치면 시작 화면 대신 입장 화면으로 보내서, 코드를 적지 않고 들어가게 한다.
+///
+/// [onInviteLink]는 코드 모양이 틀려도 참이다. 코드로 거르면 망가진 링크가 그릴 것 없는 경로에 남는다.
 String? inviteRedirect({
   required AppGate gate,
   required String location,
-  required bool fromLink,
+  required bool onInviteLink,
   required bool hasPendingCode,
 }) {
-  if (fromLink) return redirectFor(gate, Routes.startJoin) ?? Routes.startJoin;
+  if (onInviteLink) {
+    return redirectFor(gate, Routes.startJoin) ?? Routes.startJoin;
+  }
   final target = redirectFor(gate, location);
   return target == Routes.start && hasPendingCode ? Routes.startJoin : target;
 }
@@ -261,14 +265,16 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: Routes.loading,
     refreshListenable: gate,
     redirect: (_, state) {
-      final linkCode = inviteCodeInPath(state.uri.path);
+      final path = state.uri.path;
+      // 코드 모양이 틀려도 초대 경로는 비워 준다. 코드만 안 채워진 채 입장 화면으로 간다.
+      final linkCode = inviteCodeInPath(path);
       if (linkCode != null) pendingInvite = linkCode;
       // 이미 가계부가 있으면 초대 링크를 쓸 일이 없다. 들고 있던 코드도 버린다.
       if (gate.value == AppGate.ready) pendingInvite = null;
       return inviteRedirect(
         gate: gate.value,
         location: state.matchedLocation,
-        fromLink: linkCode != null,
+        onInviteLink: path.startsWith(invitePathPrefix),
         hasPendingCode: pendingInvite != null,
       );
     },

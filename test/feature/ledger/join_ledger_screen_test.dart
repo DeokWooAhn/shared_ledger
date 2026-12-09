@@ -76,6 +76,40 @@ void main() {
       expect(find.text('ABCDEFGH23'), findsOneWidget);
     });
 
+    testWidgets('이 화면에 머무는 동안 다른 링크로 들어오면 새 코드로 들어간다', (tester) async {
+      final ledgers = FakeLedgerRepository();
+      final container = createContainer(
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: ledgers,
+      );
+      addTearDown(container.dispose);
+      await loadSignedInUser(container);
+
+      Future<void> pumpWith(String code) => tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: JoinLedgerScreen(
+              openScan: (_) async => null,
+              initialCode: code,
+            ),
+          ),
+        ),
+      );
+
+      await pumpWith('ABCDEFGH23');
+      await tester.pumpAndSettle();
+      // 같은 경로라 State가 그대로 쓰이고 initState는 다시 불리지 않는다.
+      await pumpWith('ZZZZZZZZ99');
+      await tester.pumpAndSettle();
+
+      expect(ledgers.joins, [
+        (code: 'ABCDEFGH23', uid: 'me'),
+        (code: 'ZZZZZZZZ99', uid: 'me'),
+      ]);
+    });
+
     testWidgets('링크로 오지 않았으면 빈 입력란으로 기다린다', (tester) async {
       final ledgers = await pumpJoin(tester, openScan: (_) async => null);
 

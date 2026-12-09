@@ -94,25 +94,29 @@ void main() {
     String? go({
       required AppGate gate,
       required String location,
-      bool fromLink = false,
+      bool onInviteLink = false,
       bool hasPendingCode = false,
     }) => inviteRedirect(
       gate: gate,
       location: location,
-      fromLink: fromLink,
+      onInviteLink: onInviteLink,
       hasPendingCode: hasPendingCode,
     );
 
     test('링크로 들어오면 입장 화면으로 보낸다', () {
       expect(
-        go(gate: AppGate.noLedger, location: Routes.invite, fromLink: true),
+        go(gate: AppGate.noLedger, location: Routes.invite, onInviteLink: true),
         Routes.startJoin,
       );
     });
 
     test('로그인 전이면 로그인부터 거친다', () {
       expect(
-        go(gate: AppGate.signedOut, location: Routes.invite, fromLink: true),
+        go(
+          gate: AppGate.signedOut,
+          location: Routes.invite,
+          onInviteLink: true,
+        ),
         Routes.signIn,
       );
     });
@@ -132,15 +136,28 @@ void main() {
 
     test('이미 가계부가 있으면 초대 링크를 무시하고 홈으로 간다', () {
       expect(
-        go(gate: AppGate.ready, location: Routes.invite, fromLink: true),
+        go(gate: AppGate.ready, location: Routes.invite, onInviteLink: true),
         Routes.home,
       );
     });
 
     test('아직 읽는 중이면 기다리는 화면에 둔다', () {
       expect(
-        go(gate: AppGate.loading, location: Routes.invite, fromLink: true),
+        go(gate: AppGate.loading, location: Routes.invite, onInviteLink: true),
         Routes.loading,
+      );
+    });
+
+    test('코드 모양이 틀린 링크도 그릴 것 없는 경로에 남기지 않는다', () {
+      // 코드로 거르면 가계부가 있는 사람이 망가진 링크를 열었을 때 기다리는 화면에 갇힌다.
+      expect(
+        go(gate: AppGate.ready, location: '/invite/BAD', onInviteLink: true),
+        Routes.home,
+      );
+      // 가계부가 없으면 입장 화면까지는 보낸다. 코드만 안 채워진다.
+      expect(
+        go(gate: AppGate.noLedger, location: '/invite/BAD', onInviteLink: true),
+        Routes.startJoin,
       );
     });
 
