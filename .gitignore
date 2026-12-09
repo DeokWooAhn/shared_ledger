@@ -50,6 +50,9 @@ firestore-tests/node_modules/
 # Firebase 에뮬레이터 로그
 *-debug.log
 
+# Firebase 배포 캐시 (배포한 컴퓨터의 로컬 상태)
+.firebase/
+
 # fvm (프로젝트 Flutter 버전은 .fvmrc)
 .fvm/
 
