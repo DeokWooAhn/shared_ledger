@@ -50,8 +50,21 @@ class _QrScanScreenState extends State<QrScanScreen> {
     super.dispose();
   }
 
+  // 권한을 켜고 돌아왔을 때 화면을 닫았다 다시 열지 않아도 되게 한다.
+  // 플러그인은 권한이 없던 동안에는 앱이 돌아와도 카메라를 다시 켜지 않는다(mobile_scanner 7.5.0).
+  Future<void> _retry() async {
+    try {
+      await _scanner.start();
+    } on MobileScannerException catch (e) {
+      // 이미 시작 중이면 그대로 두면 된다. 금액·메모 같은 사용자 입력은 남기지 않는다.
+      debugPrint('QR 스캔 다시 시작 실패: ${e.errorCode}');
+    }
+  }
+
   void _detected(BarcodeCapture capture) {
     if (_handled) return;
+    // 뒤로 간 뒤에도 닫히는 동안 감지가 들어온다. 그때 pop하면 아래 입장 화면까지 닫힌다.
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
     for (final barcode in capture.barcodes) {
       final raw = barcode.rawValue;
       final code = raw == null ? null : inviteCodeFromScan(raw);
@@ -75,8 +88,13 @@ class _QrScanScreenState extends State<QrScanScreen> {
             key: const Key('qr-scanner'),
             controller: _scanner,
             onDetect: _detected,
-            errorBuilder: (context, error) =>
-                _ScanMessage(text: scanErrorMessage(error.errorCode)),
+            errorBuilder: (context, error) => _ScanMessage(
+              text: scanErrorMessage(error.errorCode),
+              // 기기가 못 읽는 것은 다시 해도 같다. 권한을 켜고 돌아온 경우에만 다시 시작한다.
+              onRetry: error.errorCode == MobileScannerErrorCode.unsupported
+                  ? null
+                  : () => unawaited(_retry()),
+            ),
             placeholderBuilder: (_) =>
                 const Center(child: CircularProgressIndicator()),
           ),
@@ -132,19 +150,35 @@ class _ScanHint extends StatelessWidget {
 
 /// 카메라를 아예 열지 못했을 때 그 자리에 두는 안내.
 class _ScanMessage extends StatelessWidget {
-  const _ScanMessage({required this.text});
+  const _ScanMessage({required this.text, this.onRetry});
 
   final String text;
+
+  /// 다시 시작하기. 다시 해도 소용없는 이유(기기 미지원)면 null이라 단추를 두지 않는다.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Text(
-        keepAll(text),
-        key: const Key('scan-error'),
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyMedium,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            keepAll(text),
+            key: const Key('scan-error'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 16),
+            OutlinedButton(
+              key: const Key('scan-retry'),
+              onPressed: onRetry,
+              child: const Text('다시 시도'),
+            ),
+          ],
+        ],
       ),
     ),
   );
