@@ -373,4 +373,28 @@ void main() {
       );
     });
   });
+
+  group('변경 기록을 남길 수 있는 사람', () {
+    const editorLedger = Ledger(
+      id: 'l1',
+      name: '우리 가계부',
+      ownerUid: 'owner',
+      roles: {'partner': MemberRole.editor},
+    );
+    const viewerLedger = Ledger(
+      id: 'l2',
+      name: '우리 가계부',
+      ownerUid: 'owner',
+      roles: {'partner': MemberRole.viewer},
+    );
+
+    test('관리자와 편집자는 남기고, 보기 전용과 구성원이 아닌 사람은 남기지 않는다', () {
+      expect(canLogActivityIn(editorLedger, 'owner'), isTrue);
+      expect(canLogActivityIn(editorLedger, 'partner'), isTrue);
+      // 규칙의 변경 기록 create는 canWriteIn이라 보기 전용은 쓸 수 없다. 이름표 쓰기와 같은 트랜잭션이라
+      // 남기려 하면 보기 전용의 이름·사진 저장까지 통째로 막힌다(2026-12-09).
+      expect(canLogActivityIn(viewerLedger, 'partner'), isFalse);
+      expect(canLogActivityIn(viewerLedger, 'stranger'), isFalse);
+    });
+  });
 }

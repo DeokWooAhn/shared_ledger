@@ -1485,6 +1485,28 @@ describe('가계부 설정', () => {
     await assertSucceeds(create(VIEWER, VIEWER_LEDGER, 'partner'));
   });
 
+  // 앱은 이름표와 변경 기록을 한 트랜잭션에 쓴다(runSettingsWrite). 변경 기록 만들기는 canWriteIn이라
+  // 보기 전용이면 그쪽이 막혀 이름 바꾸기까지 통째로 실패한다. 그래서 앱은 보기 전용일 때 기록을 남기지 않는다
+  // (domain의 canLogActivityIn, 2026-12-09). 이 테스트는 기록을 같이 쓰면 왜 막히는지를 붙잡아 둔다.
+  test('보기 전용이 자기 이름을 바꾸며 변경 기록까지 남기면 통째로 막힌다 (기록 없이 쓰면 된다)', async () => {
+    // 일괄 쓰기의 문서는 모두 같은 Firestore 인스턴스에서 와야 한다. db를 한 번만 만든다.
+    const db = firestoreAs(VIEWER);
+    const member = settingRef(db, VIEWER_LEDGER, 'members', 'partner');
+
+    const withLog = writeBatch(db);
+    withLog.set(member, setting(VIEWER, { name: '바다' }));
+    withLog.set(
+      activityRef(db, { ledger: VIEWER_LEDGER }),
+      newActivity(VIEWER, { action: 'member.rename', summary: '이름을 바꿨어요' }),
+    );
+    await assertFails(withLog.commit());
+
+    // 기록만 빼면 같은 쓰기가 통과한다(앱이 하는 일).
+    const withoutLog = writeBatch(db);
+    withoutLog.set(member, setting(VIEWER, { name: '바다' }));
+    await assertSucceeds(withoutLog.commit());
+  });
+
   test('이름표는 앱이 쓰는 필드만 받는다', async () => {
     const ref = settingRef(firestoreAs(OWNER), SOLO_LEDGER, 'members', 'owner');
     await assertFails(setDoc(ref, setting(OWNER, { name: '하늘', nickname: '하늘이' })));

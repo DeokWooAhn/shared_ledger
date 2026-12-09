@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
 import '../../domain/activity/activity_summary.dart';
+import '../../domain/model/ledger.dart';
 import '../../domain/model/member.dart';
 import '../../domain/repository/member_photo_repository.dart';
 import '../../domain/repository/settings_repository.dart';
@@ -130,7 +131,7 @@ class FirebaseMemberPhotoRepository implements MemberPhotoRepository {
         uid: uid,
         now: _now(),
         write: (transaction) async {
-          _requireWriter(
+          final ledger = _requireWriter(
             (await transaction.get(_ledger(ledgerId))).data(),
             ledgerId,
             slot,
@@ -152,7 +153,8 @@ class FirebaseMemberPhotoRepository implements MemberPhotoRepository {
           } else {
             transaction.update(doc, memberPhotoSetUpdate(revision, uid: uid));
           }
-          return memberPhotoSetActivity;
+          // 보기 전용은 변경 기록을 쓸 수 없다. 같은 트랜잭션이라 남기려 하면 사진까지 막힌다([canLogActivityIn]).
+          return canLogActivityIn(ledger, uid) ? memberPhotoSetActivity : null;
         },
       ),
     );
@@ -177,7 +179,7 @@ class FirebaseMemberPhotoRepository implements MemberPhotoRepository {
         uid: uid,
         now: _now(),
         write: (transaction) async {
-          _requireWriter(
+          final ledger = _requireWriter(
             (await transaction.get(_ledger(ledgerId))).data(),
             ledgerId,
             slot,
@@ -189,7 +191,9 @@ class FirebaseMemberPhotoRepository implements MemberPhotoRepository {
           // 이미 사진이 없으면 쓰지 않고 변경 기록도 남기지 않는다.
           if (current == null || !current.containsKey('photo')) return null;
           transaction.update(doc, memberPhotoRemoveUpdate(uid: uid));
-          return memberPhotoRemoveActivity;
+          return canLogActivityIn(ledger, uid)
+              ? memberPhotoRemoveActivity
+              : null;
         },
       ),
     );
@@ -270,21 +274,24 @@ class FirebaseMemberPhotoRepository implements MemberPhotoRepository {
   }
 }
 
-// [data](가계부 문서)에서 [uid]가 지금 [slot] 자리의 관리자·편집자인지 본다. 아니면 [MemberPhotoWriteFailure.notAllowed].
-// 구성원이 빈 가계부(옛 관리자만 ownerUid에 남음)도 막도록 memberUids를 직접 본다. 규칙의 photoWriterSlot과 같다.
-void _requireWriter(
+// [data](가계부 문서)에서 [uid]가 지금 [slot] 자리 이름표를 고칠 수 있는지 보고, 그 가계부를 돌려준다.
+// 아니면 [MemberPhotoWriteFailure.notAllowed]. 돌려준 가계부로 변경 기록을 남길지 정한다([canLogActivityIn]).
+// 구성원이 빈 가계부(옛 관리자만 ownerUid에 남음)도 막도록 memberUids를 직접 본다. 규칙의 ownProfileSlot과 같다.
+Ledger _requireWriter(
   Map<String, dynamic>? data,
   String ledgerId,
   MemberSlot slot,
   String uid,
 ) {
   final memberUids = data?['memberUids'];
-  if (data == null ||
-      memberUids is! List ||
-      !memberUids.contains(uid) ||
-      !ledgerFromFirestore(ledgerId, data).canEditOwnProfile(uid, slot)) {
+  if (data == null || memberUids is! List || !memberUids.contains(uid)) {
     throw const MemberPhotoWriteException(MemberPhotoWriteFailure.notAllowed);
   }
+  final ledger = ledgerFromFirestore(ledgerId, data);
+  if (!ledger.canEditOwnProfile(uid, slot)) {
+    throw const MemberPhotoWriteException(MemberPhotoWriteFailure.notAllowed);
+  }
+  return ledger;
 }
 
 /// 새 사진 파일을 올린 뒤 이름표가 [photo]를 가리키게 하는 쓰기([commit])를 보내고, 결과에 따라 파일을 정리한다.
