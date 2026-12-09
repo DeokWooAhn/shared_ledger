@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
 import { setGlobalOptions } from 'firebase-functions';
 import { onDocumentUpdated } from 'firebase-functions/firestore';
 import * as logger from 'firebase-functions/logger';
@@ -15,7 +16,8 @@ import {
   sameDays,
   yearInKorea,
 } from './holidays.js';
-import { becameEmpty, hasNoMembers } from './ledgers.js';
+import { becameEmpty, hasNoMembers, joinOf } from './ledgers.js';
+import { joinNotification, staleTokens, tokensOf } from './push.js';
 
 // Firestore와 같은 서울 지역에서 돌린다. 하루 한 번 도는 함수와 드물게 일하는 트리거뿐이라 인스턴스는 하나면 된다.
 setGlobalOptions({ region: 'asia-northeast3', maxInstances: 1 });
@@ -105,5 +107,40 @@ export const deleteClosedLedger = onDocumentUpdated(
     await Promise.all(invites.docs.map((invite) => invite.ref.delete()));
     await db.recursiveDelete(ledger);
     logger.info('구성원이 빈 가계부를 지움', { invites: invites.size });
+  },
+);
+
+/**
+ * 초대 코드로 상대가 들어오면, 먼저 있던 구성원(초대 코드를 만든 관리자)의 기기에 알림을 보낸다(2026-12-09).
+ *
+ * - 토큰은 `users/{uid}.fcmTokens`에 있다. 관리자가 초대 코드를 만들며 알림을 허락하면 앱이 넣는다.
+ *   토큰이 없으면(허락하지 않았거나 이 기능 전에 만든 코드) 보내지 않는다.
+ * - FCM이 등록되지 않은 토큰이라고 하면(앱을 지웠거나 로그아웃한 기기) 그 토큰을 지운다.
+ * - 다시 시도하지 않는다. 다시 보내면 같은 알림이 두 번 갈 수 있고, 한 번 못 받아도 앱을 열면 상대가 보인다.
+ * - 가계부 문서를 고칠 때마다 깨지만, 구성원이 한 명 늘지 않았으면 바로 끝난다.
+ * - uid·토큰·가계부 id는 로그에 남기지 않는다.
+ */
+export const notifyMemberJoined = onDocumentUpdated(
+  { document: 'ledgers/{ledgerId}' },
+  async (event) => {
+    const join = joinOf(event.data?.before.data(), event.data?.after.data());
+    if (join === null) return;
+    const db = getFirestore();
+    for (const uid of join.recipientUids) {
+      const user = db.doc(`users/${uid}`);
+      const tokens = tokensOf((await user.get()).data());
+      if (tokens.length === 0) continue;
+      const response = await getMessaging().sendEachForMulticast({
+        tokens,
+        notification: joinNotification,
+        // iOS는 소리를 따로 적어야 울린다. Android는 기본 채널이 소리를 낸다.
+        apns: { payload: { aps: { sound: 'default' } } },
+      });
+      const stale = staleTokens(tokens, response.responses);
+      if (stale.length > 0) {
+        await user.update({ fcmTokens: FieldValue.arrayRemove(...stale) });
+      }
+      logger.info('참여 알림을 보냄', { sent: response.successCount, stale: stale.length });
+    }
   },
 );

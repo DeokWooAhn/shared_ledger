@@ -14,6 +14,7 @@ import 'data/entries/firestore_entries_repository.dart';
 import 'data/holidays/firestore_holidays_repository.dart';
 import 'data/installments/firestore_installments_repository.dart';
 import 'data/ledger/firestore_ledger_repository.dart';
+import 'data/push/firebase_push_repository.dart';
 import 'data/settings/firebase_member_photo_repository.dart';
 import 'data/settings/firestore_settings_repository.dart';
 import 'data/templates/firestore_templates_repository.dart';
@@ -78,6 +79,10 @@ Future<List<Override>> repositoryOverrides({
   holidaysRepositoryProvider.overrideWith(
     (ref) =>
         FirestoreHolidaysRepository(firestore ?? FirebaseFirestore.instance),
+  ),
+  // 알림 토큰 목록은 같은 Firebase 앱의 Firestore에 둔다. FCM은 기본 앱에만 붙는다(저장소가 쓸 때 꺼낸다).
+  pushRepositoryProvider.overrideWith(
+    (ref) => FirebasePushRepository(firestore ?? FirebaseFirestore.instance),
   ),
 ];
 

@@ -128,10 +128,32 @@ firebase deploy --only hosting --project simple-shared-ledger
   Associated Domains는 Apple 개발자 포털의 App ID 기능이라, 자동 서명이 켜져 있으면 Xcode가 빌드할 때 켠다. 안 되면 포털에서 사용자가 직접 켠다.
 - 안내 페이지의 iOS 스토어 주소(`public/index.html`의 `IOS_STORE`)는 출시 때 채운다. 비어 있으면 '아직 스토어에 올라가기 전이에요'로 보인다.
 
+## 푸시 알림 (FCM)
+
+상대가 초대 코드로 들어오면 관리자 기기에 알림이 간다(2026-12-09). 앱은 `firebase_messaging`으로 토큰을 받아 `users/{uid}`에 넣고,
+함수 `notifyMemberJoined`가 그 토큰으로 보낸다. 구조와 정리 규칙은 `docs/firestore.md`의 users.
+
+- **배포:** 규칙(`users` 추가)과 함수를 PR이 합쳐진 뒤 같이 배포한다(`--only firestore:rules,functions`). 새 컬렉션을 여는 변경이라
+  먼저 배포해도 옛 앱에 영향이 없다. 규칙 없이 새 앱이 돌면 토큰 쓰기가 거부되고(알림만 안 감), 함수 없이 돌면 토큰만 쌓인다.
+- **Android**는 따로 설정할 것이 없다. 알림 권한(`POST_NOTIFICATIONS`)은 플러그인 매니페스트가 선언하고, Android 13부터 초대 코드를 만들 때 묻는다.
+- **iOS**는 APNs 인증 키를 Firebase에 올려야 알림이 간다. 사용자가 직접 한다. 키 파일(.p8)과 키 ID는 저장소에 넣지 않는다.
+  1. Apple Developer → Certificates, IDs & Profiles → Keys → + → 'Apple Push Notifications service (APNs)'를 켜고 만든다.
+     .p8은 **한 번만** 받을 수 있다. 키 ID를 적어 둔다.
+  2. Firebase 콘솔 → 프로젝트 설정 → 클라우드 메시징 → Apple 앱 구성 → APNs 인증 키 업로드. .p8, 키 ID, 팀 ID를 넣는다.
+     키 하나로 개발·운영 APNs를 다 쓴다.
+  3. App ID(`com.ahn.SharedLedger`)의 Push Notifications는 `Runner.entitlements`의 `aps-environment`를 보고 Xcode 자동 서명이 켠다.
+     기기 빌드가 프로비저닝 오류로 멈추면 Xcode에서 한 번 빌드해 프로필을 새로 받는다.
+- 키가 없으면 iOS 앱은 토큰을 받지 못한다(`apns-token-not-set`). 앱은 등록을 건너뛰고 초대는 그대로 된다. 시뮬레이터도 같다.
+- **확인:** 기기 두 대로 초대·참여한 뒤 `firebase functions:log --only notifyMemberJoined`에 '참여 알림을 보냄'(`sent`, `stale` 수)이 남는다.
+  보내기가 'Firebase Cloud Messaging API has not been used'로 실패하면 Google Cloud 콘솔에서 FCM API를 켠다.
+- 관리자가 앱을 보고 있으면 알림이 화면에 뜨지 않는다(Android·iOS 기본값). 초대 시트를 띄워 둔 채면 시트가 닫히며 알린다.
+  알림을 확인할 때는 관리자 기기에서 앱을 내리거나 다른 화면으로 옮긴다.
+
 ## Cloud Functions
 
-`functions/`(TypeScript, Node 22, 서울 지역). 공휴일을 받아 두는 `syncHolidays`(`docs/firestore.md`의 holidays)와,
-구성원이 빈 가계부를 하위 문서까지 지우는 Firestore 트리거 `deleteClosedLedger`(2026-11-10, `docs/firestore.md`의 '가계부 나가기')가 있다.
+`functions/`(TypeScript, Node 22, 서울 지역). 공휴일을 받아 두는 `syncHolidays`(`docs/firestore.md`의 holidays),
+구성원이 빈 가계부를 하위 문서까지 지우는 Firestore 트리거 `deleteClosedLedger`(2026-11-10, `docs/firestore.md`의 '가계부 나가기'),
+상대가 들어오면 관리자에게 푸시 알림을 보내는 Firestore 트리거 `notifyMemberJoined`(2026-12-09, `docs/firestore.md`의 users)가 있다.
 
 - `deleteClosedLedger`는 규칙의 `ownerClosesAlone`과 짝이다. 규칙만 배포하고 함수를 배포하지 않으면 혼자 나간 가계부가 지워지지 않고
   (아무도 읽을 수 없는 채로) 남으니, 이 PR 뒤 배포는 규칙과 함수를 같이 한다(`--only firestore:rules,functions`).

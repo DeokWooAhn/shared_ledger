@@ -52,4 +52,60 @@ void main() {
     expect(ledgers.invites, hasLength(1));
     expect(container.read(inviteNotifierProvider).role, MemberRole.editor);
   });
+
+  group('참여 알림', () {
+    test('코드를 만들면 알림 권한을 묻고 이 기기를 내 토큰 목록에 넣는다', () async {
+      final push = FakePushRepository();
+      final container = createContainer(push: push);
+      recordStates(container, inviteNotifierProvider);
+
+      await container
+          .read(inviteNotifierProvider.notifier)
+          .create(ledgerId: 'l1', createdBy: 'me');
+
+      expect(push.asks, 1);
+      expect(push.tokensOf('me'), ['device-token-1']);
+    });
+
+    test('알림을 허락하지 않아도 코드는 그대로 보인다', () async {
+      final push = FakePushRepository(grants: false);
+      final container = createContainer(push: push);
+      recordStates(container, inviteNotifierProvider);
+
+      await container
+          .read(inviteNotifierProvider.notifier)
+          .create(ledgerId: 'l1', createdBy: 'me');
+
+      expect(container.read(inviteNotifierProvider).invite?.code, 'TESTCODE1A');
+      expect(push.hasTokenDoc('me'), isFalse);
+    });
+
+    test('알림 등록에 실패해도 코드는 그대로 보이고 실패로 알리지 않는다', () async {
+      final push = FakePushRepository()..online = false;
+      final container = createContainer(push: push);
+      recordStates(container, inviteNotifierProvider);
+
+      await container
+          .read(inviteNotifierProvider.notifier)
+          .create(ledgerId: 'l1', createdBy: 'me');
+
+      final state = container.read(inviteNotifierProvider);
+      expect((state.invite?.code, state.failed), ('TESTCODE1A', false));
+    });
+
+    test('코드를 만들지 못하면 알림 권한을 묻지 않는다', () async {
+      final push = FakePushRepository();
+      final container = createContainer(
+        ledgers: FakeLedgerRepository()..failNextInvite = true,
+        push: push,
+      );
+      recordStates(container, inviteNotifierProvider);
+
+      await container
+          .read(inviteNotifierProvider.notifier)
+          .create(ledgerId: 'l1', createdBy: 'me');
+
+      expect(push.asks, 0);
+    });
+  });
 }

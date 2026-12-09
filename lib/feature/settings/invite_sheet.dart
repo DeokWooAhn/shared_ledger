@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../domain/model/invite.dart';
 import '../../domain/model/ledger.dart';
+import '../../core/providers/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widget/keep_all.dart';
 import 'invite_notifier.dart';
@@ -45,6 +46,23 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
     final state = ref.watch(inviteNotifierProvider);
     final notifier = ref.read(inviteNotifierProvider.notifier);
     final invite = state.invite;
+    // 시트를 띄워 둔 채 상대가 들어오면 시트를 닫고 알린다(2026-12-09). 앱을 보고 있을 때는 참여 푸시 알림이
+    // 화면에 뜨지 않는다. 두 명이 차면 더 초대할 수 없으니 코드를 보여 줄 까닭도 없다.
+    ref.listen(
+      currentLedgerProvider.select(
+        (ledger) =>
+            ledger != null && ledger.id == widget.ledgerId && ledger.isFull,
+      ),
+      (wasFull, isFull) {
+        // 처음 값(null)과 이미 차 있던 경우는 건너뛴다. 비어 있다가 찬 순간만 알린다.
+        if ((wasFull ?? true) || !isFull) return;
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.of(context).pop();
+        messenger.showSnackBar(
+          SnackBar(content: Text(keepAll('상대가 가계부에 들어왔어요.'))),
+        );
+      },
+    );
     return SafeArea(
       // QR까지 들어가면 작은 화면에서 넘친다. 다른 설정 시트(SettingSheet)처럼 스크롤되게 둔다.
       child: SingleChildScrollView(

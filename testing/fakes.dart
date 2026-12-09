@@ -9,6 +9,7 @@ import 'package:shared_ledger/domain/repository/holidays_repository.dart';
 import 'package:shared_ledger/domain/repository/installments_repository.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/repository/member_photo_repository.dart';
+import 'package:shared_ledger/domain/repository/push_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
 import 'package:shared_ledger/domain/repository/templates_repository.dart';
 import 'package:shared_ledger/domain/repository/theme_mode_repository.dart';
@@ -2219,5 +2220,83 @@ class FakeThemeModeRepository implements ThemeModeRepository {
       throw const FakeFailure('save failed');
     }
     stored = mode;
+  }
+}
+
+/// 푸시 알림 가짜. 서버의 토큰 목록([tokensOf])과 기기의 알림 권한·토큰을 메모리에 둔다.
+///
+/// 실제처럼 권한은 한 번만 묻고([asks]) 그 뒤로는 같은 답을 돌려준다. 토큰 목록은 [pushTokensMax]개까지이고
+/// 넘치면 오래된 것부터 버린다. 연결이 없으면([online]이 false) 목록 쓰기는 실패하고 기기 토큰 없애기는 false다.
+class FakePushRepository implements PushRepository {
+  FakePushRepository({this.grants = true, this.deviceGivesToken = true});
+
+  /// 권한을 물으면 사람이 허락할지.
+  bool grants;
+
+  /// 기기가 FCM 토큰을 주는지. false면 iOS에서 APNs가 준비되지 않은 것과 같다.
+  bool deviceGivesToken;
+
+  /// false면 연결이 없다.
+  bool online = true;
+
+  /// 이 기기의 지금 토큰. 없애면([forgetDevice]) 다음 토큰으로 바뀐다.
+  String deviceToken = 'device-token-1';
+
+  /// 권한을 물은 답. null이면 아직 묻지 않았다.
+  bool? answered;
+
+  /// OS 권한 창을 띄운 횟수.
+  int asks = 0;
+
+  /// 기기 토큰을 없앤 횟수(성공한 것만).
+  int forgets = 0;
+
+  final _tokens = <String, List<String>>{};
+
+  /// 서버에 있는 [uid]의 토큰 목록. 없으면 빈 목록.
+  List<String> tokensOf(String uid) => List.unmodifiable(_tokens[uid] ?? []);
+
+  /// 서버에 [uid]의 토큰 목록 문서가 있는지.
+  bool hasTokenDoc(String uid) => _tokens.containsKey(uid);
+
+  /// 서버에 토큰 목록을 미리 넣는다.
+  void seedTokens(String uid, List<String> tokens) =>
+      _tokens[uid] = [...tokens];
+
+  @override
+  Future<bool> requestPermission() async {
+    final previous = answered;
+    if (previous != null) return previous;
+    asks++;
+    return answered = grants;
+  }
+
+  @override
+  Future<bool> registerDevice(String uid) async {
+    if (!deviceGivesToken) return false;
+    if (!online) throw const FakeFailure('offline');
+    final next = [
+      for (final token in _tokens[uid] ?? const <String>[])
+        if (token != deviceToken) token,
+      deviceToken,
+    ];
+    _tokens[uid] = next.length <= pushTokensMax
+        ? next
+        : next.sublist(next.length - pushTokensMax);
+    return true;
+  }
+
+  @override
+  Future<bool> forgetDevice() async {
+    if (!online) return false;
+    forgets++;
+    deviceToken = 'device-token-${forgets + 1}';
+    return true;
+  }
+
+  @override
+  Future<void> deleteTokens(String uid) async {
+    if (!online) throw const FakeFailure('offline');
+    _tokens.remove(uid);
   }
 }

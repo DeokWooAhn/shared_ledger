@@ -660,6 +660,30 @@ void main() {
       expect(find.byKey(const Key('invite-qr')), findsOneWidget);
     });
 
+    testWidgets('초대 시트를 띄워 둔 채 상대가 들어오면 시트를 닫고 알린다', (tester) async {
+      // 앱을 보고 있을 때는 참여 푸시 알림이 화면에 뜨지 않는다. 시트가 대신 알린다.
+      const solo = Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me');
+      final ledgers = FakeLedgerRepository([solo]);
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: ledgers,
+      );
+      await openTab(tester, HomeTab.settings);
+      await tapVisible(tester, const Key('create-invite'));
+      await tester.tap(find.byKey(const Key('confirm-invite')));
+      await settle(tester);
+      expect(find.byType(InviteQr), findsOneWidget);
+
+      ledgers.joinable['TESTCODE1A'] = (ledger: solo, role: MemberRole.editor);
+      await ledgers.joinWithInvite(code: 'TESTCODE1A', uid: 'partner');
+      await settle(tester);
+
+      expect(find.byType(InviteQr), findsNothing);
+      expect(findSentence('상대가 가계부에 들어왔어요.'), findsOneWidget);
+      expect(find.text('편집자'), findsOneWidget);
+    });
+
     testWidgets('작은 화면에서도 QR이 든 초대 시트가 넘치지 않는다', (tester) async {
       await pumpApp(
         tester,

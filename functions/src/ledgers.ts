@@ -27,3 +27,31 @@ export function hasNoMembers(data: Record<string, unknown> | undefined): boolean
   const memberUids = memberUidsOf(data);
   return memberUids !== null && memberUids.length === 0;
 }
+
+/** 이번 고치기로 누가 들어왔고, 누구에게 알릴지. */
+export interface Join {
+  /** 들어온 사람. */
+  joinedUid: string;
+  /** 들어오기 전부터 있던 구성원. 규칙상 초대 코드를 만든 관리자 한 명이다. */
+  recipientUids: string[];
+}
+
+/**
+ * 초대 코드로 누가 들어왔는지(2026-12-09). 참여는 구성원을 정확히 한 명 늘린다(규칙의 joinsWithInvite).
+ *
+ * 앞의 구성원이 모두 그대로 있고 한 명만 새로 생겼을 때만 돌려준다. 나가기·관리자 넘기기·이름 바꾸기처럼
+ * 구성원이 늘지 않았거나, 알릴 사람이 없으면(앞이 비어 있던 가계부) null이다.
+ */
+export function joinOf(
+  before: Record<string, unknown> | undefined,
+  after: Record<string, unknown> | undefined,
+): Join | null {
+  const beforeUids = memberUidsOf(before)?.filter((uid) => typeof uid === 'string');
+  const afterUids = memberUidsOf(after)?.filter((uid) => typeof uid === 'string');
+  if (beforeUids === undefined || afterUids === undefined) return null;
+  if (beforeUids.length === 0 || afterUids.length !== beforeUids.length + 1) return null;
+  if (!beforeUids.every((uid) => afterUids.includes(uid))) return null;
+  const added = afterUids.filter((uid) => !beforeUids.includes(uid));
+  if (added.length !== 1) return null;
+  return { joinedUid: added[0] as string, recipientUids: beforeUids as string[] };
+}
