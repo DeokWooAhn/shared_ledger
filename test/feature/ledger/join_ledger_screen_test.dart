@@ -62,6 +62,71 @@ void main() {
     });
   });
 
+  group('읽은 QR을 어떻게 할지', () {
+    // 화면 자체는 카메라가 있어야 뜨므로, 판단 함수만 실제 경로 위에서 본다.
+    Future<BuildContext> pushScanRoute(WidgetTester tester) async {
+      late BuildContext scanContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<String>(
+                  builder: (inner) {
+                    scanContext = inner;
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+              child: const Text('스캔'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('스캔'));
+      await tester.pumpAndSettle();
+      return scanContext;
+    }
+
+    testWidgets('초대 코드면 돌려주고, 다른 QR이면 계속 비춘다', (tester) async {
+      final context = await pushScanRoute(tester);
+
+      expect(
+        readScannedQr(
+          context,
+          const BarcodeCapture(barcodes: [Barcode(rawValue: 'ABCDEFGH23')]),
+        ),
+        (ScanOutcome.invite, 'ABCDEFGH23'),
+      );
+      expect(
+        readScannedQr(
+          context,
+          const BarcodeCapture(
+            barcodes: [Barcode(rawValue: 'https://example.com')],
+          ),
+        ),
+        (ScanOutcome.other, null),
+      );
+    });
+
+    testWidgets('뒤로 간 뒤 늦게 들어온 감지는 무시한다', (tester) async {
+      final context = await pushScanRoute(tester);
+
+      // 스캔을 그만둔다. 닫히는 동안에도 카메라는 계속 읽는다.
+      Navigator.of(context).pop();
+      await tester.pump();
+
+      // 여기서 코드를 돌려주면 부른 쪽이 pop을 불러 아래 입장 화면까지 닫힌다.
+      expect(
+        readScannedQr(
+          context,
+          const BarcodeCapture(barcodes: [Barcode(rawValue: 'ABCDEFGH23')]),
+        ),
+        (ScanOutcome.closing, null),
+      );
+    });
+  });
+
   group('카메라를 열지 못했을 때', () {
     test('왜 못 여는지에 따라 다른 문구를 보여준다', () {
       expect(
