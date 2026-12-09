@@ -56,6 +56,9 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 관리자·편집자에게서도 막혔다. 옛 앱은 상대 이름표를 바꾸는 화면이 있어서 **앱을 먼저 합치고 배포했다**.
 배포 전에 깔아 둔 옛 빌드로 상대 이름을 바꾸면 permission-denied가 난다. 이름표 **만들기**는 좁히지 않았다
 (가계부를 만들 때 관리자가 두 자리를 한 번의 일괄 쓰기로 넣는다).
+**보기 전용의 자기 편집은 변경 기록을 남기지 않는다**(PR #60). 변경 기록 create가 `canWriteIn`이라,
+이름표와 기록을 한 트랜잭션에 담으면(`runSettingsWrite`) 보기 전용은 통째로 막힌다. 규칙을 더 넓히지 않고
+앱이 기록을 건너뛰게 했다(domain의 `canLogActivityIn`).
 그 전에는 2026-12-08, PR #55의 구성원 프로필 사진
 (`firestore.rules`의 이름표 `photo` 포인터 모양 `validMemberPhoto`와 쓰기 권한 `photoWriterSlot`, 그리고 **`storage.rules` 첫 배포**)이다.
 `members` 쓰기에 `hasOnly`가 생겨 좁아졌지만 옛 앱이 쓰는 필드는 모두 목록에 있어 그대로 돌았다. 두 벌을 한 번에 배포한다
