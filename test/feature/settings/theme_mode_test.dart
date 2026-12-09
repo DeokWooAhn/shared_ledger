@@ -172,6 +172,7 @@ void main() {
     testWidgets('저장을 기다리는 동안 맨 위로 스크롤해 줄이 사라져도 실패를 알린다', (tester) async {
       // 휴대폰 크기에서는 맨 위로 올려도 앱 테마 줄이 목록의 캐시 안에 남는다.
       // 좁은 화면에 글자가 크면(위의 위아래 배치 테스트와 같은 조건) 줄이 캐시 밖으로 나가 버려진다.
+      // 설정 목록에서 빈 상대 줄이 빠져 짧아졌으므로(2026-12-09) 화면을 더 낮춰 거리를 벌린다.
       tester.platformDispatcher.textScaleFactorTestValue = 1.6;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final hold = Completer<void>();
@@ -181,7 +182,7 @@ void main() {
       await pumpSettings(
         tester,
         themeMode: themeMode,
-        size: const Size(320, 640),
+        size: const Size(320, 420),
       );
       await chooseThemeMode(tester, AppThemeMode.dark);
 

@@ -640,7 +640,9 @@ void main() {
       await openTab(tester, HomeTab.settings);
 
       expect(find.text('하늘'), findsOneWidget);
-      expect(find.text('초대 전'), findsOneWidget);
+      // 아직 아무도 안 들어왔으면 빈 이름표 대신 초대 코드 만들기만 둔다(2026-12-09).
+      expect(find.text('초대 전'), findsNothing);
+      expect(find.text('함께 쓰는 사람'), findsNothing);
 
       await tapVisible(tester, const Key('create-invite'));
       await tester.tap(find.text('보기 전용'));
@@ -709,7 +711,8 @@ void main() {
 
       // 이름표가 없으면 이름 자리에도 역할 이름이 와서 역할 칩과 같은 글자가 두 번 보인다.
       expect(find.text('관리자'), findsNWidgets(2));
-      expect(find.text('상대'), findsOneWidget);
+      // 아무도 안 들어온 자리는 아예 그리지 않는다.
+      expect(find.text('상대'), findsNothing);
     });
   });
 
