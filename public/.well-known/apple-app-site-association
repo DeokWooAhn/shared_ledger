@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["X5TJHL9J9F.com.ahn.SharedLedger"],
+        "components": [
+          {
+            "/": "/invite/*",
+            "comment": "초대 링크는 앱이 연다"
+          }
+        ]
+      }
+    ]
+  }
+}

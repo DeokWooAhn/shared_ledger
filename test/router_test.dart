@@ -90,6 +90,89 @@ void main() {
     });
   });
 
+  group('초대 링크로 들어왔을 때', () {
+    String? go({
+      required AppGate gate,
+      required String location,
+      bool onInviteLink = false,
+      bool hasPendingCode = false,
+    }) => inviteRedirect(
+      gate: gate,
+      location: location,
+      onInviteLink: onInviteLink,
+      hasPendingCode: hasPendingCode,
+    );
+
+    test('링크로 들어오면 입장 화면으로 보낸다', () {
+      expect(
+        go(gate: AppGate.noLedger, location: Routes.invite, onInviteLink: true),
+        Routes.startJoin,
+      );
+    });
+
+    test('로그인 전이면 로그인부터 거친다', () {
+      expect(
+        go(
+          gate: AppGate.signedOut,
+          location: Routes.invite,
+          onInviteLink: true,
+        ),
+        Routes.signIn,
+      );
+    });
+
+    test('로그인을 마치면 시작 화면 대신 입장 화면으로 보낸다', () {
+      // 들고 있던 코드가 없으면 평소대로 시작 화면이다.
+      expect(go(gate: AppGate.noLedger, location: Routes.signIn), Routes.start);
+      expect(
+        go(
+          gate: AppGate.noLedger,
+          location: Routes.signIn,
+          hasPendingCode: true,
+        ),
+        Routes.startJoin,
+      );
+    });
+
+    test('이미 가계부가 있으면 초대 링크를 무시하고 홈으로 간다', () {
+      expect(
+        go(gate: AppGate.ready, location: Routes.invite, onInviteLink: true),
+        Routes.home,
+      );
+    });
+
+    test('아직 읽는 중이면 기다리는 화면에 둔다', () {
+      expect(
+        go(gate: AppGate.loading, location: Routes.invite, onInviteLink: true),
+        Routes.loading,
+      );
+    });
+
+    test('코드 모양이 틀린 링크도 그릴 것 없는 경로에 남기지 않는다', () {
+      // 코드로 거르면 가계부가 있는 사람이 망가진 링크를 열었을 때 기다리는 화면에 갇힌다.
+      expect(
+        go(gate: AppGate.ready, location: '/invite/BAD', onInviteLink: true),
+        Routes.home,
+      );
+      // 가계부가 없으면 입장 화면까지는 보낸다. 코드만 안 채워진다.
+      expect(
+        go(gate: AppGate.noLedger, location: '/invite/BAD', onInviteLink: true),
+        Routes.startJoin,
+      );
+    });
+
+    test('입장 화면에 이미 있으면 그대로 둔다', () {
+      expect(
+        go(
+          gate: AppGate.noLedger,
+          location: Routes.startJoin,
+          hasPendingCode: true,
+        ),
+        isNull,
+      );
+    });
+  });
+
   group('탭 경로', () {
     test('설정 탭의 목록 화면은 설정 탭 경로 아래에 있다', () {
       expect(Routes.categories, '${Routes.settings}/categories');

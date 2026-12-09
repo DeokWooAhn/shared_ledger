@@ -16,6 +16,7 @@ const me = AuthUser(uid: 'me');
 Future<FakeLedgerRepository> pumpJoin(
   WidgetTester tester, {
   required Future<String?> Function(BuildContext context) openScan,
+  String? initialCode,
 }) async {
   final ledgers = FakeLedgerRepository();
   final container = createContainer(
@@ -29,7 +30,7 @@ Future<FakeLedgerRepository> pumpJoin(
       container: container,
       child: MaterialApp(
         theme: buildAppTheme(),
-        home: JoinLedgerScreen(openScan: openScan),
+        home: JoinLedgerScreen(openScan: openScan, initialCode: initialCode),
       ),
     ),
   );
@@ -59,6 +60,60 @@ void main() {
 
       expect(ledgers.joins, isEmpty);
       expect(find.byKey(const Key('invite-code')), findsOneWidget);
+    });
+  });
+
+  group('초대 링크로 들어왔을 때', () {
+    testWidgets('코드가 채워진 채로 열리고 누르지 않아도 들어간다', (tester) async {
+      final ledgers = await pumpJoin(
+        tester,
+        openScan: (_) async => null,
+        initialCode: 'ABCDEFGH23',
+      );
+
+      expect(ledgers.joins, [(code: 'ABCDEFGH23', uid: 'me')]);
+      // 들어가지 못했을 때 손으로 고칠 수 있게 입력란에도 남겨 둔다.
+      expect(find.text('ABCDEFGH23'), findsOneWidget);
+    });
+
+    testWidgets('이 화면에 머무는 동안 다른 링크로 들어오면 새 코드로 들어간다', (tester) async {
+      final ledgers = FakeLedgerRepository();
+      final container = createContainer(
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: ledgers,
+      );
+      addTearDown(container.dispose);
+      await loadSignedInUser(container);
+
+      Future<void> pumpWith(String code) => tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildAppTheme(),
+            home: JoinLedgerScreen(
+              openScan: (_) async => null,
+              initialCode: code,
+            ),
+          ),
+        ),
+      );
+
+      await pumpWith('ABCDEFGH23');
+      await tester.pumpAndSettle();
+      // 같은 경로라 State가 그대로 쓰이고 initState는 다시 불리지 않는다.
+      await pumpWith('ZZZZZZZZ99');
+      await tester.pumpAndSettle();
+
+      expect(ledgers.joins, [
+        (code: 'ABCDEFGH23', uid: 'me'),
+        (code: 'ZZZZZZZZ99', uid: 'me'),
+      ]);
+    });
+
+    testWidgets('링크로 오지 않았으면 빈 입력란으로 기다린다', (tester) async {
+      final ledgers = await pumpJoin(tester, openScan: (_) async => null);
+
+      expect(ledgers.joins, isEmpty);
     });
   });
 

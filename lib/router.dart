@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'core/providers/providers.dart';
 import 'domain/model/auth_user.dart';
+import 'domain/model/invite.dart';
 import 'domain/model/ledger.dart';
 import 'domain/model/ledger_entries.dart';
 import 'domain/model/year_month.dart';
@@ -41,6 +42,10 @@ abstract final class Routes {
 
   /// 초대 코드 QR을 카메라로 읽는 화면. 입장 화면 위로 쌓이고, 읽은 코드를 돌려주며 닫힌다.
   static const startScan = '$startJoin/scan';
+
+  /// 초대 링크로 들어오는 경로(`/invite/<코드>`). 기본 카메라로 QR을 비추거나 링크를 눌렀을 때 앱이 받는다.
+  /// 그릴 화면은 없다. [inviteRedirect]가 코드를 들고 입장 화면으로 보낸다.
+  static const invite = '$invitePathPrefix:code';
 
   /// 가계부가 없을 때의 계정 화면(로그인 방법·로그아웃·탈퇴). 가계부에서 모두 나간 뒤에도 탈퇴할 수 있게 둔다.
   static const startAccount = '$start/account';
@@ -212,6 +217,25 @@ String? redirectFor(AppGate gate, String location) {
       : null;
 }
 
+/// 초대 링크와 들고 있던 초대 코드까지 보고 옮길 경로를 정한다.
+///
+/// 초대 링크에는 화면이 없다. 코드를 들고 입장 화면으로 보내되, 로그인 전이면 로그인부터 거친다.
+/// 로그인을 마치면 시작 화면 대신 입장 화면으로 보내서, 코드를 적지 않고 들어가게 한다.
+///
+/// [onInviteLink]는 코드 모양이 틀려도 참이다. 코드로 거르면 망가진 링크가 그릴 것 없는 경로에 남는다.
+String? inviteRedirect({
+  required AppGate gate,
+  required String location,
+  required bool onInviteLink,
+  required bool hasPendingCode,
+}) {
+  if (onInviteLink) {
+    return redirectFor(gate, Routes.startJoin) ?? Routes.startJoin;
+  }
+  final target = redirectFor(gate, location);
+  return target == Routes.start && hasPendingCode ? Routes.startJoin : target;
+}
+
 final appGateProvider = Provider<AppGate>(
   (ref) => appGate(
     user: ref.watch(authUserProvider),
@@ -233,13 +257,32 @@ final routerProvider = Provider<GoRouter>((ref) {
     });
   ref.onDispose(gate.dispose);
 
+  // 초대 링크로 들어왔을 때 들고 있는 초대 코드. 로그인을 거치는 동안 남아 있다가 입장 화면에서 쓰고 비운다.
+  // 화면이 그리는 상태가 아니라 이동 중에만 쓰는 값이라 공급자로 두지 않는다.
+  String? pendingInvite;
+
   final router = GoRouter(
     initialLocation: Routes.loading,
     refreshListenable: gate,
-    redirect: (_, state) => redirectFor(gate.value, state.matchedLocation),
+    redirect: (_, state) {
+      final path = state.uri.path;
+      // 코드 모양이 틀려도 초대 경로는 비워 준다. 코드만 안 채워진 채 입장 화면으로 간다.
+      final linkCode = inviteCodeInPath(path);
+      if (linkCode != null) pendingInvite = linkCode;
+      // 이미 가계부가 있으면 초대 링크를 쓸 일이 없다. 들고 있던 코드도 버린다.
+      if (gate.value == AppGate.ready) pendingInvite = null;
+      return inviteRedirect(
+        gate: gate.value,
+        location: state.matchedLocation,
+        onInviteLink: path.startsWith(invitePathPrefix),
+        hasPendingCode: pendingInvite != null,
+      );
+    },
     routes: [
       GoRoute(path: Routes.loading, builder: (_, _) => const LoadingScreen()),
       GoRoute(path: Routes.signIn, builder: (_, _) => const SignInScreen()),
+      // 초대 링크는 그릴 화면이 없다. 위 redirect가 곧바로 입장 화면으로 보낸다.
+      GoRoute(path: Routes.invite, builder: (_, _) => const LoadingScreen()),
       GoRoute(
         path: Routes.start,
         builder: (_, _) => const LedgerStartScreen(
@@ -254,7 +297,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: _subPath(Routes.startJoin),
-            builder: (_, _) => const JoinLedgerScreen(openScan: _openQrScan),
+            builder: (_, _) {
+              // 초대 링크로 왔으면 코드를 채워 바로 들어간다. 한 번 쓰고 비운다.
+              final code = pendingInvite;
+              pendingInvite = null;
+              return JoinLedgerScreen(openScan: _openQrScan, initialCode: code);
+            },
             routes: [
               GoRoute(
                 path: _subPath(Routes.startScan),

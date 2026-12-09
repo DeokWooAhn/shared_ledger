@@ -37,6 +37,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>가계부에 보여 줄 프로필 사진을 고르는 데 사용해요.</string>
+	<key>FlutterDeepLinkingEnabled</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>초대 코드 QR을 읽는 데 사용해요.</string>
 	<key>LSRequiresIPhoneOS</key>
