@@ -141,14 +141,6 @@ Future<void> openTrash(WidgetTester tester) async {
   await settleRoute(tester);
 }
 
-String? settingValue(WidgetTester tester, Key row) => tester
-    .widgetList<Text>(
-      find.descendant(of: find.byKey(row), matching: find.byType(Text)),
-    )
-    // 설정 줄의 설명은 keepAll로 단어 안 줄바꿈을 막아 두어서 그 글자를 뺀다.
-    .map((text) => text.data?.replaceAll('\u2060', ''))
-    .lastOrNull;
-
 void main() {
   group('휴지통', () {
     testWidgets('내역 탭에서 휴지통에 넣은 항목을 휴지통에서 복원하면 내역 탭에 다시 보인다', (tester) async {
@@ -189,9 +181,7 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
       await settle(tester);
 
-      // 설정의 휴지통 줄에 보고 있는 달의 건수가 보인다.
       await openTab(tester, HomeTab.settings);
-      expect(settingValue(tester, const Key('open-trash')), '10월 1건');
       await tapShown(tester, find.byKey(const Key('open-trash')));
       await settleRoute(tester);
 

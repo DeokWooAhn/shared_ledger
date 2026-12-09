@@ -142,7 +142,6 @@ void main() {
       expect(monthTitle(tester), '10월');
 
       await openTab(tester, HomeTab.settings);
-      expect(find.text('하늘바다 가계부'), findsOneWidget);
       expect(find.text('관리자'), findsOneWidget);
     });
 
@@ -226,7 +225,6 @@ void main() {
       expect(monthTitle(tester), '10월');
 
       await openTab(tester, HomeTab.settings);
-      expect(find.text('바다네 가계부'), findsOneWidget);
       expect(find.text('보기 전용'), findsOneWidget);
     });
 
@@ -566,7 +564,7 @@ void main() {
       expect(railIcon(HomeTab.settings), Icons.settings_outlined);
 
       await openTab(tester, HomeTab.settings);
-      expect(find.text('우리 가계부'), findsOneWidget);
+      expect(find.text('내 프로필'), findsOneWidget);
       expect(railIcon(HomeTab.home), Icons.home_outlined);
       expect(railIcon(HomeTab.settings), Icons.settings);
     });
@@ -615,11 +613,9 @@ void main() {
 
       await openTab(tester, HomeTab.settings);
 
-      expect(find.text('우리 가계부'), findsOneWidget);
-      expect(findSentence('구성원 2명'), findsOneWidget);
       expect(find.text('하늘'), findsOneWidget);
       expect(find.text('관리자'), findsOneWidget);
-      expect(find.text('바다 (나)'), findsOneWidget);
+      expect(find.text('바다'), findsOneWidget);
       expect(find.text('보기 전용'), findsOneWidget);
       expect(find.byKey(const Key('create-invite')), findsNothing);
 
@@ -643,7 +639,7 @@ void main() {
       );
       await openTab(tester, HomeTab.settings);
 
-      expect(find.text('하늘 (나)'), findsOneWidget);
+      expect(find.text('하늘'), findsOneWidget);
       expect(find.text('초대 전'), findsOneWidget);
 
       await tapVisible(tester, const Key('create-invite'));
@@ -676,7 +672,6 @@ void main() {
 
       expect(find.text('편집자'), findsOneWidget);
       expect(find.byKey(const Key('create-invite')), findsNothing);
-      expect(findSentence('두 사람이 함께 쓰고 있어요.'), findsOneWidget);
     });
 
     testWidgets('이름표가 생기기 전에 만든 가계부는 역할 이름으로 보여준다', (tester) async {
@@ -690,7 +685,8 @@ void main() {
       );
       await openTab(tester, HomeTab.settings);
 
-      expect(find.text('관리자 (나)'), findsOneWidget);
+      // 이름표가 없으면 이름 자리에도 역할 이름이 와서 역할 칩과 같은 글자가 두 번 보인다.
+      expect(find.text('관리자'), findsNWidgets(2));
       expect(find.text('상대'), findsOneWidget);
     });
   });
@@ -826,7 +822,6 @@ void main() {
       expect(findSentence('10월 출금 · 신용카드 지출 2건'), findsOneWidget);
       // 결제수단에 있어도 이번 달에 쓰지 않은 카드는 줄을 만들지 않는다.
       expect(find.byKey(const ValueKey('card-p-account')), findsNothing);
-      expect(find.byKey(const Key('empty-month')), findsNothing);
       expect(find.byKey(const Key('planned-section')), findsNothing);
 
       await openTab(tester, HomeTab.stats);
@@ -875,11 +870,12 @@ void main() {
       expect(owner.width / partner.width, closeTo(1701000 / 598000, 0.05));
     });
 
-    testWidgets('항목이 없는 달은 0원으로 보여주고 안내하며, 카드가 없으면 카드 영역을 숨긴다', (tester) async {
+    testWidgets('항목이 없는 달은 0원으로 보여주고, 카드가 없으면 카드 영역을 숨긴다', (tester) async {
       await pumpSummary(tester);
 
       expect(textOf(tester, const Key('remaining-cash')), '0원');
-      expect(findSentence('아직 이 달에 적은 항목이 없어요.'), findsOneWidget);
+      // 항목이 없다는 안내는 두지 않는다. 0원이 그 자리를 대신한다(2026-12-09).
+      expect(findSentence('아직 이 달에 적은 항목이 없어요.'), findsNothing);
       expect(find.byKey(const Key('card-section')), findsNothing);
       expect(find.byKey(const Key('pending-row')), findsNothing);
     });
@@ -998,7 +994,6 @@ void main() {
         }),
         settings: settings,
       );
-      expect(find.byKey(const Key('empty-month')), findsNothing);
 
       await openTab(tester, HomeTab.stats);
       expect(find.textContaining('금액 미정'), findsNothing);

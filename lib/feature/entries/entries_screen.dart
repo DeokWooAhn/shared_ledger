@@ -132,13 +132,7 @@ class _EntriesContent extends ConsumerWidget {
         (kind, EntryList.of(kind, ledger, categories: categories)),
     ];
     if (lists.every((section) => section.$2.isEmpty)) {
-      return _EmptyEntries(
-        tab: tab,
-        canWrite: canWrite,
-        hasCards: paymentMethods.any(
-          (m) => m.kind == PaymentKind.card && !m.hidden,
-        ),
-      );
+      return _EmptyEntries(tab: tab);
     }
     final methods = {for (final method in paymentMethods) method.id: method};
     // 종류가 둘인 칸(수입·지출)은 종류마다 제목·건수·합계를 단 구역으로 나누고, 맨 위에는 칸 전체의 건수와 합계를 둔다.
@@ -409,43 +403,21 @@ class _SavingPill extends StatelessWidget {
 
 /// 그 칸의 항목이 없는 달의 안내.
 class _EmptyEntries extends StatelessWidget {
-  const _EmptyEntries({
-    required this.tab,
-    required this.canWrite,
-    required this.hasCards,
-  });
+  const _EmptyEntries({required this.tab});
 
   final EntryTab tab;
-  final bool canWrite;
-  final bool hasCards;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hint = !canWrite
-        ? null
-        : tab == EntryTab.cardBill && !hasCards
-        ? '신용카드 지출은 설정에서 신용카드를 추가한 뒤 적을 수 있어요.'
-        : '+ 버튼으로 적을 수 있어요.';
     return Card(
       key: const Key('entries-empty'),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
-        child: Column(
-          spacing: 6,
-          children: [
-            Text(
-              keepAll('이 달에 적은 ${entryTabLabel(tab)}이 없어요.'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
-            ),
-            if (hint != null)
-              Text(
-                keepAll(hint),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
-          ],
+        child: Text(
+          keepAll('이 달에 적은 ${entryTabLabel(tab)}이 없어요.'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium,
         ),
       ),
     );

@@ -97,15 +97,6 @@ class LedgerStartScreen extends ConsumerWidget {
                                   style: theme.textTheme.headlineSmall,
                                 ),
                               ),
-                              Text(
-                                keepAll(
-                                  '한 사람이 가계부를 만들고, 다른 한 사람은 초대 코드로 들어와요.',
-                                ),
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                  height: 1.5,
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -114,7 +105,6 @@ class LedgerStartScreen extends ConsumerWidget {
                             key: const Key('start-create'),
                             icon: Icons.add,
                             title: '가계부 만들기',
-                            description: '새 가계부를 만들고 상대를 초대해요',
                             background: colors.hero,
                             foreground: colors.onHero,
                             subtle: colors.heroSub,
@@ -129,7 +119,6 @@ class LedgerStartScreen extends ConsumerWidget {
                             key: const Key('start-join'),
                             icon: Icons.confirmation_number_outlined,
                             title: '초대 코드로 입장',
-                            description: '상대가 만든 가계부에 코드로 들어가요',
                             background:
                                 theme.colorScheme.surfaceContainerLowest,
                             foreground: theme.colorScheme.onSurface,
@@ -181,7 +170,6 @@ class _ChoicePanel extends StatelessWidget {
   const _ChoicePanel({
     required this.icon,
     required this.title,
-    required this.description,
     required this.background,
     required this.foreground,
     required this.subtle,
@@ -193,7 +181,6 @@ class _ChoicePanel extends StatelessWidget {
 
   final IconData icon;
   final String title;
-  final String description;
   final Color background;
   final Color foreground;
   final Color subtle;
@@ -244,13 +231,6 @@ class _ChoicePanel extends StatelessWidget {
                               keepAll(title),
                               style: theme.textTheme.headlineSmall?.copyWith(
                                 color: foreground,
-                              ),
-                            ),
-                            Text(
-                              keepAll(description),
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: subtle,
-                                height: 1.45,
                               ),
                             ),
                           ],

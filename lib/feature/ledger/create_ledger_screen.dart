@@ -76,7 +76,7 @@ class _CreateLedgerScreenState extends ConsumerState<CreateLedgerScreen> {
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
                       children: [
                         Text(
-                          keepAll('두 사람이 함께 쓸 가계부를 만들어요. 만든 사람이 관리자가 돼요.'),
+                          keepAll('만든 사람이 관리자가 돼요.'),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                             height: 1.5,

@@ -170,9 +170,7 @@ class _SheetStep extends StatelessWidget {
 
 /// 시트의 제목('월별 가계부')과 설명.
 class _MonthsTitle extends StatelessWidget {
-  const _MonthsTitle({required this.description});
-
-  final String description;
+  const _MonthsTitle();
 
   @override
   Widget build(BuildContext context) {
@@ -186,8 +184,6 @@ class _MonthsTitle extends StatelessWidget {
             header: true,
             child: Text('월별 가계부', style: theme.textTheme.titleMedium),
           ),
-          const SizedBox(height: 4),
-          Text(keepAll(description), style: theme.textTheme.bodySmall),
         ],
       ),
     );
@@ -220,7 +216,7 @@ class _MonthListStep extends StatelessWidget {
     }
     return _SheetStep(
       key: const Key('months-sheet'),
-      header: const _MonthsTitle(description: '추가한 달만 보여요.'),
+      header: const _MonthsTitle(),
       body: [
         if (months.isEmpty)
           const _NoMonths()
@@ -340,7 +336,7 @@ class _PickAnyMonthStep extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SheetStep(
       key: const Key('months-sheet'),
-      header: const _MonthsTitle(description: '보고 싶은 달을 골라 주세요.'),
+      header: const _MonthsTitle(),
       body: [
         const SizedBox(height: 8),
         MonthWheels(initial: selected, current: current, onChanged: onChanged),

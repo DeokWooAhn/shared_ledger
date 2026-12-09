@@ -55,14 +55,6 @@ class _JoinLedgerScreenState extends ConsumerState<JoinLedgerScreen> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
                       children: [
-                        Text(
-                          keepAll('상대에게 받은 초대 코드를 넣어 주세요.'),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            height: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 22),
                         LabeledField(
                           label: '초대 코드',
                           child: TextField(

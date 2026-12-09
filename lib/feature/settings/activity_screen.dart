@@ -84,10 +84,7 @@ class ActivityScreen extends ConsumerWidget {
       notifier.failureShown();
     });
     return TabPage(
-      header: const SubPageTitle(
-        '변경 기록',
-        description: '두 사람이 항목과 설정을 바꾼 기록이에요. 1년이 지난 기록은 지워져요.',
-      ),
+      header: const SubPageTitle('변경 기록', description: '1년이 지난 기록은 지워져요.'),
       children: [
         switch (state.load) {
           ActivityLoad.loading => const SettingListLoading(),

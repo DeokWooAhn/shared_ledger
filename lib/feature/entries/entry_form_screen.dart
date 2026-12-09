@@ -441,9 +441,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         ChoiceGroup(
           label: '신용카드',
           errorText: errorOf({EntryProblem.cardMissing}),
-          empty: cards.isEmpty
-              ? '신용카드가 아직 없어요. 설정에서 신용카드를 추가한 뒤 적어 주세요.'
-              : null,
+          empty: cards.isEmpty ? '설정에서 신용카드를 먼저 추가해 주세요.' : null,
           children: [
             for (final card in cards)
               ChoicePill(
