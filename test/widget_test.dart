@@ -822,7 +822,6 @@ void main() {
       expect(findSentence('10월 출금 · 신용카드 지출 2건'), findsOneWidget);
       // 결제수단에 있어도 이번 달에 쓰지 않은 카드는 줄을 만들지 않는다.
       expect(find.byKey(const ValueKey('card-p-account')), findsNothing);
-      expect(find.byKey(const Key('empty-month')), findsNothing);
       expect(find.byKey(const Key('planned-section')), findsNothing);
 
       await openTab(tester, HomeTab.stats);
@@ -871,11 +870,12 @@ void main() {
       expect(owner.width / partner.width, closeTo(1701000 / 598000, 0.05));
     });
 
-    testWidgets('항목이 없는 달은 0원으로 보여주고 안내하며, 카드가 없으면 카드 영역을 숨긴다', (tester) async {
+    testWidgets('항목이 없는 달은 0원으로 보여주고, 카드가 없으면 카드 영역을 숨긴다', (tester) async {
       await pumpSummary(tester);
 
       expect(textOf(tester, const Key('remaining-cash')), '0원');
-      expect(findSentence('아직 이 달에 적은 항목이 없어요.'), findsOneWidget);
+      // 항목이 없다는 안내는 두지 않는다. 0원이 그 자리를 대신한다(2026-12-09).
+      expect(findSentence('아직 이 달에 적은 항목이 없어요.'), findsNothing);
       expect(find.byKey(const Key('card-section')), findsNothing);
       expect(find.byKey(const Key('pending-row')), findsNothing);
     });
@@ -994,7 +994,6 @@ void main() {
         }),
         settings: settings,
       );
-      expect(find.byKey(const Key('empty-month')), findsNothing);
 
       await openTab(tester, HomeTab.stats);
       expect(find.textContaining('금액 미정'), findsNothing);

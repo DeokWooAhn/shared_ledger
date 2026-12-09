@@ -165,7 +165,8 @@ void main() {
 
       expect(find.byKey(const Key('entries-empty')), findsOneWidget);
       expect(findSentence('이 달에 적은 수입이 없어요.'), findsOneWidget);
-      expect(findSentence('+ 버튼으로 적을 수 있어요.'), findsOneWidget);
+      // 무엇을 눌러 적으라는 안내는 두지 않는다(2026-12-09).
+      expect(findSentence('+ 버튼으로 적을 수 있어요.'), findsNothing);
     });
 
     testWidgets('항목을 불러오지 못하면 안내한다', (tester) async {

@@ -90,7 +90,6 @@ class _SummaryBody extends ConsumerWidget {
       unreceivedIncomes: summary.unreceivedFixedIncomeCount,
       onTap: () => entries(EntryTab.income),
     );
-    final empty = summary.isEmpty ? const _EmptyMonthNotice() : null;
     final metrics = _MetricTiles(
       totals: totals,
       onSpending: () => entries(EntryTab.expense),
@@ -124,7 +123,7 @@ class _SummaryBody extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 16,
-              children: [cash, ?empty, metrics],
+              children: [cash, metrics],
             ),
           ),
           Expanded(
@@ -140,7 +139,7 @@ class _SummaryBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
-      children: [cash, ?empty, metrics, ?pending, ?cards],
+      children: [cash, metrics, ?pending, ?cards],
     );
   }
 }
@@ -354,30 +353,6 @@ class _CashFlow extends StatelessWidget {
             fontSize: 17,
             fontWeight: FontWeight.w700,
             color: colors.onHero,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 항목이 하나도 없는 달의 안내.
-class _EmptyMonthNotice extends StatelessWidget {
-  const _EmptyMonthNotice();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = theme.colorScheme.onSurfaceVariant;
-    return Row(
-      key: const Key('empty-month'),
-      spacing: 6,
-      children: [
-        Icon(Icons.info_outline, size: 16, color: color),
-        Expanded(
-          child: Text(
-            keepAll('아직 이 달에 적은 항목이 없어요.'),
-            style: theme.textTheme.bodySmall?.copyWith(color: color),
           ),
         ),
       ],
