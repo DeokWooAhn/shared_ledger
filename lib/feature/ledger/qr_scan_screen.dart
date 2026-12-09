@@ -52,6 +52,15 @@ enum ScanOutcome {
   return (ScanOutcome.other, null);
 }
 
+/// 카메라를 꺼야 하는지.
+///
+/// 앱이 물러난 사이에 카메라 켜기가 끝나면 켜진 채로 남는다. 물러날 때 부른 끄기는 아직 안 켜진 카메라를
+/// 보고 아무것도 하지 않기 때문이다(mobile_scanner 7.5.0의 `_stop`). 그래서 켜지는 순간을 따로 본다.
+bool shouldStopCamera({
+  required AppLifecycleState lifecycle,
+  required bool isRunning,
+}) => isRunning && lifecycle != AppLifecycleState.resumed;
+
 /// 초대 코드 QR을 카메라로 읽는 화면. 읽으면 그 코드를 돌려주고 닫힌다.
 ///
 /// 들어가기는 부른 쪽(초대 코드로 입장 화면)이 한다. 이 화면은 저장소를 부르지 않아 Notifier가 없다.
@@ -76,14 +85,29 @@ class _QrScanScreenState extends State<QrScanScreen>
   // 초대 코드가 아닌 QR을 읽었는지. 계속 비추게 두고 안내만 바꾼다.
   bool _notInvite = false;
 
+  // 생명주기를 직접 맡으므로 지금 상태를 들고 있는다. 화면이 열릴 때는 앱이 떠 있다.
+  AppLifecycleState _lifecycle = AppLifecycleState.resumed;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scanner.addListener(_stopIfAway);
+  }
+
+  // 카메라가 켜지는 순간을 본다. 그때 앱이 떠 있지 않으면 바로 끈다.
+  void _stopIfAway() {
+    if (shouldStopCamera(
+      lifecycle: _lifecycle,
+      isRunning: _scanner.value.isRunning,
+    )) {
+      unawaited(_guarded(_scanner.stop));
+    }
   }
 
   @override
   void dispose() {
+    _scanner.removeListener(_stopIfAway);
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_scanner.dispose());
     super.dispose();
@@ -96,6 +120,7 @@ class _QrScanScreenState extends State<QrScanScreen>
   /// 그래서 이 화면이 직접 맡는다. 권한을 켜고 돌아온 경우도 여기서 다시 시작된다.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycle = state;
     switch (state) {
       case AppLifecycleState.resumed:
         unawaited(_retry());

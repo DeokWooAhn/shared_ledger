@@ -127,6 +127,37 @@ void main() {
     });
   });
 
+  group('앱이 물러났을 때', () {
+    test('물러난 사이에 카메라가 켜지면 끈다', () {
+      // 물러날 때 부른 끄기는 아직 안 켜진 카메라를 보고 아무것도 하지 않는다.
+      // 그래서 켜지는 순간을 따로 보고, 그때 앱이 떠 있지 않으면 끈다.
+      expect(
+        shouldStopCamera(
+          lifecycle: AppLifecycleState.inactive,
+          isRunning: true,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldStopCamera(lifecycle: AppLifecycleState.paused, isRunning: true),
+        isTrue,
+      );
+      // 앱이 떠 있으면 켜진 채로 둔다.
+      expect(
+        shouldStopCamera(lifecycle: AppLifecycleState.resumed, isRunning: true),
+        isFalse,
+      );
+      // 아직 안 켜졌으면 끌 것도 없다.
+      expect(
+        shouldStopCamera(
+          lifecycle: AppLifecycleState.inactive,
+          isRunning: false,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('카메라를 열지 못했을 때', () {
     test('왜 못 여는지에 따라 다른 문구를 보여준다', () {
       expect(
