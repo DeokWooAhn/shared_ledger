@@ -9,7 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// - data: domain과 Firebase(Storage 포함)·RxDart·shared_preferences(기기 저장) 패키지만
 /// - core: domain과 Flutter·Riverpod만. data·feature는 못 본다
 /// - feature/<기능>: domain·core와 자기 기능 폴더, Flutter·Riverpod·go_router만. data와 다른 기능은 못 본다.
-///   사진 선택기(image_picker)는 설정 기능(feature/settings)의 프로필 사진 시트만 쓴다
+///   사진 선택기(image_picker)와 QR 그리기(qr_flutter)는 설정 기능(feature/settings)만,
+///   QR 읽기(mobile_scanner)는 가계부 시작 기능(feature/ledger)만 쓴다
 /// - lib 바로 아래(main·app·router·di): 모두 조립하는 자리라 제한이 없다
 /// - 저장소 자리(core/providers/repositories.dart)는 feature가 보지 못하고 아무도 export하지 않는다.
 ///   feature는 UseCase 홀더(usecases.dart)로만 저장소에 닿는다(AGENTS.md 'UseCase')
@@ -31,7 +32,8 @@ const _allowedPackages = <String, Set<String>>{
 
 /// 기능 폴더 하나에만 더 허용하는 패키지. 플랫폼 선택기 타입이 다른 기능이나 domain·data로 퍼지지 않게 한다.
 const _featureOnlyPackages = <String, Set<String>>{
-  'feature/settings': {'image_picker'},
+  'feature/settings': {'image_picker', 'qr_flutter'},
+  'feature/ledger': {'mobile_scanner'},
 };
 
 /// [layer]('feature/settings'처럼 기능 폴더까지)의 파일이 [package]를 import해도 되는지. 표에 없는 레이어(앱)는 제한이 없다.
@@ -196,6 +198,10 @@ void main() {
     expect(_mayUsePackage('feature/settings', 'image_picker'), isTrue);
     expect(_mayUsePackage('feature/entries', 'image_picker'), isFalse);
     expect(_mayUsePackage('core', 'image_picker'), isFalse);
+    expect(_mayUsePackage('feature/ledger', 'mobile_scanner'), isTrue);
+    expect(_mayUsePackage('feature/settings', 'mobile_scanner'), isFalse);
+    expect(_mayUsePackage('feature/settings', 'qr_flutter'), isTrue);
+    expect(_mayUsePackage('feature/ledger', 'qr_flutter'), isFalse);
     expect(_mayUsePackage('domain', 'firebase_storage'), isFalse);
     expect(_mayUsePackage('data', 'firebase_storage'), isTrue);
     expect(_mayUsePackage('app', 'firebase_storage'), isTrue);

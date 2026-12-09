@@ -12,6 +12,7 @@ import 'domain/model/year_month.dart';
 import 'core/widget/loading_screen.dart';
 import 'feature/months/months_sheet.dart';
 import 'feature/ledger/join_ledger_screen.dart';
+import 'feature/ledger/qr_scan_screen.dart';
 import 'feature/ledger/create_ledger_screen.dart';
 import 'feature/auth/sign_in_screen.dart';
 import 'feature/entries/calendar_screen.dart';
@@ -37,6 +38,9 @@ abstract final class Routes {
   /// 가계부 시작의 만들기·입장 화면. 시작 화면 위로 쌓여 뒤로 가면 시작 화면으로 돌아온다.
   static const startCreate = '$start/create';
   static const startJoin = '$start/join';
+
+  /// 초대 코드 QR을 카메라로 읽는 화면. 입장 화면 위로 쌓이고, 읽은 코드를 돌려주며 닫힌다.
+  static const startScan = '$startJoin/scan';
 
   /// 가계부가 없을 때의 계정 화면(로그인 방법·로그아웃·탈퇴). 가계부에서 모두 나간 뒤에도 탈퇴할 수 있게 둔다.
   static const startAccount = '$start/account';
@@ -148,6 +152,10 @@ void _openCreateLedger(BuildContext context) =>
 void _openJoinLedger(BuildContext context) =>
     unawaited(context.push<void>(Routes.startJoin));
 
+// QR 스캔 화면을 열고 읽은 초대 코드를 돌려준다. 그만두면 null이다.
+Future<String?> _openQrScan(BuildContext context) =>
+    context.push<String>(Routes.startScan);
+
 void _openStartAccount(BuildContext context) =>
     unawaited(context.push<void>(Routes.startAccount));
 
@@ -246,7 +254,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: _subPath(Routes.startJoin),
-            builder: (_, _) => const JoinLedgerScreen(),
+            builder: (_, _) => const JoinLedgerScreen(openScan: _openQrScan),
+            routes: [
+              GoRoute(
+                path: _subPath(Routes.startScan),
+                builder: (_, _) => const QrScanScreen(),
+              ),
+            ],
           ),
           GoRoute(
             path: _subPath(Routes.startAccount),

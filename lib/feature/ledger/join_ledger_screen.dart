@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +14,10 @@ import 'ledger_start_screen.dart';
 ///
 /// 들어오면 초대에 정해진 역할을 받고, 가계부 목록이 바뀌어 화면 이동 규칙(router.dart)이 홈으로 옮긴다.
 class JoinLedgerScreen extends ConsumerStatefulWidget {
-  const JoinLedgerScreen({super.key});
+  const JoinLedgerScreen({required this.openScan, super.key});
+
+  /// QR 스캔 화면을 열고 읽은 초대 코드를 돌려준다. 그만두면 null이다. router.dart가 넘겨준다.
+  final Future<String?> Function(BuildContext context) openScan;
 
   @override
   ConsumerState<JoinLedgerScreen> createState() => _JoinLedgerScreenState();
@@ -30,6 +35,14 @@ class _JoinLedgerScreenState extends ConsumerState<JoinLedgerScreen> {
 
   void _join() =>
       ref.read(ledgerStartNotifierProvider.notifier).join(_code.text);
+
+  // QR을 읽으면 입력란을 채우고 바로 들어간다. 코드를 손으로 적는 것과 같은 길로 보낸다.
+  Future<void> _scan() async {
+    final code = await widget.openScan(context);
+    if (code == null || !mounted) return;
+    _code.text = code;
+    _join();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +97,16 @@ class _JoinLedgerScreenState extends ConsumerState<JoinLedgerScreen> {
                             color: context.appColors.textMuted,
                           ),
                         ),
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          key: const Key('scan-invite-qr'),
+                          onPressed: state.busy
+                              ? null
+                              : () => unawaited(_scan()),
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: const Text('QR로 입장하기'),
+                        ),
+                        const SizedBox(height: 12),
                         FilledButton(
                           key: const Key('join-ledger'),
                           onPressed: state.busy ? null : _join,

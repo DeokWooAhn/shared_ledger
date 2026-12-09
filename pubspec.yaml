@@ -50,6 +50,10 @@ dependencies:
   firebase_storage: ^13.6.0
   # 설정 탭에서 프로필 사진을 사진 보관함에서 고른다(Android는 시스템 사진 선택기라 저장소 권한이 없다).
   image_picker: ^1.2.4
+  # 초대 코드를 QR로 그린다. 네이티브 코드 없이 CustomPainter로만 그려서 앱 크기에 거의 영향이 없다.
+  qr_flutter: ^4.1.0
+  # 초대 코드 QR을 카메라로 읽는다. iOS는 Apple Vision(SPM), Android는 CameraX + ML Kit를 쓴다.
+  mobile_scanner: ^7.5.0
 
 dev_dependencies:
   flutter_test:

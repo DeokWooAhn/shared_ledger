@@ -390,6 +390,8 @@ class _AccountLink extends StatelessWidget {
 /// 내 자리를 누르면 '프로필 편집' 시트에서 사진과 이름을 함께 고친다. 보기 전용도 자기 자리는 고칠 수 있고,
 /// 상대 자리는 그 사람 것이라 아무도 누르지 못한다(2026-12-08).
 /// 누를 수 있는 줄에만 화살표가 붙어 한 묶음에 두면 두 줄의 오른쪽 끝이 어긋난다. 그래서 묶음을 나눈다(2026-12-09).
+/// **아직 아무도 안 들어온 자리는 보여 주지 않는다.** 빈 이름표 대신 초대 코드 만들기만 둔다(2026-12-09).
+/// 초대 코드는 자리가 남아 있어야 만들 수 있어서(`canInvite`), 상대 묶음과 이 단추는 같이 나오지 않는다.
 class _MembersSection extends StatelessWidget {
   const _MembersSection({
     required this.ledger,
@@ -403,45 +405,36 @@ class _MembersSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final mySlot = ledger.slotOf(uid);
     final others = [
       for (final slot in MemberSlot.values)
-        if (slot != mySlot) slot,
+        if (slot != mySlot && ledger.uidOf(slot) != null) slot,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (mySlot != null) ...[
+        if (mySlot != null)
           SettingGroup(title: '내 프로필', children: [_row(context, mySlot)]),
+        if (others.isNotEmpty) ...[
           const SizedBox(height: 24),
+          SettingGroup(
+            // 내 자리를 뺀 나머지는 한 자리뿐이다(한 가계부에 두 명). 내가 구성원이 아닐 때만 두 자리가 남는다.
+            title: others.length == 1 ? '함께 쓰는 사람' : '구성원',
+            children: [for (final slot in others) _row(context, slot)],
+          ),
         ],
-        SettingGroup(
-          // 내 자리를 뺀 나머지는 한 자리뿐이다(한 가계부에 두 명). 내가 구성원이 아닐 때만 두 자리가 남는다.
-          title: others.length == 1 ? '함께 쓰는 사람' : '구성원',
-          footer: [
-            if (ledger.canInvite(uid)) ...[
-              const SizedBox(height: 12),
-              FilledButton.tonal(
-                key: const Key('create-invite'),
-                // 다른 설정 시트처럼 떠 있는 탭 막대까지 덮게 띄운다.
-                onPressed: () => showSettingSheet<void>(
-                  context,
-                  (_) => InviteSheet(ledgerId: ledger.id, uid: uid),
-                ),
-                child: const Text('초대 코드 만들기'),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                keepAll('만들 때 편집자·보기 전용 중에서 고르고, 7일 동안 쓸 수 있어요.'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelSmall,
-              ),
-              const SizedBox(height: 8),
-            ],
-          ],
-          children: [for (final slot in others) _row(context, slot)],
-        ),
+        if (ledger.canInvite(uid)) ...[
+          const SizedBox(height: 24),
+          FilledButton.tonal(
+            key: const Key('create-invite'),
+            // 다른 설정 시트처럼 떠 있는 탭 막대까지 덮게 띄운다.
+            onPressed: () => showSettingSheet<void>(
+              context,
+              (_) => InviteSheet(ledgerId: ledger.id, uid: uid),
+            ),
+            child: const Text('초대 코드 만들기'),
+          ),
+        ],
       ],
     );
   }

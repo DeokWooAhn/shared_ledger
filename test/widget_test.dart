@@ -640,7 +640,9 @@ void main() {
       await openTab(tester, HomeTab.settings);
 
       expect(find.text('하늘'), findsOneWidget);
-      expect(find.text('초대 전'), findsOneWidget);
+      // 아직 아무도 안 들어왔으면 빈 이름표 대신 초대 코드 만들기만 둔다(2026-12-09).
+      expect(find.text('초대 전'), findsNothing);
+      expect(find.text('함께 쓰는 사람'), findsNothing);
 
       await tapVisible(tester, const Key('create-invite'));
       await tester.tap(find.text('보기 전용'));
@@ -653,6 +655,28 @@ void main() {
       ]);
       expect(find.text('TESTCODE1A'), findsOneWidget);
       expect(findSentence('10월 28일 오후 3:05까지 쓸 수 있어요'), findsOneWidget);
+      // 상대가 코드를 적지 않고 비출 수 있게 같은 코드를 QR로도 그린다.
+      expect(tester.widget<InviteQr>(find.byType(InviteQr)).code, 'TESTCODE1A');
+      expect(find.byKey(const Key('invite-qr')), findsOneWidget);
+    });
+
+    testWidgets('작은 화면에서도 QR이 든 초대 시트가 넘치지 않는다', (tester) async {
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([
+          const Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me'),
+        ]),
+        // 작은 화면(아이폰 SE)에서는 QR까지 세로로 쌓으면 자리가 모자란다.
+        size: const Size(320, 568),
+      );
+      await openTab(tester, HomeTab.settings);
+      await tapVisible(tester, const Key('create-invite'));
+      await tester.tap(find.byKey(const Key('confirm-invite')));
+      await settle(tester);
+
+      // 넘치면 위젯 테스트가 예외를 던진다. 시트가 스크롤돼서 넘치지 않아야 한다.
+      expect(find.byType(InviteQr), findsOneWidget);
     });
 
     testWidgets('두 명이 다 찬 가계부에서는 초대 코드를 만들 수 없다', (tester) async {
@@ -687,7 +711,8 @@ void main() {
 
       // 이름표가 없으면 이름 자리에도 역할 이름이 와서 역할 칩과 같은 글자가 두 번 보인다.
       expect(find.text('관리자'), findsNWidgets(2));
-      expect(find.text('상대'), findsOneWidget);
+      // 아무도 안 들어온 자리는 아예 그리지 않는다.
+      expect(find.text('상대'), findsNothing);
     });
   });
 
