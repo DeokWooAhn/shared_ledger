@@ -170,7 +170,8 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
 - 모킹 라이브러리(mockito, mocktail). `testing/fakes.dart`의 손으로 만든 가짜를 쓴다
 - `dart:io`의 `Platform`(나중에 웹으로 Windows를 지원한다). `defaultTargetPlatform`을 쓴다
 - `print`. 디버그 로그는 `debugPrint`이고, 금액·메모·이메일·토큰은 남기지 않는다
-- 화면에서 색을 직접 쓰기(`Color(0xFF…)`, `Colors.red`, `AppPalette`). Apple 로그인 버튼의 검정·흰색만 예외
+- 화면에서 색을 직접 쓰기(`Color(0xFF…)`, `Colors.red`, `AppPalette`). 예외는 둘뿐이다 — Apple 로그인 버튼의 검정·흰색과,
+  초대 코드 QR의 흰 바탕·검은 무늬(다크 모드에서 명암이 뒤집히면 못 읽는 카메라가 있다, 2026-12-09)
 
 ## Dart 작성 규칙
 

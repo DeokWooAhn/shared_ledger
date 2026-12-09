@@ -220,7 +220,9 @@ AGENTS.md에서 옮겨 온 규칙이다. 이 파일이 원본이다.
   두 칸 배치는 `LayoutBuilder`로 바꾼다(`docs/plan.md`의 '화면'). 플랫폼 분기는 `defaultTargetPlatform`.
 - **테마:** 색은 `Theme.of(context).colorScheme`과 `context.appColors`, 글자는 `textTheme`에서 꺼낸다
   (`lib/core/theme/app_theme.dart`, 원본은 `design/app.pen`). 화면 디자인은 `design/app/*.png`.
-  화면에서 색을 직접 쓰지 않는다(`Color(0xFF…)`, `Colors.red`, `AppPalette`). Apple 로그인 버튼의 검정·흰색만 예외.
+  화면에서 색을 직접 쓰지 않는다(`Color(0xFF…)`, `Colors.red`, `AppPalette`). 예외는 둘뿐이다 — Apple 로그인 버튼의 검정·흰색과,
+  초대 코드 QR의 흰 바탕·검은 무늬(`invite_sheet.dart`의 `InviteQr`). 다크 모드에서 테마 색으로 그리면 명암이 뒤집혀
+  못 읽는 카메라가 있다(2026-12-09). **기계가 읽어야 하는 그림은 테마를 따르지 않는다.**
 - **문구:** 해요체. 여러 단어로 된 문장(설명·안내·오류)은 `keepAll()`로 감싸고, 입력란 오류도 `errorText: keepAll(...)`로 넘긴다.
   Flutter는 한글을 단어 중간에서 줄바꿈한다. 저장하거나 비교하는 값에는 쓰지 않는다. '가구'·'가족' 대신 '가계부'·'두 사람'을 쓴다.
   두 문장 이상인 안내는 문장 사이(긴 한 문장은 쉼표 뒤)에 `\n`을 넣어 문장 단위로 줄을 바꾼다(2026-11-03).
