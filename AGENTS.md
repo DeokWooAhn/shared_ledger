@@ -101,7 +101,7 @@ lib/
     activity/             변경 기록 한 줄 요약 규칙
     format/               원 표기(won)
   data/<영역>/           domain의 저장소를 Firebase로 구현한다. Firestore 구현 + 문서 ↔ 모델 변환 함수
-                        영역: auth, ledger, settings, entries, templates, installments, activity, holidays
+                        영역: auth, ledger, settings, entries, templates, installments, activity, holidays, push
                         기기 저장(app_preferences)만 shared_preferences로 구현한다(앱 테마)
   core/                 여러 기능이 같이 쓰는 것. domain만 본다
     providers/            공급자: repositories.dart(저장소 자리), usecases.dart(UseCase 홀더), clock.dart(지금 시각),
@@ -117,7 +117,7 @@ lib/
 test/                   lib와 같은 구조 + architecture_test.dart(레이어 규칙 검사), 앱 전체 흐름 테스트
 testing/                테스트에서만 쓰는 가짜 저장소와 도우미(fakes, provider_container, app). 배포하지 않는다
 firestore.rules         보안 규칙. 테스트는 firestore-tests/
-functions/              Cloud Functions(TypeScript). 공휴일 동기화(syncHolidays)와 구성원이 빈 가계부 지우기(deleteClosedLedger)
+functions/              Cloud Functions(TypeScript). 공휴일 동기화(syncHolidays), 구성원이 빈 가계부 지우기(deleteClosedLedger), 참여 알림(notifyMemberJoined)
 ```
 
 의존 방향은 한쪽으로만 흐른다(MVVM, 단방향 데이터 흐름).
@@ -131,7 +131,7 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
 | 레이어 | import해도 되는 것 | 패키지 |
 | --- | --- | --- |
 | `domain` | domain | 없음(`dart:`만) |
-| `data` | domain, data | cloud_firestore, firebase_auth, firebase_storage, google_sign_in, rxdart, shared_preferences |
+| `data` | domain, data | cloud_firestore, firebase_auth, firebase_messaging, firebase_storage, google_sign_in, rxdart, shared_preferences |
 | `core` | domain, core | flutter, flutter_riverpod |
 | `feature/<기능>` | domain, core, 자기 기능 폴더 | flutter, flutter_riverpod, go_router (`feature/settings`만 image_picker 추가) |
 | 앱(lib 바로 아래) | 모두 | 모두 |
@@ -154,7 +154,7 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
 
 - **UseCase 하나 = 파일 하나 = `call()` 하나짜리 클래스**(`save_category_use_case.dart`). 저장소와 시간(`DateTime Function() now`)은 생성자로 받는다. 순수 Dart다.
 - **영역마다 홀더 하나**(`settings_use_cases.dart`의 `SettingsUseCases`)를 두고 홀더 공급자(`lib/core/providers/usecases.dart`)로 꺼낸다.
-  영역: auth, ledger, settings, entry, month, template, installment, activity, summary, holiday, theme_mode.
+  영역: auth, ledger, settings, entry, month, template, installment, activity, summary, holiday, theme_mode, push.
 - **입력 검사처럼 바로 답이 나오는 규칙은 domain 함수**(`nameProblemOf`, `inviteCodeProblemOf`)다. Notifier가 먼저 부르고 쓰는 UseCase도 같은 함수로 다시 검사한다.
 - 저장소의 실패(`SettingsWriteException` 등)는 UseCase가 그대로 던지고, 화면용 실패로 바꾸는 것은 Notifier다.
   입력란 문제로 보여 줄 것만 예외다 — `JoinLedgerUseCase`는 `JoinLedgerException`을 `InviteCodeProblem` 값으로 바꿔 돌려준다.

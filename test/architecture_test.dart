@@ -21,6 +21,7 @@ const _allowedPackages = <String, Set<String>>{
   'data': {
     'cloud_firestore',
     'firebase_auth',
+    'firebase_messaging',
     'firebase_storage',
     'google_sign_in',
     'rxdart',

@@ -55,6 +55,9 @@ class InviteNotifier extends Notifier<InviteState> {
   }
 
   /// 고른 역할로 [ledgerId]의 초대 코드를 만든다. 실패하면 [InviteState.failed]를 켠다.
+  ///
+  /// 만든 뒤에는 상대가 들어오면 알림을 받도록 알림 권한을 묻고 이 기기를 등록한다(2026-12-09).
+  /// 허락하지 않거나 등록하지 못해도 초대 코드는 그대로 쓴다.
   Future<void> create({
     required String ledgerId,
     required String createdBy,
@@ -72,6 +75,17 @@ class InviteNotifier extends Notifier<InviteState> {
       debugPrint('초대 코드 만들기 실패: $e');
       if (!ref.mounted) return;
       state = InviteState(role: role, failed: true);
+      return;
+    }
+    await _enableJoinNotification(createdBy);
+  }
+
+  // 알림은 덤이다. 실패해도 시트에 알리지 않는다(코드는 이미 보이고, 앱을 보고 있으면 시트가 참여를 알린다).
+  Future<void> _enableJoinNotification(String uid) async {
+    try {
+      await ref.read(pushUseCasesProvider).enableJoinNotification(uid: uid);
+    } on Exception catch (e) {
+      debugPrint('참여 알림 등록 실패: $e');
     }
   }
 }

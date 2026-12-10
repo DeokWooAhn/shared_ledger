@@ -54,6 +54,10 @@ dependencies:
   qr_flutter: ^4.1.0
   # 초대 코드 QR을 카메라로 읽는다. iOS는 Apple Vision(SPM), Android는 CameraX + ML Kit를 쓴다.
   mobile_scanner: ^7.5.0
+  # 상대가 초대 코드로 들어오면 관리자에게 푸시 알림이 온다(FCM). 정확히 고정한다: FlutterFire는 플러그인마다
+  # Firebase iOS SDK 버전 하나를 못 박는데, 16.7.1은 firebase_core 4.15.2와 SDK 12.19.3을 끌어와
+  # SDK 12.19.0에 고정된 auth·firestore·storage와 iOS(SPM)에서 충돌한다. 16.7.0이 같은 12.19.0 묶음이다.
+  firebase_messaging: 16.7.0
 
 dev_dependencies:
   flutter_test:

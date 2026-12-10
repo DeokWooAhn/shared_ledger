@@ -555,6 +555,30 @@ service cloud.firestore {
       allow delete: if signedIn() && ledgerData(resource.data.ledgerId).ownerUid == uid();
     }
 
+    // ---------- 알림 토큰 ----------
+
+    // 사람마다 기기의 푸시 알림 토큰 목록(2026-12-09). 앱은 자기 문서만 읽고 쓴다. 같은 가계부의 상대도 읽을 수 없다.
+    // 참여 알림을 보내는 함수(notifyMemberJoined)가 관리자 권한으로 읽고, FCM이 거부한 토큰을 지운다.
+    match /users/{userId} {
+      function isSelf() {
+        return signedIn() && uid() == userId;
+      }
+
+      // 토큰은 다섯 개까지다. 앱이 넘치면 오래된 것부터 버린다(firebase_push_repository.dart의 withPushToken).
+      function validTokens() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['fcmTokens', 'updatedAt'])
+          && data.fcmTokens is list
+          && data.fcmTokens.size() <= 5
+          && data.updatedAt == request.time;
+      }
+
+      allow get: if isSelf();
+      allow list: if false;
+      allow create, update: if isSelf() && validTokens();
+      allow delete: if isSelf();
+    }
+
     // ---------- 공휴일 ----------
 
     // 연도별 공휴일(holidays/2026). Cloud Functions(syncHolidays)가 관리자 권한으로 쓰고, 앱은 그해 문서 하나만 읽는다.

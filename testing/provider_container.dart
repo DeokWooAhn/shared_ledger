@@ -80,6 +80,7 @@ ProviderContainer createContainer({
   FakeActivityRepository? activity,
   FakeHolidaysRepository? holidays,
   FakeThemeModeRepository? themeMode,
+  FakePushRepository? push,
   DateTime? now,
 }) {
   final ledgerFake = ledgers ?? FakeLedgerRepository();
@@ -108,6 +109,7 @@ ProviderContainer createContainer({
         holidays ?? FakeHolidaysRepository(),
       ),
       themeModeRepositoryProvider.overrideWithValue(themeModeFake),
+      pushRepositoryProvider.overrideWithValue(push ?? FakePushRepository()),
       initialThemeModeProvider.overrideWithValue(themeModeFake.stored),
       clockProvider.overrideWithValue(() => now ?? testNow),
     ],

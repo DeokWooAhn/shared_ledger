@@ -7,6 +7,7 @@ import '../../domain/repository/holidays_repository.dart';
 import '../../domain/repository/installments_repository.dart';
 import '../../domain/repository/ledger_repository.dart';
 import '../../domain/repository/member_photo_repository.dart';
+import '../../domain/repository/push_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 import '../../domain/repository/templates_repository.dart';
 import '../../domain/repository/theme_mode_repository.dart';
@@ -54,4 +55,8 @@ final holidaysRepositoryProvider = Provider<HolidaysRepository>(
 
 final themeModeRepositoryProvider = Provider<ThemeModeRepository>(
   (ref) => _notProvided('themeModeRepositoryProvider'),
+);
+
+final pushRepositoryProvider = Provider<PushRepository>(
+  (ref) => _notProvided('pushRepositoryProvider'),
 );

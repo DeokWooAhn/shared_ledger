@@ -1863,6 +1863,56 @@ describe('공휴일', () => {
   });
 });
 
+describe('알림 토큰 (users)', () => {
+  function userRef(db, uid = OWNER) {
+    return doc(db, 'users', uid);
+  }
+
+  function tokens(list = ['token-a']) {
+    return { fcmTokens: list, updatedAt: serverTimestamp() };
+  }
+
+  // 참여 알림을 보내는 함수(notifyMemberJoined)가 관리자 권한으로 읽는다. 앱은 자기 문서만 다룬다.
+  test('본인은 자기 토큰 목록을 만들고, 읽고, 고치고, 지운다', async () => {
+    const db = firestoreAs(OWNER);
+
+    await assertSucceeds(setDoc(userRef(db), tokens()));
+    await assertSucceeds(getDoc(userRef(db)));
+    await assertSucceeds(setDoc(userRef(db), tokens(['token-a', 'token-b'])));
+    await assertSucceeds(updateDoc(userRef(db), tokens(['token-b'])));
+    await assertSucceeds(deleteDoc(userRef(db)));
+  });
+
+  test('남의 토큰 목록은 같은 가계부 구성원이라도 읽지도 쓰지도 지우지도 못한다', async () => {
+    await seed((db) => setDoc(userRef(db), { fcmTokens: ['token-a'], updatedAt: Timestamp.now() }));
+    const db = firestoreAs(EDITOR);
+
+    await assertFails(getDoc(userRef(db)));
+    await assertFails(setDoc(userRef(db), tokens(['token-mine'])));
+    await assertFails(updateDoc(userRef(db), tokens([])));
+    await assertFails(deleteDoc(userRef(db)));
+  });
+
+  test('로그인하지 않으면 아무것도 못 하고, 목록 조회는 본인도 못 한다', async () => {
+    await seed((db) => setDoc(userRef(db), { fcmTokens: ['token-a'], updatedAt: Timestamp.now() }));
+
+    await assertFails(getDoc(userRef(firestoreAs(null))));
+    await assertFails(setDoc(userRef(firestoreAs(null)), tokens()));
+    await assertFails(getDocs(collection(firestoreAs(OWNER), 'users')));
+  });
+
+  test('토큰 목록과 서버 시간 말고는 받지 않고, 토큰은 다섯 개까지다', async () => {
+    const db = firestoreAs(OWNER);
+
+    await assertFails(setDoc(userRef(db), { ...tokens(), email: 'someone@example.com' }));
+    await assertFails(setDoc(userRef(db), { fcmTokens: 'token-a', updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(userRef(db), { fcmTokens: ['token-a'], updatedAt: Timestamp.now() }));
+    await assertFails(setDoc(userRef(db), { updatedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(userRef(db), tokens(['t1', 't2', 't3', 't4', 't5'])));
+    await assertFails(setDoc(userRef(db), tokens(['t1', 't2', 't3', 't4', 't5', 't6'])));
+  });
+});
+
 describe('항목 있는 달 목록 (months)', () => {
   // 앱은 그달에 처음 항목을 넣을 때 arrayUnion으로 더하고, 목록이 없던 가계부는 처음 열 때 한 번 모아 적는다.
   test('새 가계부는 빈 목록이나 처음 고른 달 하나로 만들 수 있고, 그 밖의 달 목록으로는 만들 수 없다', async () => {
