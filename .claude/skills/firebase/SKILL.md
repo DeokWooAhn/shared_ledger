@@ -50,7 +50,10 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 
 ## 보안 규칙 배포
 
-저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-09, PR #58의 '프로필 편집'
+저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-10, PR #66의 알림 토큰
+(`users/{uid}`, 본인만 읽고 쓰고 토큰은 다섯 개까지)이다. 새 컬렉션을 여는 넓히는 변경이라 옛 앱은 그대로 돈다.
+`firestore.rules`만 배포했다(`storage.rules`는 바뀌지 않았다).
+그 전에는 2026-12-09, PR #58의 '프로필 편집'
 (이름표를 자기 자리에서만 고치는 `ownProfileSlot`·`editsOwnMember`, `storage.rules`의 `writesOwnPhoto`)이다.
 **역할을 보지 않게 넓히면서 동시에 좁아진 변경이다.** 보기 전용도 자기 이름·사진을 고치게 넓혔지만, 상대 자리 고치기는
 관리자·편집자에게서도 막혔다. 옛 앱은 상대 이름표를 바꾸는 화면이 있어서 **앱을 먼저 합치고 배포했다**.
@@ -138,7 +141,7 @@ firebase deploy --only hosting --project simple-shared-ledger
 상대가 초대 코드로 들어오면 관리자 기기에 알림이 간다(2026-12-09). 앱은 `firebase_messaging`으로 토큰을 받아 `users/{uid}`에 넣고,
 함수 `notifyMemberJoined`가 그 토큰으로 보낸다. 구조와 정리 규칙은 `docs/firestore.md`의 users.
 
-- **배포:** 규칙(`users` 추가)과 함수를 PR이 합쳐진 뒤 같이 배포한다(`--only firestore:rules,functions`). 새 컬렉션을 여는 변경이라
+- **배포:** 규칙(`users` 추가)과 함수를 PR이 합쳐진 뒤 같이 배포한다(`--only firestore:rules,functions`). 2026-12-10에 배포했다. 새 컬렉션을 여는 변경이라
   먼저 배포해도 옛 앱에 영향이 없다. 규칙 없이 새 앱이 돌면 토큰 쓰기가 거부되고(알림만 안 감), 함수 없이 돌면 토큰만 쌓인다.
 - **Android**는 따로 설정할 것이 없다. 알림 권한(`POST_NOTIFICATIONS`)은 플러그인 매니페스트가 선언하고, Android 13부터 초대 코드를 만들 때 묻는다.
 - **iOS**는 APNs 인증 키를 Firebase에 올려야 알림이 간다. 사용자가 직접 한다. 키 파일(.p8)과 키 ID는 저장소에 넣지 않는다.
@@ -161,8 +164,18 @@ firebase deploy --only hosting --project simple-shared-ledger
 상대가 들어오면 관리자에게 푸시 알림을 보내는 Firestore 트리거 `notifyMemberJoined`(2026-12-09, `docs/firestore.md`의 users)가 있다.
 
 - `deleteClosedLedger`는 규칙의 `ownerClosesAlone`과 짝이다. 규칙만 배포하고 함수를 배포하지 않으면 혼자 나간 가계부가 지워지지 않고
-  (아무도 읽을 수 없는 채로) 남으니, 이 PR 뒤 배포는 규칙과 함수를 같이 한다(`--only firestore:rules,functions`).
-  처음 배포하면 Firestore 트리거용 Eventarc 권한을 CLI가 설정한다. 확인은 `firebase functions:log --only deleteClosedLedger`.
+  (아무도 읽을 수 없는 채로) 남으니, 규칙과 함수를 같이 배포한다(`--only firestore:rules,functions`).
+  **2026-11-10에 코드에 들어왔지만 운영에는 2026-12-10에야 처음 올라갔다**(아래 `--force`). 그 사이 혼자 쓰던 관리자가 나간 가계부는
+  지워지지 않고 남았을 수 있다. 트리거는 구성원이 비는 바로 그 변경에만 깨서, 늦게 올린 함수가 지난 것을 지우지 않는다.
+  확인은 `firebase functions:log --only deleteClosedLedger`.
+- **다시 시도(`retry: true`)하는 함수를 처음 올리거나 그 설정을 바꾸면 CLI가 `--force` 없이는 배포를 멈춘다**
+  ('will newly be retried … Pass the --force option to deploy functions with a failure policy'). `--non-interactive`면 묻지 않고 실패하고,
+  함수 전체 배포면 같이 올리려던 다른 함수도 안 올라간다. 2026-11에 `deleteClosedLedger`가 이렇게 빠졌다.
+  - 배포 뒤에는 `firebase functions:list --project simple-shared-ledger`로 소스의 함수가 다 올라갔는지 본다. 'Deploy complete!'를 못 봤으면 올라간 것이 아니다.
+  - `--force`는 소스에 없는 함수도 묻지 않고 지운다. `--only functions:<이름>`으로 대상을 좁혀 쓴다.
+    다시 시도는 실행마다 과금되고 최대 7일 이어지니, 그 함수가 같은 일을 두 번 해도 결과가 같은지 먼저 본다(`deleteClosedLedger`는 지우기 전에 구성원이 비었는지 다시 본다).
+- **Firestore 트리거를 처음 만들 때**는 CLI가 Eventarc 서비스 계정을 만드는데, 권한이 퍼지기까지 몇 분 걸린다. 그 사이 배포는
+  'Permission denied while using the Eventarc Service Agent'로 실패한다. 몇 분 뒤 다시 배포하면 된다(2026-12-10. 이 프로젝트의 첫 Firestore 트리거였다).
 
 - 검사: `npm --prefix functions test`(타입 검사·빌드 + 응답 해석 테스트). CI의 'Cloud Functions 빌드·테스트' job과 같다.
 - 공공데이터포털 인증키는 Secret Manager의 `HOLIDAY_API_KEY`에 있다. 저장소·로그에 남기지 않는다. 처음이나 키를 바꿀 때 사용자가 직접 넣는다.
