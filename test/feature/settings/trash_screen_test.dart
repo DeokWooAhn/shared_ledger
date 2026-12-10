@@ -202,7 +202,7 @@ void main() {
       await tapShown(tester, inTrash(find.byKey(const Key('restore-lunch'))));
 
       expect(entries.restored.single.id, 'lunch');
-      expect(findSentence('복원했어요. 항목 목록과 합계에 다시 들어가요.'), findsOneWidget);
+      expect(findSentence('복원했어요.\n항목 목록과 합계에 다시 들어가요.'), findsOneWidget);
       expect(inTrash(findSentence('10월 휴지통이 비어 있어요.')), findsOneWidget);
 
       await openTab(tester, HomeTab.entries);
@@ -329,7 +329,7 @@ void main() {
       await tapShown(tester, inTrash(find.byKey(const Key('restore-lunch'))));
 
       expect(
-        findSentence('인터넷에 연결된 뒤에 다시 시도해 주세요. 휴지통은 연결돼 있을 때만 바꿀 수 있어요.'),
+        findSentence('인터넷에 연결된 뒤에 다시 시도해 주세요.\n휴지통은 연결돼 있을 때만 바꿀 수 있어요.'),
         findsOneWidget,
       );
       expect(inTrash(find.text('점심')), findsOneWidget);

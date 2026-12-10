@@ -47,7 +47,7 @@ String installmentProblemMessage(InstallmentProblem problem) =>
       InstallmentProblem.freeMonthsInvalid => '무이자 회차 수는 할부 개월 수보다 적어야 해요.',
       InstallmentProblem.notCard => '할부는 신용카드로 낸 지출에만 적을 수 있어요.',
       InstallmentProblem.titleTooLongWithRound =>
-        '할부는 내용 뒤에 회차가 붙어서 내용이 $entryTitleMaxLength자를 넘어요. 내용을 조금 줄여 주세요.',
+        '할부는 내용 뒤에 회차가 붙어서 내용이 $entryTitleMaxLength자를 넘어요.\n내용을 조금 줄여 주세요.',
     };
 
 /// 회차별 금액 한 줄. 예: `1~2회차 200,000원 · 3~6회차 207,500원`
@@ -58,12 +58,12 @@ String installmentRoundsText(List<int> amounts) => [
 
 String entryFormFailureMessage(EntryFormFailure failure) => switch (failure) {
   EntryFormFailure.offline =>
-    '인터넷에 연결된 뒤에 다시 시도해 주세요. 고정 지출·고정 수입과 고치기·휴지통은 연결돼 있을 때만 돼요.',
+    '인터넷에 연결된 뒤에 다시 시도해 주세요.\n고정 지출·고정 수입과 고치기·휴지통은 연결돼 있을 때만 돼요.',
   EntryFormFailure.gone => '그사이 휴지통에 들어갔거나 지워진 항목이에요.',
   EntryFormFailure.ledgerChanged => '가계부가 바뀌어 저장하지 않았어요.\n입력을 다시 열어 주세요.',
-  EntryFormFailure.save => '저장하지 못했어요. 잠시 후 다시 시도해 주세요.',
-  EntryFormFailure.trash => '휴지통에 넣지 못했어요. 잠시 후 다시 시도해 주세요.',
-  EntryFormFailure.stop => '그만하지 못했어요. 잠시 후 다시 시도해 주세요.',
+  EntryFormFailure.save => '저장하지 못했어요.\n잠시 후 다시 시도해 주세요.',
+  EntryFormFailure.trash => '휴지통에 넣지 못했어요.\n잠시 후 다시 시도해 주세요.',
+  EntryFormFailure.stop => '그만하지 못했어요.\n잠시 후 다시 시도해 주세요.',
 };
 
 /// 날짜 칸의 이름표.
@@ -783,7 +783,7 @@ class _InstallmentNote extends StatelessWidget {
       child: Text(
         keepAll(
           '${won(installment.amount)} ${installment.months}개월 할부의 '
-          '$round번째 회차예요. 할부를 그만하면 이 달부터 남은 회차가 휴지통에 들어가요.',
+          '$round번째 회차예요.\n할부를 그만하면 이 달부터 남은 회차가 휴지통에 들어가요.',
         ),
         style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.onPrimaryContainer,
@@ -874,7 +874,7 @@ class _PaidSwitch extends StatelessWidget {
       (false, true) => '현금 유출에 들어가요.',
       (false, false) => '아직 빠져나가지 않은 돈이에요.',
       (true, true) => '현금 유입에 들어가요.',
-      (true, false) => '아직 들어오지 않은 돈이에요. 받으면 켜 주세요.',
+      (true, false) => '아직 들어오지 않은 돈이에요.\n받으면 켜 주세요.',
     };
     return SwitchListTile(
       key: Key(income ? 'entry-received' : 'entry-paid'),

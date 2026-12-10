@@ -18,8 +18,8 @@ String signInMethodLabel(SignInMethod method) => switch (method) {
 /// 탈퇴하지 못했을 때의 안내.
 String accountFailureMessage(AccountFailure failure) => switch (failure) {
   AccountFailure.wrongAccount => '지금 계정과 다른 계정으로 로그인했어요.\n탈퇴할 계정으로 다시 시도해 주세요.',
-  AccountFailure.offline => '인터넷에 연결된 뒤에 다시 시도해 주세요. 탈퇴는 연결돼 있을 때만 돼요.',
-  AccountFailure.failed => '탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.',
+  AccountFailure.offline => '인터넷에 연결된 뒤에 다시 시도해 주세요.\n탈퇴는 연결돼 있을 때만 돼요.',
+  AccountFailure.failed => '탈퇴하지 못했어요.\n잠시 후 다시 시도해 주세요.',
 };
 
 /// 계정 화면. 설정 탭 맨 아래의 '계정 · 로그아웃'으로 들어온다(탭 막대는 그대로 보인다).
@@ -46,7 +46,7 @@ class AccountScreen extends ConsumerWidget {
     messenger.showSnackBar(
       SnackBar(
         key: const Key('account-deleted'),
-        content: Text(keepAll('탈퇴했어요. 그동안 고마웠어요.')),
+        content: Text(keepAll('탈퇴했어요.\n그동안 고마웠어요.')),
       ),
     );
   }

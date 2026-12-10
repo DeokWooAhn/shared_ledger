@@ -723,7 +723,7 @@ void main() {
 
       expect(
         findSentence(
-          '인터넷에 연결된 뒤에 다시 시도해 주세요. 고정 지출·고정 수입과 고치기·휴지통은 연결돼 있을 때만 돼요.',
+          '인터넷에 연결된 뒤에 다시 시도해 주세요.\n고정 지출·고정 수입과 고치기·휴지통은 연결돼 있을 때만 돼요.',
         ),
         findsOneWidget,
       );
@@ -981,7 +981,7 @@ void main() {
 
       expect(templates.templates, isEmpty);
       expect(find.text('관리비'), findsNothing);
-      expect(findSentence('고정 지출을 그만했어요. 다음 달부터 만들지 않아요.'), findsOneWidget);
+      expect(findSentence('고정 지출을 그만했어요.\n다음 달부터 만들지 않아요.'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('restore-entry')));
       await settle(tester);
@@ -1248,7 +1248,7 @@ void main() {
       expect(entries.monthOf(october).extraExpenses, isEmpty);
       expect(entries.monthOf(const YearMonth(2026, 11)).extraExpenses, isEmpty);
       expect(
-        findSentence('할부를 그만했어요. 이 달부터 남은 회차를 휴지통에 넣었어요.'),
+        findSentence('할부를 그만했어요.\n이 달부터 남은 회차를 휴지통에 넣었어요.'),
         findsOneWidget,
       );
 
@@ -1370,7 +1370,7 @@ void main() {
       // 이미 받은 그달 것은 남는다.
       expect(templates.templates, isEmpty);
       expect(find.text('월급'), findsOneWidget);
-      expect(findSentence('고정 수입을 그만했어요. 다음 달부터 만들지 않아요.'), findsOneWidget);
+      expect(findSentence('고정 수입을 그만했어요.\n다음 달부터 만들지 않아요.'), findsOneWidget);
     });
   });
 

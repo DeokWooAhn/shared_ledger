@@ -308,7 +308,7 @@ void main() {
       );
       await tapShown(tester, find.byKey(const Key('activity-more')));
 
-      expect(findSentence('더 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
+      expect(findSentence('더 불러오지 못했어요.\n잠시 후 다시 시도해 주세요.'), findsOneWidget);
       expect(find.byKey(const Key('activity-more')), findsOneWidget);
     });
 
@@ -316,7 +316,7 @@ void main() {
       await pumpActivityApp(tester, activity: FakeActivityRepository());
       await openActivity(tester);
       expect(
-        inActivity(findSentence('아직 변경 기록이 없어요. 항목이나 설정을 바꾸면 여기에 남아요.')),
+        inActivity(findSentence('아직 변경 기록이 없어요.\n항목이나 설정을 바꾸면 여기에 남아요.')),
         findsOneWidget,
       );
     });
@@ -328,7 +328,7 @@ void main() {
       );
       await openActivity(tester);
       expect(
-        inActivity(findSentence('변경 기록을 불러오지 못했어요. 잠시 후 다시 열어 주세요.')),
+        inActivity(findSentence('변경 기록을 불러오지 못했어요.\n잠시 후 다시 열어 주세요.')),
         findsOneWidget,
       );
     });

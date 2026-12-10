@@ -143,7 +143,7 @@ void main() {
       await settle(tester);
 
       expect(
-        findSentence('인터넷에 연결된 뒤에 다시 시도해 주세요. 가계부 나가기는 연결돼 있을 때만 돼요.'),
+        findSentence('인터넷에 연결된 뒤에 다시 시도해 주세요.\n가계부 나가기는 연결돼 있을 때만 돼요.'),
         findsOneWidget,
       );
       expect(find.byType(SettingsScreen), findsOneWidget);
@@ -166,7 +166,7 @@ void main() {
       expect((auth.reauthCalls, auth.deleteCalls), (1, 1));
       expect(ledgers.leaves, [(ledgerId: 'l1', uid: 'me')]);
       expect(find.byKey(const Key('sign-in-google')), findsOneWidget);
-      expect(findSentence('탈퇴했어요. 그동안 고마웠어요.'), findsOneWidget);
+      expect(findSentence('탈퇴했어요.\n그동안 고마웠어요.'), findsOneWidget);
     });
 
     testWidgets('탈퇴하는 동안에는 가계부에서 다 나가도 시작 화면으로 옮기지 않는다', (tester) async {
@@ -202,7 +202,7 @@ void main() {
       await confirmDeleteAccount(tester);
       await settleRoute(tester);
 
-      expect(findSentence('탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
+      expect(findSentence('탈퇴하지 못했어요.\n잠시 후 다시 시도해 주세요.'), findsOneWidget);
       expect(find.byType(LedgerStartScreen), findsOneWidget);
     });
 

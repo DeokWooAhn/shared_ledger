@@ -102,7 +102,7 @@ class _PaymentMethodSheetState extends ConsumerState<PaymentMethodSheet> {
             label: '종류',
             errorText: state.kindMissing ? keepAll('종류를 골라 주세요.') : null,
             note: state.kind == PaymentKind.card
-                ? '신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요. 신용카드 지출은 내역 탭에서 이 카드로 적어요.'
+                ? '신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요.\n신용카드 지출은 내역 탭에서 이 카드로 적어요.'
                 : null,
             noteKey: const Key('method-card-note'),
             children: [
@@ -119,13 +119,13 @@ class _PaymentMethodSheetState extends ConsumerState<PaymentMethodSheet> {
           _KindReadOnly(kind: method.kind),
         if (method == null)
           Text(
-            keepAll('종류는 만든 뒤에 바꿀 수 없어요. 신용카드인지에 따라 지난 달 계산이 달라져서예요.'),
+            keepAll('종류는 만든 뒤에 바꿀 수 없어요.\n신용카드인지에 따라 지난 달 계산이 달라져서예요.'),
             style: theme.textTheme.labelSmall,
           ),
         if (method != null && !method.hidden && usedByTemplates > 0)
           Text(
             keepAll(
-              '고정 지출 $usedByTemplates개가 이 결제수단을 써요. 숨겨도 그 고정 지출은 이 결제수단으로 계속 만들어져요.',
+              '고정 지출 $usedByTemplates개가 이 결제수단을 써요.\n숨겨도 그 고정 지출은 이 결제수단으로 계속 만들어져요.',
             ),
             key: const Key('method-used-note'),
             style: theme.textTheme.bodySmall,

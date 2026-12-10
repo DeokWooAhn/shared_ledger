@@ -241,7 +241,7 @@ void main() {
       await enterVisible(tester, const Key('invite-code'), 'ABCDEFGH23');
       await tapVisible(tester, const Key('join-ledger'));
 
-      expect(findSentence('기간이 지난 초대 코드예요. 새 코드를 받아 주세요.'), findsOneWidget);
+      expect(findSentence('기간이 지난 초대 코드예요.\n새 코드를 받아 주세요.'), findsOneWidget);
       expect(find.byType(JoinLedgerScreen), findsOneWidget);
     });
 
@@ -279,7 +279,7 @@ void main() {
       await enterVisible(tester, const Key('invite-code'), 'ABCDEFGH23');
       await tapVisible(tester, const Key('join-ledger'));
       expect(
-        findSentence('이 가계부에는 더 들어갈 수 없어요. 초대한 사람에게 확인해 주세요.'),
+        findSentence('이 가계부에는 더 들어갈 수 없어요.\n초대한 사람에게 확인해 주세요.'),
         findsOneWidget,
       );
 
@@ -311,7 +311,7 @@ void main() {
       await tapVisible(tester, const Key('join-ledger'));
 
       expect(
-        findSentence('이 가계부에는 더 들어갈 수 없어요. 초대한 사람에게 확인해 주세요.'),
+        findSentence('이 가계부에는 더 들어갈 수 없어요.\n초대한 사람에게 확인해 주세요.'),
         findsOneWidget,
       );
       expect(find.byType(JoinLedgerScreen), findsOneWidget);
@@ -323,7 +323,7 @@ void main() {
 
       await tapVisible(tester, const Key('sign-out'));
 
-      expect(findSentence('로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
+      expect(findSentence('로그아웃하지 못했어요.\n잠시 후 다시 시도해 주세요.'), findsOneWidget);
       expect(find.byType(LedgerStartScreen), findsOneWidget);
     });
 

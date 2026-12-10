@@ -30,7 +30,7 @@ class PaymentMethodsScreen extends ConsumerWidget {
         switch (methods) {
           AsyncData(:final value) => _PaymentMethodsContent(methods: value),
           AsyncError() => const SettingListMessage(
-            '결제수단을 불러오지 못했어요. 잠시 후 다시 열어 주세요.',
+            '결제수단을 불러오지 못했어요.\n잠시 후 다시 열어 주세요.',
           ),
           _ => const SettingListLoading(),
         },
@@ -76,7 +76,7 @@ class _PaymentMethodsContent extends ConsumerWidget {
       children: [
         if (!canWrite) const ViewOnlyNotice(),
         if (visible.isEmpty)
-          const SettingListMessage('쓸 수 있는 결제수단이 없어요. 통장이나 신용카드를 추가해 주세요.')
+          const SettingListMessage('쓸 수 있는 결제수단이 없어요.\n통장이나 신용카드를 추가해 주세요.')
         else
           SettingCard(
             children: [

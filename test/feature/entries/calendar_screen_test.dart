@@ -510,7 +510,7 @@ void main() {
 
         await tapShown(tester, find.byKey(const Key('calendar-day-empty')));
         expect(
-          findSentence('추가하면 이 달 가계부가 생기고, 고정 지출 1개도 함께 들어가요. 추가할까요?'),
+          findSentence('추가하면 이 달 가계부가 생기고, 고정 지출 1개도 함께 들어가요.\n추가할까요?'),
           findsOneWidget,
         );
         await tester.tap(find.byKey(const Key('add-month-confirm')));
@@ -557,7 +557,7 @@ void main() {
       await tapShown(tester, find.byKey(const Key('calendar-day-empty')));
       // 고정 지출을 채우지 않으니 알리지도 않는다.
       expect(
-        findSentence('추가하면 이 달 가계부가 생겨서 홈·내역 탭에서도 볼 수 있어요. 추가할까요?'),
+        findSentence('추가하면 이 달 가계부가 생겨서 홈·내역 탭에서도 볼 수 있어요.\n추가할까요?'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('add-month-confirm')));

@@ -13,7 +13,7 @@ Future<void> signOutWithFeedback(BuildContext context, WidgetRef ref) async {
     await ref.read(authUseCasesProvider).signOut();
   } on Exception catch (e) {
     messenger.showSnackBar(
-      SnackBar(content: Text(keepAll('로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.'))),
+      SnackBar(content: Text(keepAll('로그아웃하지 못했어요.\n잠시 후 다시 시도해 주세요.'))),
     );
     debugPrint('로그아웃 실패: $e');
   }

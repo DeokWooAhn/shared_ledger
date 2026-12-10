@@ -228,7 +228,7 @@ void main() {
     await settleRoute(tester);
 
     expect(
-      inMonths(findSentence('연결되지 않아 새 달을 추가하지 못했어요. 연결된 뒤에 다시 해 주세요.')),
+      inMonths(findSentence('연결되지 않아 새 달을 추가하지 못했어요.\n연결된 뒤에 다시 해 주세요.')),
       findsOneWidget,
     );
     expect(find.byType(MonthsSheet), findsOneWidget);

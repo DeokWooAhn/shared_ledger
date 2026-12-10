@@ -22,7 +22,7 @@ class SignInScreen extends ConsumerWidget {
     ref.listen(signInNotifierProvider.select((s) => s.failed), (_, failed) {
       if (!failed) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(keepAll('로그인하지 못했어요. 잠시 후 다시 시도해 주세요.'))),
+        SnackBar(content: Text(keepAll('로그인하지 못했어요.\n잠시 후 다시 시도해 주세요.'))),
       );
       notifier.failureShown();
     });

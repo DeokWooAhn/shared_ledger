@@ -30,7 +30,7 @@ class CategoriesScreen extends ConsumerWidget {
         switch (categories) {
           AsyncData(:final value) => _CategoriesContent(categories: value),
           AsyncError() => const SettingListMessage(
-            '분류를 불러오지 못했어요. 잠시 후 다시 열어 주세요.',
+            '분류를 불러오지 못했어요.\n잠시 후 다시 열어 주세요.',
           ),
           _ => const SettingListLoading(),
         },
@@ -75,7 +75,7 @@ class _CategoriesContent extends ConsumerWidget {
       children: [
         if (!canWrite) const ViewOnlyNotice(),
         if (visible.isEmpty)
-          const SettingListMessage('쓸 수 있는 분류가 없어요. 분류를 추가해 주세요.')
+          const SettingListMessage('쓸 수 있는 분류가 없어요.\n분류를 추가해 주세요.')
         else
           SettingCard(
             children: [
