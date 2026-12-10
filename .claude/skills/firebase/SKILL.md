@@ -168,12 +168,19 @@ firebase deploy --only hosting --project simple-shared-ledger
   **2026-11-10에 코드에 들어왔지만 운영에는 2026-12-10에야 처음 올라갔다**(아래 `--force`). 그 사이 혼자 쓰던 관리자가 나간 가계부는
   지워지지 않고 남았을 수 있다. 트리거는 구성원이 비는 바로 그 변경에만 깨서, 늦게 올린 함수가 지난 것을 지우지 않는다.
   확인은 `firebase functions:log --only deleteClosedLedger`.
-- **다시 시도(`retry: true`)하는 함수를 처음 올리거나 그 설정을 바꾸면 CLI가 `--force` 없이는 배포를 멈춘다**
-  ('will newly be retried … Pass the --force option to deploy functions with a failure policy'). `--non-interactive`면 묻지 않고 실패하고,
-  함수 전체 배포면 같이 올리려던 다른 함수도 안 올라간다. 2026-11에 `deleteClosedLedger`가 이렇게 빠졌다.
-  - 배포 뒤에는 `firebase functions:list --project simple-shared-ledger`로 소스의 함수가 다 올라갔는지 본다. 'Deploy complete!'를 못 봤으면 올라간 것이 아니다.
-  - `--force`는 소스에 없는 함수도 묻지 않고 지운다. `--only functions:<이름>`으로 대상을 좁혀 쓴다.
-    다시 시도는 실행마다 과금되고 최대 7일 이어지니, 그 함수가 같은 일을 두 번 해도 결과가 같은지 먼저 본다(`deleteClosedLedger`는 지우기 전에 구성원이 비었는지 다시 본다).
+- **다시 시도(`retry: true`)를 새로 켜는 함수를 올리면 CLI가 확인을 받는다**('will newly be retried in case of failure').
+  운영에 이미 다시 시도가 켜져 있는 함수나 다시 시도를 끄는 변경은 묻지 않는다(firebase-tools `promptForFailurePolicies`).
+  대화형이면 'Would you like to proceed?'에 동의하면 되고, `--non-interactive`(에이전트·CI)면 `--force` 없이 실패한다
+  ('Pass the --force option to deploy functions with a failure policy'). 이 확인은 함수를 만들기 전에 걸려서, 그 배포의 함수는 하나도 안 올라간다.
+  2026-11에 `deleteClosedLedger`가 이렇게 빠졌다. 이제 운영에 다시 시도가 켜져 있어 다음 배포부터는 묻지 않는다.
+  - `--force`는 소스에 없는 함수도 묻지 않고 지운다. `--non-interactive`로 써야 하면 `--only functions:<이름>`으로 대상을 좁힌다.
+  - 다시 시도는 실행마다 과금된다. 2세대 함수(이 프로젝트 전부)는 24시간까지, 1세대는 7일까지 다시 시도한다
+    (CLI 경고의 '7 days'는 1세대 기준이다). 그 함수가 같은 일을 두 번 해도 결과가 같은지 먼저 본다(`deleteClosedLedger`는 지우기 전에 구성원이 비었는지 다시 본다).
+    24시간 안에 고치지 못하면 그 이벤트는 버려진다. 실패가 이어지면 `firebase functions:log`를 그날 안에 본다.
+- **배포가 일부만 될 수 있다.** 규칙과 함수를 같이 배포하면 규칙은 올라가고 함수만 실패할 수 있고, 함수 여러 개면 하나만 올라갈 수도 있다
+  (2026-12-10에 규칙은 올라가고 함수는 Eventarc 권한으로 실패했다). 'Deploy complete!'가 없으면 실패한 것만 보지 말고
+  줄마다의 결과(`✔ … released rules`, `✔ functions[<이름>] Successful …`)와 `firebase functions:list --project simple-shared-ledger`로
+  무엇이 올라갔는지 확인한 뒤, 빠진 것만 `--only`로 다시 배포한다.
 - **Firestore 트리거를 처음 만들 때**는 CLI가 Eventarc 서비스 계정을 만드는데, 권한이 퍼지기까지 몇 분 걸린다. 그 사이 배포는
   'Permission denied while using the Eventarc Service Agent'로 실패한다. 몇 분 뒤 다시 배포하면 된다(2026-12-10. 이 프로젝트의 첫 Firestore 트리거였다).
 
