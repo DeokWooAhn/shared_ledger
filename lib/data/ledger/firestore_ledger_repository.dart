@@ -93,7 +93,17 @@ class FirestoreLedgerRepository implements LedgerRepository {
     if (!isInviteCodeShaped(code)) {
       throw const JoinLedgerException(JoinFailure.notFound);
     }
-    final data = (await _invites.doc(code).get()).data();
+    final Map<String, dynamic>? data;
+    try {
+      data = (await _invites.doc(code).get()).data();
+    } on FirebaseException catch (e) {
+      // 앱이 막 켜져 서버에 아직 닿지 않았으면 캐시에도 없는 초대 코드는 읽지 못하고
+      // 'unavailable'(client is offline)로 실패한다(2026-12-10, 초대 링크로 앱을 켰을 때 겪음).
+      if (e.code == 'unavailable') {
+        throw const JoinLedgerException(JoinFailure.offline);
+      }
+      rethrow;
+    }
     final invite = data == null ? null : inviteFromFirestore(code, data);
     if (invite == null) throw const JoinLedgerException(JoinFailure.notFound);
     if (invite.isExpiredAt(_now())) {

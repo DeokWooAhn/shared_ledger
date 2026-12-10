@@ -12,6 +12,10 @@ enum JoinFailure {
 
   /// 두 명이 다 찼거나 그사이 가계부가 없어졌다. 보안 규칙이 참여를 거부한 경우다.
   unavailable,
+
+  /// 서버에 아직 닿지 않아 초대 코드를 읽지 못했다. 초대 링크로 앱이 막 켜졌을 때처럼
+  /// 연결이 곧 붙는 경우가 많아, 참여는 조금 기다렸다가 다시 시도한다([JoinLedgerUseCase]).
+  offline,
 }
 
 class JoinLedgerException implements Exception {

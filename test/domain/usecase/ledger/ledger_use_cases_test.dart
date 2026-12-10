@@ -7,6 +7,7 @@ import 'package:shared_ledger/domain/model/member.dart';
 import 'package:shared_ledger/domain/model/name_problem.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
+import 'package:shared_ledger/domain/usecase/ledger/join_ledger_use_case.dart';
 import 'package:shared_ledger/domain/usecase/ledger/ledger_use_cases.dart';
 
 import '../../../../testing/fakes.dart';
@@ -130,6 +131,51 @@ void main() {
         useCases.joinLedger(input: 'ABCDEFGH23', uid: 'me'),
         throwsA(isA<FakeFailure>()),
       );
+    });
+
+    // 초대 링크로 앱이 막 켜지면 서버에 닿기 전에 참여를 시도해 '입장하지 못했어요'가 떴다(2026-12-10).
+    test('서버에 아직 닿지 않았으면 기다렸다가 다시 시도해 들어간다', () async {
+      final ledgers = FakeLedgerRepository()
+        ..joinable['ABCDEFGH23'] = (
+          ledger: partnerLedger,
+          role: MemberRole.editor,
+        )
+        ..offlineJoins = 2;
+      final waits = <Duration>[];
+
+      final problem = await LedgerUseCases(
+        ledgers,
+        wait: (delay) async => waits.add(delay),
+      ).joinLedger(input: 'ABCDEFGH23', uid: 'me');
+
+      expect(problem, isNull);
+      expect(waits, joinRetryDelays.take(2));
+      expect(ledgers.joins, hasLength(3));
+      expect(await ledgers.watchMyLedgers('me').first, [
+        isA<Ledger>().having((l) => l.id, 'id', partnerLedger.id),
+      ]);
+    });
+
+    test('다시 시도해도 서버에 닿지 않으면 그 실패를 던진다', () async {
+      final ledgers = FakeLedgerRepository()
+        ..offlineJoins = joinRetryDelays.length + 1;
+      final waits = <Duration>[];
+
+      await expectLater(
+        LedgerUseCases(
+          ledgers,
+          wait: (delay) async => waits.add(delay),
+        ).joinLedger(input: 'ABCDEFGH23', uid: 'me'),
+        throwsA(
+          isA<JoinLedgerException>().having(
+            (e) => e.reason,
+            'reason',
+            JoinFailure.offline,
+          ),
+        ),
+      );
+      expect(waits, joinRetryDelays);
+      expect(ledgers.joins, hasLength(joinRetryDelays.length + 1));
     });
   });
 
