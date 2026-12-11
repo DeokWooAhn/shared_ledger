@@ -483,8 +483,9 @@ ThemeData buildAppTheme([Brightness brightness = Brightness.light]) {
       fillColor: p.card,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       hintStyle: text.bodyLarge?.copyWith(color: p.textMuted),
-      // 기본값은 한 줄이라 '초대 코드를 찾을 수 없어요…' 같은 안내가 잘린다.
-      errorMaxLines: 3,
+      // 기본값은 한 줄이라 '초대 코드를 찾을 수 없어요…' 같은 안내가 잘린다. 두 문장 안내는 문장마다 줄을 바꾸고,
+      // 320폭 화면에 글자 크기 2배면 가장 긴 할부 내용 안내가 여섯 줄이 된다(test/core/theme/error_lines_test.dart).
+      errorMaxLines: 6,
       border: fieldBorder(p.line),
       enabledBorder: fieldBorder(p.line),
       focusedBorder: fieldBorder(p.accent, 1.5),

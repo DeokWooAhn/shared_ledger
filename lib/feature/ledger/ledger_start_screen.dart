@@ -22,15 +22,15 @@ String? validateLedgerName(String? value) {
 String inviteCodeProblemMessage(InviteCodeProblem problem) => switch (problem) {
   InviteCodeProblem.empty => '초대 코드를 입력해 주세요.',
   InviteCodeProblem.malformed => '초대 코드를 다시 확인해 주세요.',
-  InviteCodeProblem.notFound => '초대 코드를 찾을 수 없어요. 코드를 다시 확인해 주세요.',
-  InviteCodeProblem.expired => '기간이 지난 초대 코드예요. 새 코드를 받아 주세요.',
-  InviteCodeProblem.unavailable => '이 가계부에는 더 들어갈 수 없어요. 초대한 사람에게 확인해 주세요.',
+  InviteCodeProblem.notFound => '초대 코드를 찾을 수 없어요.\n코드를 다시 확인해 주세요.',
+  InviteCodeProblem.expired => '기간이 지난 초대 코드예요.\n새 코드를 받아 주세요.',
+  InviteCodeProblem.unavailable => '이 가계부에는 더 들어갈 수 없어요.\n초대한 사람에게 확인해 주세요.',
 };
 
 String ledgerStartFailureMessage(LedgerStartFailure failure) =>
     switch (failure) {
-      LedgerStartFailure.create => '가계부를 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
-      LedgerStartFailure.join => '입장하지 못했어요. 잠시 후 다시 시도해 주세요.',
+      LedgerStartFailure.create => '가계부를 만들지 못했어요.\n잠시 후 다시 시도해 주세요.',
+      LedgerStartFailure.join => '입장하지 못했어요.\n잠시 후 다시 시도해 주세요.',
     };
 
 /// 만들기·입장 화면이 같이 쓰는 실패 알림. 스낵바로 알린 뒤 [LedgerStartNotifier.failureShown]으로 끈다.

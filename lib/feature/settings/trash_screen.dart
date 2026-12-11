@@ -18,14 +18,14 @@ import 'setting_list.dart';
 import 'trash_notifier.dart';
 
 String trashFailureMessage(TrashFailure failure) => switch (failure) {
-  TrashFailure.offline => '인터넷에 연결된 뒤에 다시 시도해 주세요. 휴지통은 연결돼 있을 때만 바꿀 수 있어요.',
+  TrashFailure.offline => '인터넷에 연결된 뒤에 다시 시도해 주세요.\n휴지통은 연결돼 있을 때만 바꿀 수 있어요.',
   TrashFailure.gone => '그사이 복원했거나 지운 항목이에요.',
-  TrashFailure.restore => '복원하지 못했어요. 잠시 후 다시 시도해 주세요.',
-  TrashFailure.purge => '지우지 못했어요. 잠시 후 다시 시도해 주세요.',
+  TrashFailure.restore => '복원하지 못했어요.\n잠시 후 다시 시도해 주세요.',
+  TrashFailure.purge => '지우지 못했어요.\n잠시 후 다시 시도해 주세요.',
 };
 
 String trashNoticeMessage(TrashNotice notice) => switch (notice) {
-  TrashNotice.restored => '복원했어요. 항목 목록과 합계에 다시 들어가요.',
+  TrashNotice.restored => '복원했어요.\n항목 목록과 합계에 다시 들어가요.',
   TrashNotice.purged => '삭제했어요.',
 };
 
@@ -73,7 +73,7 @@ class TrashScreen extends ConsumerWidget {
         switch (ledger) {
           AsyncData(:final value) => _TrashContent(items: value.trashed),
           AsyncError() => const SettingListMessage(
-            '휴지통을 불러오지 못했어요. 잠시 후 다시 열어 주세요.',
+            '휴지통을 불러오지 못했어요.\n잠시 후 다시 열어 주세요.',
           ),
           _ => const SettingListLoading(),
         },

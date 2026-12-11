@@ -10,8 +10,8 @@ import '../../domain/model/year_month.dart';
 import 'months_notifier.dart';
 
 String monthsFailureMessage(MonthsFailure failure) => switch (failure) {
-  MonthsFailure.addOffline => '연결되지 않아 새 달을 추가하지 못했어요. 연결된 뒤에 다시 해 주세요.',
-  MonthsFailure.add => '새 달을 추가하지 못했어요. 잠시 후 다시 시도해 주세요.',
+  MonthsFailure.addOffline => '연결되지 않아 새 달을 추가하지 못했어요.\n연결된 뒤에 다시 해 주세요.',
+  MonthsFailure.add => '새 달을 추가하지 못했어요.\n잠시 후 다시 시도해 주세요.',
 };
 
 /// 달 고르기 시트의 최대 폭. 넓은 화면에서는 이 폭으로 가운데 둔다.

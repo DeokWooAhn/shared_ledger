@@ -113,12 +113,12 @@ String memberPhotoFailureMessage(MemberPhotoFailure failure) =>
       MemberPhotoFailure.unconfirmed =>
         '사진이 바뀌었는지 아직 확인하지 못했어요.\n잠시 뒤 화면의 사진이 저절로 바뀔 수 있어요.',
       MemberPhotoFailure.changed => '그사이 가계부나 역할이 바뀌었어요.\n시트를 닫고 다시 열어 주세요.',
-      MemberPhotoFailure.tooLarge => '사진이 너무 커요. 다른 사진을 골라 주세요.',
-      MemberPhotoFailure.unreadable => '이 사진은 열 수 없어요. 다른 사진을 골라 주세요.',
+      MemberPhotoFailure.tooLarge => '사진이 너무 커요.\n다른 사진을 골라 주세요.',
+      MemberPhotoFailure.unreadable => '이 사진은 열 수 없어요.\n다른 사진을 골라 주세요.',
       MemberPhotoFailure.accessDenied =>
         '사진 보관함에 접근할 수 없어요.\n기기 설정에서 이 앱의 사진 접근을 허용했는지 확인해 주세요.',
-      MemberPhotoFailure.pickFailed => '사진을 고르지 못했어요. 다시 시도해 주세요.',
+      MemberPhotoFailure.pickFailed => '사진을 고르지 못했어요.\n다시 시도해 주세요.',
       MemberPhotoFailure.pickInterrupted =>
         '사진을 고르는 중에 앱이 다시 시작됐어요.\n사진을 다시 골라 주세요.',
-      MemberPhotoFailure.failed => '사진을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.',
+      MemberPhotoFailure.failed => '사진을 바꾸지 못했어요.\n잠시 후 다시 시도해 주세요.',
     };

@@ -112,7 +112,7 @@ String appThemeModeLabel(AppThemeMode mode) => switch (mode) {
 
 /// 앱 테마를 저장하지 못했을 때의 안내.
 String themeModeFailureMessage(ThemeModeFailure failure) => switch (failure) {
-  ThemeModeFailure.notSaved => '앱 테마를 저장하지 못했어요. 다시 시도해 주세요.',
+  ThemeModeFailure.notSaved => '앱 테마를 저장하지 못했어요.\n다시 시도해 주세요.',
 };
 
 /// '앱 테마' 줄. 라이트·다크·시스템 가운데 하나를 바로 고른다. 고르면 앱 전체에 바로 반영되고 이 기기에 저장된다.
@@ -213,8 +213,8 @@ class _ThemeModeRow extends ConsumerWidget {
 String leaveLedgerFailureMessage(LeaveLedgerFailure failure) =>
     switch (failure) {
       LeaveLedgerFailure.offline =>
-        '인터넷에 연결된 뒤에 다시 시도해 주세요. 가계부 나가기는 연결돼 있을 때만 돼요.',
-      LeaveLedgerFailure.failed => '가계부에서 나가지 못했어요. 잠시 후 다시 시도해 주세요.',
+        '인터넷에 연결된 뒤에 다시 시도해 주세요.\n가계부 나가기는 연결돼 있을 때만 돼요.',
+      LeaveLedgerFailure.failed => '가계부에서 나가지 못했어요.\n잠시 후 다시 시도해 주세요.',
     };
 
 /// 나간 뒤의 알림. 설정 탭은 사라지고 가계부 시작 화면(남은 가계부가 있으면 그 가계부)에서 보인다.

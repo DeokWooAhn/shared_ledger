@@ -166,7 +166,7 @@ void main() {
       expect(appThemeMode(tester), ThemeMode.light);
       expect(themeModeButton(tester).selected, {AppThemeMode.light});
       expect(find.byKey(const Key('theme-mode-failure')), findsOneWidget);
-      expect(findSentence('앱 테마를 저장하지 못했어요. 다시 시도해 주세요.'), findsOneWidget);
+      expect(findSentence('앱 테마를 저장하지 못했어요.\n다시 시도해 주세요.'), findsOneWidget);
     });
 
     testWidgets('저장을 기다리는 동안 맨 위로 스크롤해 줄이 사라져도 실패를 알린다', (tester) async {

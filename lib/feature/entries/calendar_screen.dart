@@ -976,8 +976,8 @@ class _AddMonthDialog extends StatelessWidget {
       content: Text(
         keepAll(
           templateCount > 0
-              ? '추가하면 이 달 가계부가 생기고, 고정 지출 $templateCount개도 함께 들어가요. 추가할까요?'
-              : '추가하면 이 달 가계부가 생겨서 홈·내역 탭에서도 볼 수 있어요. 추가할까요?',
+              ? '추가하면 이 달 가계부가 생기고, 고정 지출 $templateCount개도 함께 들어가요.\n추가할까요?'
+              : '추가하면 이 달 가계부가 생겨서 홈·내역 탭에서도 볼 수 있어요.\n추가할까요?',
         ),
       ),
       actions: [
@@ -1067,7 +1067,7 @@ class _CalendarFailed extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
           child: Text(
-            keepAll('이 달 항목을 불러오지 못했어요. 잠시 후 다시 열어 주세요.'),
+            keepAll('이 달 항목을 불러오지 못했어요.\n잠시 후 다시 열어 주세요.'),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),

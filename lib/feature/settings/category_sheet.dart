@@ -93,7 +93,7 @@ class _CategorySheetState extends ConsumerState<CategorySheet> {
         if (category != null && !category.hidden && usedByTemplates > 0)
           Text(
             keepAll(
-              '고정 지출 $usedByTemplates개가 이 분류를 써요. 숨겨도 그 고정 지출은 이 분류로 계속 만들어져요.',
+              '고정 지출 $usedByTemplates개가 이 분류를 써요.\n숨겨도 그 고정 지출은 이 분류로 계속 만들어져요.',
             ),
             key: const Key('category-used-note'),
             style: theme.textTheme.bodySmall,

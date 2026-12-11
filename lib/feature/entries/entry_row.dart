@@ -35,12 +35,12 @@ String entryDueDate(DateTime dueOn) =>
     : entryShortDate(dueOn);
 
 String entriesFailureMessage(EntriesFailure failure) => switch (failure) {
-  EntriesFailure.restoreOffline => '연결되지 않아 꺼내지 못했어요. 항목은 휴지통에 남아 있어요.',
+  EntriesFailure.restoreOffline => '연결되지 않아 꺼내지 못했어요.\n항목은 휴지통에 남아 있어요.',
   EntriesFailure.restoreGone => '그사이 휴지통에서 꺼냈거나 지운 항목이에요.',
-  EntriesFailure.restore => '꺼내지 못했어요. 잠시 후 다시 시도해 주세요.',
+  EntriesFailure.restore => '꺼내지 못했어요.\n잠시 후 다시 시도해 주세요.',
   EntriesFailure.addMonthOffline =>
-    '연결되지 않아 이 달 가계부를 만들지 못했어요. 연결된 뒤에 다시 해 주세요.',
-  EntriesFailure.addMonth => '이 달 가계부를 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
+    '연결되지 않아 이 달 가계부를 만들지 못했어요.\n연결된 뒤에 다시 해 주세요.',
+  EntriesFailure.addMonth => '이 달 가계부를 만들지 못했어요.\n잠시 후 다시 시도해 주세요.',
 };
 
 /// 항목의 자리. 모르는 자리 값(규칙이 owner·partner 말고는 막는다)은 관리자로 그린다.
@@ -73,13 +73,13 @@ Future<void> editEntryWithUndo(
           .restore(entry, month),
     ),
     FixedEntryStopped(:final template, :final months) => (
-      '${entryKindLabel(template.kind)}을 그만했어요. 다음 달부터 만들지 않아요.',
+      '${entryKindLabel(template.kind)}을 그만했어요.\n다음 달부터 만들지 않아요.',
       () => container
           .read(entriesNotifierProvider.notifier)
           .resumeFixed(template, months),
     ),
     InstallmentStopped(:final ledgerId, :final installment, :final months) => (
-      '할부를 그만했어요. 이 달부터 남은 회차를 휴지통에 넣었어요.',
+      '할부를 그만했어요.\n이 달부터 남은 회차를 휴지통에 넣었어요.',
       () => container
           .read(entriesNotifierProvider.notifier)
           .resumeInstallment(ledgerId, installment, months),

@@ -448,7 +448,7 @@ class _EntriesFailed extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
         child: Text(
-          keepAll('이 달 항목을 불러오지 못했어요. 잠시 후 다시 열어 주세요.'),
+          keepAll('이 달 항목을 불러오지 못했어요.\n잠시 후 다시 열어 주세요.'),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall,
         ),

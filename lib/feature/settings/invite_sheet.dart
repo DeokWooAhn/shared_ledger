@@ -108,7 +108,7 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
                   if (state.failed) ...[
                     const SizedBox(height: 12),
                     Text(
-                      keepAll('초대 코드를 만들지 못했어요. 잠시 후 다시 시도해 주세요.'),
+                      keepAll('초대 코드를 만들지 못했어요.\n잠시 후 다시 시도해 주세요.'),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.error,
                       ),

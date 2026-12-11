@@ -479,7 +479,7 @@ void main() {
         saveKey: const Key('profile-confirm'),
       );
       expect(
-        findSentence('인터넷에 연결된 뒤에 다시 시도해 주세요. 설정은 연결돼 있을 때만 바꿀 수 있어요.'),
+        findSentence('인터넷에 연결된 뒤에 다시 시도해 주세요.\n설정은 연결돼 있을 때만 바꿀 수 있어요.'),
         findsOneWidget,
       );
       expect(find.byType(ProfileSheet), findsOneWidget);
@@ -586,7 +586,7 @@ void main() {
             find.byKey(const Key('member-photo-failure')).evaluate().isNotEmpty,
       );
 
-      expect(findSentence('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.'), findsOneWidget);
+      expect(findSentence('이 사진은 열 수 없어요.\n다른 사진을 골라 주세요.'), findsOneWidget);
       expect(photos.saved, isEmpty);
     });
 
@@ -1009,7 +1009,7 @@ void main() {
       );
 
       expect(
-        findSentence('고정 지출 1개가 이 분류를 써요. 숨겨도 그 고정 지출은 이 분류로 계속 만들어져요.'),
+        findSentence('고정 지출 1개가 이 분류를 써요.\n숨겨도 그 고정 지출은 이 분류로 계속 만들어져요.'),
         findsOneWidget,
       );
     });

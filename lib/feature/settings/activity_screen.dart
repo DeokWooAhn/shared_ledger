@@ -76,7 +76,7 @@ class ActivityScreen extends ConsumerWidget {
           key: const Key('activity-failure'),
           content: Text(
             keepAll(switch (failure) {
-              ActivityFailure.loadMore => '더 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
+              ActivityFailure.loadMore => '더 불러오지 못했어요.\n잠시 후 다시 시도해 주세요.',
             }),
           ),
         ),
@@ -89,10 +89,10 @@ class ActivityScreen extends ConsumerWidget {
         switch (state.load) {
           ActivityLoad.loading => const SettingListLoading(),
           ActivityLoad.failed => const SettingListMessage(
-            '변경 기록을 불러오지 못했어요. 잠시 후 다시 열어 주세요.',
+            '변경 기록을 불러오지 못했어요.\n잠시 후 다시 열어 주세요.',
           ),
           ActivityLoad.ready when state.items.isEmpty =>
-            const SettingListMessage('아직 변경 기록이 없어요. 항목이나 설정을 바꾸면 여기에 남아요.'),
+            const SettingListMessage('아직 변경 기록이 없어요.\n항목이나 설정을 바꾸면 여기에 남아요.'),
           ActivityLoad.ready => _ActivityContent(
             state: state,
             onMore: notifier.loadMore,
