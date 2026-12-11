@@ -182,6 +182,10 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
   /// 값을 넣으면 다음 참여가 이 이유로 실패한다.
   JoinFailure? nextJoinFailure;
 
+  /// 이 횟수만큼 참여가 서버에 닿지 못한 것처럼 [JoinFailure.offline]으로 실패한다.
+  /// 실제 저장소처럼 가계부를 바꾸기 전(초대 코드를 읽을 때) 실패해서 아무것도 바뀌지 않는다.
+  int offlineJoins = 0;
+
   /// true면 다음 호출이 네트워크 오류처럼 [JoinLedgerException]이 아닌 오류로 실패한다.
   bool failNextCreate = false;
   bool failNextInvite = false;
@@ -314,6 +318,10 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     if (failNextJoin) {
       failNextJoin = false;
       _fail('joinWithInvite');
+    }
+    if (offlineJoins > 0) {
+      offlineJoins--;
+      throw const JoinLedgerException(JoinFailure.offline);
     }
     final failure = nextJoinFailure;
     nextJoinFailure = null;
