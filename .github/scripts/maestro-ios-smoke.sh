@@ -17,7 +17,24 @@ if [[ "${1:-}" == --flows ]]; then
   }
   trap collect_before_emulator_shutdown EXIT
   # CLI를 두 번 띄우면 워밍업 드라이버 종료와 새 XCTest 세션이 겹칠 수 있다.
-  bash scripts/maestro-smoke.sh --run ios "$IOS_SIMULATOR_UDID"
+  status=0
+  bash scripts/maestro-smoke.sh --run ios "$IOS_SIMULATOR_UDID" || status=$?
+  if (( status == 0 )); then
+    exit 0
+  fi
+  # 에뮬레이터가 다시 연결된 요청을 가끔 깨뜨려 Flow 하나가 실패한다(docs/maestro.md의 '실패한 Flow 다시 돌리기').
+  # 실패가 하나일 때만 그 Flow를 한 번 더 돌리고, 첫 결과는 그대로 둔다.
+  rerun=()
+  while IFS= read -r flow; do
+    rerun+=("$flow")
+  done < <(python3 .github/scripts/maestro_failed_flows.py "$output/results.xml" .maestro/flows || true)
+  if (( ${#rerun[@]} == 0 )); then
+    exit "$status"
+  fi
+  echo "::warning::iOS Maestro Flow가 실패해 한 번 더 실행합니다: ${rerun[*]}"
+  # 앞 CLI의 XCTest 드라이버가 내려갈 시간을 둔다. 스크립트 테스트만 줄인다.
+  sleep "${MAESTRO_RERUN_PAUSE_SECONDS:-15}"
+  MAESTRO_RESULT_DIR="$output/rerun" bash scripts/maestro-smoke.sh --run ios "$IOS_SIMULATOR_UDID" "${rerun[@]}"
   exit
 fi
 
