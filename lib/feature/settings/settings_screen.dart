@@ -172,17 +172,20 @@ class _ThemeModeRow extends ConsumerWidget {
           ),
           LayoutBuilder(
             builder: (context, constraints) {
-              // 선택지 이름(세 글자)과 선택 표식·안쪽 여백이 한 칸에 들어가는지 본다.
+              // 선택지 이름(세 글자)과 안쪽 여백이 한 칸에 들어가는지 본다.
               final segmentWidth =
                   constraints.maxWidth / AppThemeMode.values.length;
               // SegmentedButton은 선택지 이름을 테마의 labelLarge로 그리므로 그 글자 크기로 잰다.
               final fontSize = theme.textTheme.labelLarge?.fontSize ?? 16;
-              final needed = textScaler.scale(fontSize) * 3 + 56;
+              final needed = textScaler.scale(fontSize) * 3 + 30;
               return SegmentedButton<AppThemeMode>(
                 key: const Key('theme-mode'),
                 direction: segmentWidth < needed
                     ? Axis.vertical
                     : Axis.horizontal,
+                // 선택 표식(✓)은 한 칸에 26쯤을 더 써서 폭 384 아래 휴대폰에서 세로로 꺾였다(2026-12-11).
+                // 표식 대신 고른 칸의 글자를 굵게 해, 바탕색만으로 고른 것을 알리지 않는다.
+                showSelectedIcon: false,
                 style: const ButtonStyle(
                   minimumSize: WidgetStatePropertyAll(Size(48, 48)),
                 ),
@@ -193,6 +196,11 @@ class _ThemeModeRow extends ConsumerWidget {
                       label: Text(
                         appThemeModeLabel(mode),
                         key: Key('theme-mode-${mode.name}'),
+                        style: TextStyle(
+                          fontWeight: mode == state.mode
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                 ],

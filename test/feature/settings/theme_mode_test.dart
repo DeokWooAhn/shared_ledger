@@ -216,7 +216,7 @@ void main() {
       await scrollTo(tester, themeModeKey(AppThemeMode.dark));
 
       expect(themeModeButton(tester).direction, Axis.horizontal);
-      expect(themeModeButton(tester).showSelectedIcon, isTrue);
+      expect(themeModeButton(tester).showSelectedIcon, isFalse);
       for (final mode in AppThemeMode.values) {
         final segment = find.ancestor(
           of: find.byKey(themeModeKey(mode)),
@@ -226,14 +226,16 @@ void main() {
       }
     });
 
-    testWidgets('폭 375에서도 선택된 \'시스템\'이 두 줄로 꺾이지 않는다', (tester) async {
+    // 갤럭시처럼 폭이 384보다 좁은 휴대폰에서 선택지가 세로로 꺾였다(2026-12-11).
+    testWidgets('폭 320에서도 한 줄에 두고, 선택된 \'시스템\'이 두 줄로 꺾이지 않는다', (tester) async {
       await pumpSettings(
         tester,
         themeMode: FakeThemeModeRepository(AppThemeMode.system),
-        size: const Size(375, 667),
+        size: const Size(320, 640),
       );
       await scrollTo(tester, themeModeKey(AppThemeMode.system));
       expect(themeModeButton(tester).selected, {AppThemeMode.system});
+      expect(themeModeButton(tester).direction, Axis.horizontal);
 
       // 그려진 글자 높이를 같은 글자를 폭 제한 없이 한 줄로 잰 높이와 비교한다. 두 줄이면 더 높다.
       final paragraph = tester.renderObject<RenderParagraph>(
@@ -246,6 +248,20 @@ void main() {
       )..layout();
       addTearDown(oneLine.dispose);
       expect(paragraph.size.height, oneLine.height);
+    });
+
+    testWidgets('고른 선택지는 바탕색만이 아니라 굵은 글자로도 알린다', (tester) async {
+      await pumpSettings(
+        tester,
+        themeMode: FakeThemeModeRepository(AppThemeMode.dark),
+      );
+      await scrollTo(tester, themeModeKey(AppThemeMode.dark));
+
+      FontWeight? weightOf(AppThemeMode mode) =>
+          tester.widget<Text>(find.byKey(themeModeKey(mode))).style?.fontWeight;
+      expect(weightOf(AppThemeMode.dark), FontWeight.w800);
+      expect(weightOf(AppThemeMode.light), FontWeight.w500);
+      expect(weightOf(AppThemeMode.system), FontWeight.w500);
     });
 
     testWidgets('좁은 화면에 글자가 크면 선택지를 위아래로 놓고 고를 수 있다', (tester) async {
