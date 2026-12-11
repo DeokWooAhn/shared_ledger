@@ -33,7 +33,10 @@ final pushUseCasesProvider = Provider<PushUseCases>(
 );
 
 final ledgerUseCasesProvider = Provider<LedgerUseCases>(
-  (ref) => LedgerUseCases(ref.watch(ledgerRepositoryProvider)),
+  (ref) => LedgerUseCases(
+    ref.watch(ledgerRepositoryProvider),
+    ref.watch(settingsRepositoryProvider),
+  ),
 );
 
 final settingsUseCasesProvider = Provider<SettingsUseCases>(

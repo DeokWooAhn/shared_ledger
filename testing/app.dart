@@ -101,6 +101,15 @@ Future<void> openTab(WidgetTester tester, HomeTab tab) async {
   await settle(tester);
 }
 
+/// 닉네임 화면에서 [name]을 적고 저장해 가계부 시작(초대 코드를 들고 있으면 입장 화면)으로 넘어간다.
+/// 가계부가 없는 채로 로그인하면 이 화면부터 나온다.
+Future<void> saveNickname(WidgetTester tester, [String name = '하늘']) async {
+  await tester.enterText(find.byKey(const Key('nickname-field')), name);
+  await tester.tap(find.byKey(const Key('nickname-save')));
+  // 닉네임 화면이 다음 화면으로 바뀌는 전환이 끝날 때까지 그린다. 덜 끝나면 두 화면이 함께 보인다.
+  await settleRoute(tester);
+}
+
 /// 가계부 시작 화면에서 [key]의 길(만들기·입장)을 눌러 그 화면을 연다.
 Future<void> openStartPath(WidgetTester tester, Key key) async {
   await tester.tap(find.byKey(key));

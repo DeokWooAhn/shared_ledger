@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/domain/model/member.dart';
+import 'package:shared_ledger/domain/model/name_problem.dart';
 
 void main() {
   test('내 이름표 이름은 로그인 이름의 앞뒤 공백을 빼고 10자까지, 없으면 나', () {
@@ -8,6 +9,54 @@ void main() {
     expect(ownerMemberName('가나다라마바사아자 차카'), '가나다라마바사아자');
     expect(ownerMemberName(null), '나');
     expect(ownerMemberName('   '), '나');
+  });
+
+  test('닉네임 칸에 미리 채울 이름은 내 이름표 이름과 같게 자르고, 없으면 비운다', () {
+    expect(suggestedNickname(' 하늘 '), '하늘');
+    expect(suggestedNickname('가나다라마바사아자차카'), '가나다라마바사아자차');
+    expect(suggestedNickname('가나다라마바사아자 차카'), '가나다라마바사아자');
+    // '나'로 채우지 않는다.
+    expect(suggestedNickname(null), '');
+    expect(suggestedNickname('   '), '');
+  });
+
+  test('미리 채울 이름은 저장 검사처럼 UTF-16 단위로 10까지 자르고, 이모지를 반으로 가르지 않는다', () {
+    // 이모지 하나는 UTF-16 두 단위다. 6개(12단위)면 5개만 남는다.
+    expect(suggestedNickname('😀' * 6), '😀' * 5);
+    // 9단위 뒤의 이모지는 반만 들어갈 수 없어 통째로 뺀다.
+    expect(suggestedNickname('가나다라마바사아자😀차'), '가나다라마바사아자');
+    expect(suggestedNickname('하늘😀바다😀구름😀별'), '하늘😀바다😀구름');
+    for (final name in [
+      '😀' * 6,
+      '가나다라마바사아자😀차',
+      '하늘😀바다😀구름😀별',
+      '가나다라마바사아자차카',
+    ]) {
+      final suggested = suggestedNickname(name);
+      expect(
+        nameProblemOf(suggested, maxLength: memberNameMaxLength),
+        isNull,
+        reason: '$name → $suggested',
+      );
+      // 짝을 잃은 서로게이트(U+D800~U+DFFF)가 남지 않는다.
+      expect(
+        suggested.runes.where((rune) => rune >= 0xD800 && rune <= 0xDFFF),
+        isEmpty,
+      );
+    }
+  });
+
+  test('두 사람을 나란히 보여 줄 때는 내 자리를 앞에 둔다', () {
+    expect(slotsMineFirst(MemberSlot.owner), [
+      MemberSlot.owner,
+      MemberSlot.partner,
+    ]);
+    expect(slotsMineFirst(MemberSlot.partner), [
+      MemberSlot.partner,
+      MemberSlot.owner,
+    ]);
+    // 내 자리를 모르면(구성원이 아님) 관리자 자리부터.
+    expect(slotsMineFirst(null), [MemberSlot.owner, MemberSlot.partner]);
   });
 
   test('동그라미에는 이름의 첫 글자를 보여준다', () {

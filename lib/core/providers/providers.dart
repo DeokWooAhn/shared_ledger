@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/budget/month_summary.dart';
@@ -51,11 +52,73 @@ class DeletingAccountNotifier extends Notifier<bool> {
   void end() => state = false;
 }
 
+/// 닉네임 화면을 거칠지 정하는 이번 로그인의 기록([nicknameSessionProvider]).
+@immutable
+class NicknameSession {
+  const NicknameSession({this.nickname, this.hadLedger = false});
+
+  /// 이번 로그인에서 닉네임 화면에서 정한 이름(앞뒤 공백을 뺀 것). 정하지 않았으면 null.
+  ///
+  /// 표시 이름 변경이 로그인 사용자 흐름으로 늦게 와도, 초대 코드로 들어갈 때 이 이름을 먼저 쓴다(`LedgerStartNotifier.join`).
+  final String? nickname;
+
+  /// 이번 로그인에서 가계부 목록이 한 번이라도 비어 있지 않았는지. 그 뒤 가계부에서 모두 나가도 닉네임 화면을 다시 거치지 않는다.
+  final bool hadLedger;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NicknameSession &&
+      other.nickname == nickname &&
+      other.hadLedger == hadLedger;
+
+  @override
+  int get hashCode => Object.hash(nickname, hadLedger);
+}
+
+/// 닉네임 화면을 거칠지 정하는 이번 로그인의 기록. 닉네임 화면의 Notifier가 저장에 성공하면 정한 이름을 적는다.
+///
+/// 가계부 없이 들어온 사람만 가계부 시작 전에 닉네임 화면을 거친다(router.dart의 `AppGate.needsNickname`).
+/// 가계부를 가졌던 사람이 나가거나 탈퇴하지 못해 가계부가 없어지면 닉네임 화면 없이 가계부 시작으로 간다.
+/// 기기에 저장하지 않아서, 가계부가 없는 채로 앱을 다시 켜면 닉네임 화면이 다시 나온다(전에 정한 이름이 미리 채워진다).
+/// 로그인한 사람이 바뀌면 처음으로 돌아간다([DeletingAccountNotifier]와 같다).
+final nicknameSessionProvider =
+    NotifierProvider<NicknameSessionNotifier, NicknameSession>(
+      NicknameSessionNotifier.new,
+    );
+
+/// 이번 로그인에서 정한 닉네임과 가계부를 가졌던 적이 있는지를 적는다.
+class NicknameSessionNotifier extends Notifier<NicknameSession> {
+  @override
+  NicknameSession build() {
+    ref.watch(authUserProvider.select((user) => user.value?.uid));
+    // 받아 온 목록(AsyncData)만 본다. 다시 읽는 동안 남아 있는 이전 사람의 목록으로 판단하지 않는다.
+    bool hasLedger(AsyncValue<List<Ledger>> ledgers) => switch (ledgers) {
+      AsyncData(:final value) => value.isNotEmpty,
+      AsyncLoading() || AsyncError() => false,
+    };
+    ref.listen(myLedgersProvider, (_, next) {
+      if (!state.hadLedger && hasLedger(next)) {
+        state = NicknameSession(nickname: state.nickname, hadLedger: true);
+      }
+    });
+    return NicknameSession(hadLedger: hasLedger(ref.read(myLedgersProvider)));
+  }
+
+  /// 닉네임을 [name]으로 정했다. 화면 이동 규칙이 가계부 시작(초대 코드를 들고 있으면 입장 화면)으로 옮긴다.
+  void chosen(String name) => state = NicknameSession(
+    nickname: name.trim(),
+    hadLedger: state.hadLedger,
+  );
+}
+
 /// 내가 속한 가계부 목록. 로그아웃 상태면 빈 목록.
+///
+/// 로그인한 사람(uid)이 바뀔 때만 다시 구독한다. 같은 계정의 표시 이름이 바뀐 것으로 다시 읽으면
+/// 그동안 불러오는 중이 되어 만들기·입장 화면에 쓰던 입력이 사라진다.
 final myLedgersProvider = StreamProvider<List<Ledger>>((ref) {
-  final user = ref.watch(authUserProvider).value;
-  if (user == null) return Stream.value(const []);
-  return ref.watch(ledgerUseCasesProvider).watchMyLedgers(user.uid);
+  final uid = ref.watch(authUserProvider.select((user) => user.value?.uid));
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(ledgerUseCasesProvider).watchMyLedgers(uid);
 });
 
 /// 지금 보고 있는 가계부. 고르는 규칙은 `SelectCurrentLedgerUseCase`(먼저 만든 것)다.
@@ -72,6 +135,15 @@ final myRoleProvider = Provider<MemberRole?>((ref) {
   final uid = ref.watch(authUserProvider.select((user) => user.value?.uid));
   final ledger = ref.watch(currentLedgerProvider);
   return uid == null ? null : ledger?.roleOf(uid);
+});
+
+/// 지금 가계부에서 내 이름표 자리. 로그아웃했거나 가계부가 없거나 구성원이 아니면 null.
+///
+/// 두 사람을 나란히 보여 줄 때 내 자리를 앞에 두는 데 쓴다(`slotsMineFirst`).
+final mySlotProvider = Provider<MemberSlot?>((ref) {
+  final uid = ref.watch(authUserProvider.select((user) => user.value?.uid));
+  final ledger = ref.watch(currentLedgerProvider);
+  return uid == null ? null : ledger?.slotOf(uid);
 });
 
 /// 지금 가계부의 이름표 두 장. 가계부가 없으면 빈 목록.

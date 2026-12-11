@@ -86,7 +86,7 @@ class FirestoreLedgerRepository implements LedgerRepository {
   }
 
   @override
-  Future<void> joinWithInvite({
+  Future<String> joinWithInvite({
     required String code,
     required String uid,
   }) async {
@@ -109,10 +109,11 @@ class FirestoreLedgerRepository implements LedgerRepository {
     if (invite.isExpiredAt(_now())) {
       throw const JoinLedgerException(JoinFailure.expired);
     }
+    final doc = _ledgers.doc(invite.ledgerId);
     try {
-      await _ledgers
-          .doc(invite.ledgerId)
-          .update(joinLedgerUpdate(uid: uid, role: invite.role, code: code));
+      await doc.update(
+        joinLedgerUpdate(uid: uid, role: invite.role, code: code),
+      );
     } on FirebaseException catch (e) {
       // 참여 전에는 가계부를 읽을 수 없어 자리가 남았는지 미리 알 수 없다.
       // 규칙이 거부하거나 가계부가 없으면 들어갈 자리가 없는 것으로 안내한다.
@@ -121,6 +122,25 @@ class FirestoreLedgerRepository implements LedgerRepository {
       }
       rethrow;
     }
+    return doc.id;
+  }
+
+  @override
+  Future<MemberSlot?> mySlotIn({
+    required String ledgerId,
+    required String uid,
+  }) async {
+    final doc = _ledgers.doc(ledgerId);
+    final Map<String, dynamic>? data;
+    try {
+      data = (await doc.get()).data();
+    } on FirebaseException {
+      // 참여한 뒤 이름표를 바꿀 자리를 찾을 때만 쓴다. 참여는 이미 끝났고 이름표는 설정 탭에서 바꿀 수 있어서,
+      // 읽지 못하면(연결 없음·그사이 나가 거부됨 등) 이름표를 건드리지 않도록 null로 넘긴다.
+      return null;
+    }
+    // 관리자를 넘겨받았을 수도 있어 관리자 자리의 반대편으로 짐작하지 않고 내 역할로 자리를 찾는다.
+    return data == null ? null : ledgerFromFirestore(doc.id, data).slotOf(uid);
   }
 
   @override

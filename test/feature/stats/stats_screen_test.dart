@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_ledger/core/theme/app_theme.dart';
 import 'package:shared_ledger/core/widget/month_picker_sheet.dart';
 import 'package:shared_ledger/core/widget/summary_parts.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
@@ -361,6 +362,54 @@ void main() {
     expect(find.byKey(const Key('spending-donut')), findsNothing);
     expect(find.byKey(const Key('member-section')), findsNothing);
     expect(find.byKey(const Key('payment-section')), findsNothing);
+  });
+
+  testWidgets('구성원별 고정 지출은 내 자리를 앞에 두고, 막대 색은 자리마다 그대로다', (tester) async {
+    // 초대로 들어온 사람(partner 자리)으로 본다. 관리자 300,000원, 나 100,000원.
+    PlannedExpense planned(String id, String memberId, int amount) =>
+        PlannedExpense(
+          id: id,
+          categoryId: 'c-spending',
+          memberId: memberId,
+          title: id,
+          paymentMethodId: 'p-account',
+          amount: amount,
+        );
+    await pumpStats(
+      tester,
+      ledger: ledgerWith({october}, myRole: MemberRole.editor),
+      months: {
+        october: MonthLedger(
+          plannedExpenses: [
+            planned('관리자 몫', 'owner', 300000),
+            planned('내 몫', 'partner', 100000),
+          ],
+        ),
+      },
+    );
+    await tester.pumpAndSettle();
+
+    final mine = tester.getCenter(find.byKey(const Key('member-partner')));
+    final theirs = tester.getCenter(find.byKey(const Key('member-owner')));
+    expect(mine.dx, lessThan(theirs.dx));
+
+    final parts = find.descendant(
+      of: find.byKey(const Key('member-split')),
+      matching: find.byType(DecoratedBox),
+    );
+    expect(parts, findsNWidgets(2));
+    final first = tester.getRect(parts.first);
+    final last = tester.getRect(parts.last);
+    expect(first.left, lessThan(last.left));
+    expect(first.width / last.width, closeTo(100000 / 300000, 0.05));
+    Color? colorOf(Finder part) =>
+        switch (tester.widget<DecoratedBox>(part).decoration) {
+          final BoxDecoration decoration => decoration.color,
+          _ => null,
+        };
+    final colors = tester.element(parts.first).appColors;
+    expect(colorOf(parts.first), colors.sea);
+    expect(colorOf(parts.last), colors.sky);
   });
 
   testWidgets('달 목록을 모으지 못한 옛 가계부의 보기 전용도 기간의 달을 읽어 모은 돈을 본다', (tester) async {
