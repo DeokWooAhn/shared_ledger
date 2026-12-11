@@ -11,6 +11,30 @@ String ownerMemberName(String? displayName) {
   return String.fromCharCodes(name.runes.take(memberNameMaxLength)).trim();
 }
 
+/// 닉네임 칸에 미리 채울 이름. 로그인 이름을 [memberNameMaxLength]자로 자르고, 없으면 빈 문자열.
+///
+/// 저장 검사(`nameProblemOf`)처럼 UTF-16 단위로 세어 자르므로 미리 채운 이름은 그대로 저장할 수 있다.
+/// 이모지처럼 두 단위인 글자는 반으로 가르지 않고 통째로 뺀다.
+/// 참여한 뒤 내 이름표에 쓸 이름도 이것으로 자른다(`JoinLedgerUseCase`).
+String suggestedNickname(String? displayName) {
+  final name = displayName?.trim() ?? '';
+  final kept = StringBuffer();
+  for (final rune in name.runes) {
+    final char = String.fromCharCode(rune);
+    if (kept.length + char.length > memberNameMaxLength) break;
+    kept.write(char);
+  }
+  return kept.toString().trim();
+}
+
+/// 두 사람을 나란히 보여 줄 순서. 내 자리([mine])를 앞에 둔다. 내 자리를 모르면(구성원이 아님) 관리자 자리부터.
+///
+/// 입력 화면의 '누가' 칸과 통계의 구성원별 고정 지출이 쓴다.
+List<MemberSlot> slotsMineFirst(MemberSlot? mine) => switch (mine) {
+  final mine? => [mine, mine.other],
+  null => MemberSlot.values,
+};
+
 /// 가계부의 두 사람 자리. Firestore 이름표 문서 id(`members/owner`, `members/partner`)와 같다.
 ///
 /// 항목의 '누가'는 이 자리로 적는다. 상대가 초대로 들어오기 전에도 상대 몫을 적을 수 있고,

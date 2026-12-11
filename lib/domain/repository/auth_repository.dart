@@ -17,7 +17,13 @@ class AccountDeletionException implements Exception {
 
 /// 로그인·로그아웃·탈퇴. 화면은 이 인터페이스만 알고, 테스트에서는 가짜로 바꾼다.
 abstract interface class AuthRepository {
+  /// 로그인한 사용자. 로그인·로그아웃과 [updateDisplayName]으로 표시 이름이 바뀔 때마다 새 값을 보낸다.
   Stream<AuthUser?> authStateChanges();
+
+  /// 로그인한 계정의 표시 이름을 [name](앞뒤 공백을 뺀 것)으로 바꾼다. 닉네임 화면에서 정한 이름이다.
+  ///
+  /// 바꾸면 [authStateChanges]가 새 이름의 사용자를 보낸다. 로그인하지 않았으면 [StateError]를 던진다.
+  Future<void> updateDisplayName(String name);
 
   /// 로그인했으면 true, 사용자가 취소했으면 false.
   Future<bool> signInWithGoogle();

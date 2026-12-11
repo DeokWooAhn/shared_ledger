@@ -174,12 +174,18 @@ class _StatsBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final members = ref.watch(membersProvider).value ?? const [];
+    final memberOrder = slotsMineFirst(ref.watch(mySlotProvider));
     final income = _IncomeCard(stats: stats, drawn: drawn);
     final saved = _SavedCard(stats: stats, drawn: drawn);
     final rest = [
       _SpendingCard(stats: stats, drawn: drawn),
       if (MemberSlot.values.any((slot) => stats.plannedOf(slot) > 0))
-        _MemberSection(stats: stats, members: members, drawn: drawn),
+        _MemberSection(
+          stats: stats,
+          members: members,
+          order: memberOrder,
+          drawn: drawn,
+        ),
       if (stats.payments.isNotEmpty)
         _PaymentSection(
           payments: stats.payments,
@@ -945,11 +951,15 @@ class _MemberSection extends StatelessWidget {
   const _MemberSection({
     required this.stats,
     required this.members,
+    required this.order,
     required this.drawn,
   });
 
   final Statistics stats;
   final List<Member> members;
+
+  /// 두 사람을 보여 줄 순서. 내 자리가 앞이다(`slotsMineFirst`).
+  final List<MemberSlot> order;
   final Animation<double> drawn;
 
   @override
@@ -973,15 +983,17 @@ class _MemberSection extends StatelessWidget {
                 ),
               ),
               child: _MemberSplit(
-                owner: stats.plannedOf(MemberSlot.owner),
-                partner: stats.plannedOf(MemberSlot.partner),
+                first: stats.plannedOf(order.first),
+                firstColor: _memberColor(context, order.first),
+                second: stats.plannedOf(order.last),
+                secondColor: _memberColor(context, order.last),
               ),
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               spacing: 16,
               children: [
-                for (final slot in MemberSlot.values)
+                for (final slot in order)
                   Flexible(
                     child: _MemberTotal(
                       key: Key('member-${slot.name}'),
@@ -1094,19 +1106,31 @@ class _SavingPill extends StatelessWidget {
   }
 }
 
-/// 두 사람의 고정 지출을 한 막대에 나눠 그린다. 관리자는 진하게, 상대는 흐리게.
-class _MemberSplit extends StatelessWidget {
-  const _MemberSplit({required this.owner, required this.partner});
+/// 구성원 자리의 막대·점 색. 관리자 자리는 진하게, 상대 자리는 흐리게. 보여 주는 순서와 상관없이 자리마다 같다.
+Color _memberColor(BuildContext context, MemberSlot slot) => switch (slot) {
+  MemberSlot.owner => context.appColors.sky,
+  MemberSlot.partner => context.appColors.sea,
+};
 
-  final int owner;
-  final int partner;
+/// 두 사람의 고정 지출을 한 막대에 나눠 그린다. 앞([first])이 시작 쪽이고 색은 자리별이다([_memberColor]).
+class _MemberSplit extends StatelessWidget {
+  const _MemberSplit({
+    required this.first,
+    required this.firstColor,
+    required this.second,
+    required this.secondColor,
+  });
+
+  final int first;
+  final Color firstColor;
+  final int second;
+  final Color secondColor;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
     const round = Radius.circular(5);
     Widget part(int amount, Color color, {required bool start}) {
-      final alone = owner == 0 || partner == 0;
+      final alone = first == 0 || second == 0;
       return Expanded(
         flex: amount,
         child: DecoratedBox(
@@ -1127,10 +1151,10 @@ class _MemberSplit extends StatelessWidget {
         height: 10,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: owner > 0 && partner > 0 ? 3 : 0,
+          spacing: first > 0 && second > 0 ? 3 : 0,
           children: [
-            if (owner > 0) part(owner, colors.sky, start: true),
-            if (partner > 0) part(partner, colors.sea, start: false),
+            if (first > 0) part(first, firstColor, start: true),
+            if (second > 0) part(second, secondColor, start: false),
           ],
         ),
       ),
@@ -1149,10 +1173,7 @@ class _MemberTotal extends StatelessWidget {
     final style = Theme.of(
       context,
     ).textTheme.bodyMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w700);
-    final barColor = switch (member.slot) {
-      MemberSlot.owner => context.appColors.sky,
-      MemberSlot.partner => context.appColors.sea,
-    };
+    final barColor = _memberColor(context, member.slot);
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 8,

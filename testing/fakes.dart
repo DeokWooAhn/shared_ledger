@@ -76,10 +76,44 @@ class FakeAuthRepository implements AuthRepository {
   Future<void>? holdDelete;
   bool _reauthenticated = false;
 
+  /// 바꾼 표시 이름 기록(앞뒤 공백을 뺀 것).
+  final displayNames = <String>[];
+
+  /// true면 다음 표시 이름 바꾸기가 오류로 실패한다.
+  bool failNextDisplayName = false;
+
+  /// 값을 넣으면 표시 이름 바꾸기는 바로 끝나고, 새 이름의 사용자는 이것이 끝난 뒤에야 [authStateChanges]로 보낸다.
+  /// 실제 기기에서 저장이 끝난 뒤 로그인 사용자 흐름이 늦게 오는 순서를 흉내 낸다.
+  Future<void>? holdDisplayNameEvent;
+
   @override
   Stream<AuthUser?> authStateChanges() async* {
     yield _user;
     yield* _changes.stream;
+  }
+
+  /// 실제처럼 로그인하지 않았으면 [StateError]이고, 바꾸면 새 이름의 사용자를 [authStateChanges]로 보낸다.
+  @override
+  Future<void> updateDisplayName(String name) async {
+    final user = _user;
+    if (user == null) throw StateError('로그인하지 않아 이름을 바꿀 계정이 없다');
+    if (failNextDisplayName) {
+      failNextDisplayName = false;
+      throw FakeFailure('updateDisplayName failed');
+    }
+    displayNames.add(name.trim());
+    final renamed = AuthUser(
+      uid: user.uid,
+      displayName: name.trim(),
+      email: user.email,
+      signInMethod: user.signInMethod,
+    );
+    final hold = holdDisplayNameEvent;
+    if (hold == null) {
+      _set(renamed);
+    } else {
+      unawaited(hold.then((_) => _set(renamed)));
+    }
   }
 
   @override
@@ -190,6 +224,15 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
   bool failNextCreate = false;
   bool failNextInvite = false;
   bool failNextJoin = false;
+
+  /// 내 이름표 자리를 물은 기록([mySlotIn]).
+  final slotReads = <({String ledgerId, String uid})>[];
+
+  /// true면 다음 자리 묻기가 가계부를 읽지 못한 것처럼(연결 없음 등) null을 돌려준다.
+  bool failNextSlotRead = false;
+
+  /// 값을 넣으면 다음 자리 묻기가 읽기 전에 이것을 한 번 부른다. 참여한 사이 관리자가 나간 것처럼 흉내 낼 때 쓴다.
+  Future<void> Function()? beforeNextSlotRead;
 
   /// 가계부 이름을 바꾼 기록.
   final renames = <({String ledgerId, String name})>[];
@@ -309,8 +352,9 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     );
   }
 
+  /// 실제 저장소처럼 들어간 가계부 id만 돌려준다. 내 자리는 [mySlotIn]으로 묻는다.
   @override
-  Future<void> joinWithInvite({
+  Future<String> joinWithInvite({
     required String code,
     required String uid,
   }) async {
@@ -342,6 +386,25 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
       _ledgers.add(joined);
     }
     _changes.add(null);
+    return joined.id;
+  }
+
+  /// 실제 저장소처럼 지금 가계부 문서에서 [Ledger.slotOf]로 자리를 찾는다. 가계부가 없거나 구성원이 아니면 null,
+  /// [failNextSlotRead]면 읽지 못한 것처럼 null이다. [beforeNextSlotRead]가 있으면 읽기 전에 한 번 부른다.
+  @override
+  Future<MemberSlot?> mySlotIn({
+    required String ledgerId,
+    required String uid,
+  }) async {
+    final before = beforeNextSlotRead;
+    beforeNextSlotRead = null;
+    if (before != null) await before();
+    slotReads.add((ledgerId: ledgerId, uid: uid));
+    if (failNextSlotRead) {
+      failNextSlotRead = false;
+      return null;
+    }
+    return _ledgers.where((l) => l.id == ledgerId).firstOrNull?.slotOf(uid);
   }
 
   @override

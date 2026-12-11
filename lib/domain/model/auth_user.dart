@@ -16,4 +16,16 @@ class AuthUser {
 
   /// 로그인에 쓴 방법. 모르는 제공자면 null.
   final SignInMethod? signInMethod;
+
+  // 로그인 사용자 흐름은 표시 이름을 바꿀 때도 값을 다시 보낸다. 같은 값이면 같은 사용자로 본다.
+  @override
+  bool operator ==(Object other) =>
+      other is AuthUser &&
+      other.uid == uid &&
+      other.displayName == displayName &&
+      other.email == email &&
+      other.signInMethod == signInMethod;
+
+  @override
+  int get hashCode => Object.hash(uid, displayName, email, signInMethod);
 }

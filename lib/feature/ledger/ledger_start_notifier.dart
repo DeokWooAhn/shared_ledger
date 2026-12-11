@@ -53,6 +53,7 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
 
   /// 나를 관리자로 하는 가계부를 처음 쓸 달 [firstMonth]와 함께 만든다. 이름 검사는 화면의 폼이 끝낸 뒤 부른다.
   /// 이름 정리와 이름표의 내 이름은 `CreateLedgerUseCase`가 정한다.
+  /// 입장([join])처럼 이번 로그인에서 정한 닉네임을 먼저 쓰고, 없으면 로그인 계정의 표시 이름을 쓴다.
   Future<void> create(String name, {required YearMonth firstMonth}) async {
     final user = ref.read(authUserProvider).value;
     if (state.busy || user == null) return;
@@ -63,7 +64,12 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
     try {
       await ref
           .read(ledgerUseCasesProvider)
-          .createLedger(name: name, owner: user, firstMonth: firstMonth);
+          .createLedger(
+            name: name,
+            owner: user,
+            firstMonth: firstMonth,
+            memberName: ref.read(nicknameSessionProvider).nickname,
+          );
       if (!ref.mounted) return;
       state = LedgerStartState(codeProblem: state.codeProblem);
     } on Exception catch (e) {
@@ -80,9 +86,11 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
   /// 예상하지 못한 오류는 [LedgerStartState.failure]로 알린다.
   ///
   /// 모양이 다른 코드는 서버에 묻지 않고 바로 알린다([inviteCodeProblemOf]).
+  /// 들어가면 내 이름표를 이번 로그인에서 닉네임 화면에서 정한 이름으로 바꾼다(`JoinLedgerUseCase`).
+  /// 표시 이름 변경이 로그인 사용자 흐름으로 아직 오지 않았을 수 있어 정한 이름을 먼저 쓰고, 없으면 로그인 계정의 표시 이름을 쓴다.
   Future<void> join(String input) async {
-    final uid = ref.read(authUserProvider).value?.uid;
-    if (state.busy || uid == null) return;
+    final user = ref.read(authUserProvider).value;
+    if (state.busy || user == null) return;
     final problem = inviteCodeProblemOf(input);
     if (problem != null) {
       state = LedgerStartState(codeProblem: problem);
@@ -92,7 +100,12 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
     try {
       final refused = await ref
           .read(ledgerUseCasesProvider)
-          .joinLedger(input: input, uid: uid);
+          .joinLedger(
+            input: input,
+            uid: user.uid,
+            memberName:
+                ref.read(nicknameSessionProvider).nickname ?? user.displayName,
+          );
       if (!ref.mounted) return;
       state = LedgerStartState(codeProblem: refused);
     } on Exception catch (e) {
