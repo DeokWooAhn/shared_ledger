@@ -49,6 +49,18 @@ abstract interface class SettingsRepository {
     required String uid,
   });
 
+  /// 가계부에 들어간 뒤 내 자리([slot]) 이름표를 닉네임 [name]으로 바꾼다. 바꿨으면 true.
+  ///
+  /// 이름표를 마지막으로 고친 사람이 이미 [uid](나)면 바꾸지 않고 false를 돌려준다. 참여한 뒤 이 쓰기가 늦게 닿는 사이
+  /// 설정 탭에서 직접 바꾼 이름(이나 사진)을 닉네임으로 덮지 않으려는 것이다. 확인과 쓰기는 한 트랜잭션이다.
+  /// 그 밖에는 [renameMember]와 같다(이름표가 없으면 만들고, 변경 기록을 남긴다).
+  Future<bool> nameJoinedSlot({
+    required String ledgerId,
+    required MemberSlot slot,
+    required String name,
+    required String uid,
+  });
+
   /// 분류를 더하고 id를 돌려준다. [order]는 보여줄 순서로, 맨 뒤에 붙이려면 지금 분류 개수를 넘긴다.
   Future<String> addCategory({
     required String ledgerId,

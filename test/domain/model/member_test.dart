@@ -59,6 +59,12 @@ void main() {
     expect(slotsMineFirst(null), [MemberSlot.owner, MemberSlot.partner]);
   });
 
+  test('내 자리를 앞에 둔 목록은 바꿀 수 없다', () {
+    for (final mine in [...MemberSlot.values, null]) {
+      expect(() => slotsMineFirst(mine).clear(), throwsUnsupportedError);
+    }
+  });
+
   test('동그라미에는 이름의 첫 글자를 보여준다', () {
     expect(const Member(slot: MemberSlot.owner, name: ' 하늘').initial, '하');
     expect(const Member(slot: MemberSlot.partner, name: '😀바다').initial, '😀');

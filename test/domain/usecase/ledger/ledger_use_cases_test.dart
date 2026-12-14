@@ -167,6 +167,38 @@ void main() {
       expect(settings.renamedMembers.single.ledgerId, 'l-handed');
     });
 
+    test('자리를 읽는 사이 설정에서 내 이름표를 먼저 바꿨으면 닉네임으로 덮지 않고, 참여는 성공한다', () async {
+      final settings = FakeSettingsRepository();
+      final ledgers = FakeLedgerRepository()
+        ..joinable['ABCDEFGH23'] = (
+          ledger: const Ledger(
+            id: 'l-joined',
+            name: '들어갈 가계부',
+            ownerUid: 'owner',
+          ),
+          role: MemberRole.editor,
+        )
+        // 자리 읽기가 늦게 끝나는 동안 설정 탭에서 이름을 바꾼다.
+        ..beforeNextSlotRead = () => settings.renameMember(
+          ledgerId: 'l-joined',
+          slot: MemberSlot.partner,
+          name: '직접 정한 이름',
+          uid: 'me',
+        );
+
+      final problem = await LedgerUseCases(
+        ledgers,
+        settings,
+      ).joinLedger(input: 'ABCDEFGH23', uid: 'me', memberName: '하늘');
+
+      expect(problem, isNull);
+      expect(settings.renamedMembers.map((r) => r.name), ['직접 정한 이름']);
+      expect(
+        settings.members.singleWhere((m) => m.slot == MemberSlot.partner).name,
+        '직접 정한 이름',
+      );
+    });
+
     test('닉네임이 없거나 비어 있으면 이름표를 바꾸지 않는다', () async {
       final ledgers = FakeLedgerRepository()
         ..joinable['ABCDEFGH23'] = (

@@ -56,6 +56,38 @@ class FirestoreSettingsRepository implements SettingsRepository {
     required MemberSlot slot,
     required String name,
     required String uid,
+  }) => _renameMember(ledgerId: ledgerId, slot: slot, name: name, uid: uid);
+
+  @override
+  Future<bool> nameJoinedSlot({
+    required String ledgerId,
+    required MemberSlot slot,
+    required String name,
+    required String uid,
+  }) async {
+    var renamed = false;
+    await _renameMember(
+      ledgerId: ledgerId,
+      slot: slot,
+      name: name,
+      uid: uid,
+      // 트랜잭션은 다시 시도될 수 있어서 시도마다 결과를 다시 적는다.
+      skipIf: (current) {
+        final skip = memberLastEditedBy(current, uid);
+        renamed = !skip;
+        return skip;
+      },
+    );
+    return renamed;
+  }
+
+  // 이름표 이름 바꾸기. [skipIf]가 지금 문서를 보고 true면 아무것도 쓰지 않는다.
+  Future<void> _renameMember({
+    required String ledgerId,
+    required MemberSlot slot,
+    required String name,
+    required String uid,
+    bool Function(Map<String, dynamic>? current)? skipIf,
   }) {
     final doc = _settings(ledgerId, 'members').doc(slot.name);
     return _writeOnline(ledgerId, uid, (transaction) async {
@@ -66,6 +98,7 @@ class FirestoreSettingsRepository implements SettingsRepository {
         (await transaction.get(_ledger(ledgerId))).data() ?? const {},
       );
       final current = (await transaction.get(doc)).data();
+      if (skipIf?.call(current) ?? false) return null;
       if (current != null) {
         transaction.update(doc, memberRenameUpdate(name, uid: uid));
       } else {
@@ -309,6 +342,10 @@ Map<String, Object> newMemberData(String name, {required String uid}) => {
   'name': name.trim(),
   ..._createdBy(uid),
 };
+
+/// 이름표 문서([data])를 마지막으로 고친 사람이 [uid]인지. 이름표가 없거나 기록이 없으면 false.
+bool memberLastEditedBy(Map<String, dynamic>? data, String uid) =>
+    data?['updatedBy'] == uid;
 
 /// 이름표 이름을 바꿀 때 쓰는 값. 규칙의 validMember·updatedNow와 같다. 사진(photo)은 건드리지 않는다.
 Map<String, Object> memberRenameUpdate(String name, {required String uid}) => {

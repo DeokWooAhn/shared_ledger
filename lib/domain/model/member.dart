@@ -29,9 +29,9 @@ String suggestedNickname(String? displayName) {
 
 /// 두 사람을 나란히 보여 줄 순서. 내 자리([mine])를 앞에 둔다. 내 자리를 모르면(구성원이 아님) 관리자 자리부터.
 ///
-/// 입력 화면의 '누가' 칸과 통계의 구성원별 고정 지출이 쓴다.
+/// 입력 화면의 '누가' 칸과 통계의 구성원별 고정 지출이 쓴다. 돌려주는 목록은 바꿀 수 없다.
 List<MemberSlot> slotsMineFirst(MemberSlot? mine) => switch (mine) {
-  final mine? => [mine, mine.other],
+  final mine? => List.unmodifiable([mine, mine.other]),
   null => MemberSlot.values,
 };
 

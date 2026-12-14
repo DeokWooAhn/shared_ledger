@@ -21,6 +21,7 @@ const joinRetryDelays = [
 ///
 /// 들어간 뒤에는 내가 앉은 자리([LedgerRepository.mySlotIn])의 이름표를 [memberName](닉네임 화면에서 정한 이름)으로 바꾼다.
 /// 이름표 이름처럼 [memberNameMaxLength]자로 자르고([suggestedNickname]), 비었거나 쓸 수 없는 이름이면 바꾸지 않는다(상대가 정한 '상대' 그대로).
+/// 자리를 읽는 사이 설정 탭에서 내 이름표를 먼저 고쳤으면 그 이름을 덮지 않는다([SettingsRepository.nameJoinedSlot]).
 /// 참여는 이미 끝났으므로 자리를 읽지 못하거나(null) 자리 찾기·이름표 쓰기가 어떤 [Exception]으로 실패해도 들어간 것으로 돌려준다.
 class JoinLedgerUseCase {
   const JoinLedgerUseCase(
@@ -83,7 +84,7 @@ class JoinLedgerUseCase {
     // 자리를 읽지 못했으면(null) 이름표를 건드리지 않는다. 이름은 설정 탭에서 바꿀 수 있다.
     final slot = await _ledgers.mySlotIn(ledgerId: ledgerId, uid: uid);
     if (slot == null) return;
-    await _settings.renameMember(
+    await _settings.nameJoinedSlot(
       ledgerId: ledgerId,
       slot: slot,
       name: name,

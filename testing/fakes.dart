@@ -617,6 +617,23 @@ class FakeSettingsRepository with LogsActivity implements SettingsRepository {
   Stream<List<PaymentMethod>> watchPaymentMethods(String ledgerId) =>
       _watch(ledgerId, () => paymentMethods);
 
+  // 이름표를 마지막으로 고친 사람. 실제 문서의 updatedBy다.
+  final _memberEditors = <MemberSlot, String>{};
+
+  /// 실제처럼 이름표를 마지막으로 고친 사람이 이미 [uid]면 바꾸지 않고 false. 바꾸면 [renameMember]처럼 [renamedMembers]에 남긴다.
+  @override
+  Future<bool> nameJoinedSlot({
+    required String ledgerId,
+    required MemberSlot slot,
+    required String name,
+    required String uid,
+  }) async {
+    _checkOnline();
+    if (_memberEditors[slot] == uid) return false;
+    await renameMember(ledgerId: ledgerId, slot: slot, name: name, uid: uid);
+    return true;
+  }
+
   @override
   Future<void> renameMember({
     required String ledgerId,
@@ -626,6 +643,7 @@ class FakeSettingsRepository with LogsActivity implements SettingsRepository {
   }) async {
     _checkOnline();
     renamedMembers.add((ledgerId: ledgerId, slot: slot, name: name, uid: uid));
+    _memberEditors[slot] = uid;
     final before = _members.where((m) => m.slot == slot).firstOrNull?.name;
     logActivity(memberRenameActivity(from: before, to: name), uid);
     final renamed = Member(slot: slot, name: name.trim());
