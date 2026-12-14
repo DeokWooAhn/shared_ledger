@@ -59,6 +59,13 @@ Future<ProviderContainer> ready({
   return container;
 }
 
+/// 자동 완료할 것을 꺼낸다. 없으면 그 테스트의 전제가 깨진 것이라 바로 실패한다.
+AutoSettle requestOf(ProviderContainer container) {
+  final request = container.read(autoSettleProvider);
+  if (request == null) fail('예정일이 지난 항목이 있어 자동 완료할 것이 있어야 한다');
+  return request;
+}
+
 void main() {
   group('자동 완료할 것(autoSettleProvider)', () {
     test('보고 있는 달에서 예정일이 지난 항목만 낸다', () async {
@@ -138,7 +145,7 @@ void main() {
       final entries = entriesWithDue();
       final container = await ready(entries: entries);
       recordStates(container, autoSettleNotifierProvider);
-      final request = container.read(autoSettleProvider)!;
+      final request = requestOf(container);
       final notifier = container.read(autoSettleNotifierProvider.notifier);
 
       await Future.wait([notifier.settle(request), notifier.settle(request)]);
@@ -150,7 +157,7 @@ void main() {
       final entries = entriesWithDue()..offline = true;
       final container = await ready(entries: entries);
       final states = recordStates(container, autoSettleNotifierProvider);
-      final request = container.read(autoSettleProvider)!;
+      final request = requestOf(container);
       final notifier = container.read(autoSettleNotifierProvider.notifier);
 
       await notifier.settle(request);
@@ -168,7 +175,7 @@ void main() {
       final entries = entriesWithDue()..offline = true;
       final container = await ready(entries: entries);
       recordStates(container, autoSettleNotifierProvider);
-      final request = container.read(autoSettleProvider)!;
+      final request = requestOf(container);
       final notifier = container.read(autoSettleNotifierProvider.notifier);
 
       // 오프라인에서 시작한 쓰기가 끝나기 전에 연결이 돌아오고 앱으로 돌아와 같은 요청이 온다.
@@ -185,7 +192,7 @@ void main() {
       final entries = entriesWithDue()..offline = true;
       final container = await ready(entries: entries);
       final states = recordStates(container, autoSettleNotifierProvider);
-      final request = container.read(autoSettleProvider)!;
+      final request = requestOf(container);
       final notifier = container.read(autoSettleNotifierProvider.notifier);
 
       final first = notifier.settle(request);
@@ -201,7 +208,7 @@ void main() {
       final entries = entriesWithDue()..offline = true;
       final container = await ready(entries: entries);
       recordStates(container, autoSettleNotifierProvider);
-      final request = container.read(autoSettleProvider)!;
+      final request = requestOf(container);
       final notifier = container.read(autoSettleNotifierProvider.notifier);
       // 앱으로 돌아와 같은 요청이 왔지만, 첫 쓰기가 끝나기 전에 다시 앱을 내렸다.
       var foreground = true;
@@ -224,7 +231,7 @@ void main() {
       await expectLater(
         container
             .read(autoSettleNotifierProvider.notifier)
-            .settle(container.read(autoSettleProvider)!),
+            .settle(requestOf(container)),
         completes,
       );
 

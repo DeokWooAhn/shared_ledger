@@ -1006,6 +1006,9 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
   /// 예정일 자동 완료를 부른 횟수. 오프라인으로 실패한 것도 센다.
   int autoSettleCalls = 0;
 
+  /// 값을 넣으면 자동 완료가 이것이 끝나기를 기다린다. 완료하는 중에 달을 옮기는 테스트가 쓴다.
+  Future<void>? holdAutoSettle;
+
   /// 예정일 자동 완료 기록. 넘겨받은 대상과 실제로 완료한 개수를 남긴다.
   final autoSettled =
       <
@@ -1360,6 +1363,9 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
     required String uid,
   }) async {
     autoSettleCalls++;
+    // 붙잡지 않을 때는 기다리지 않는다. 실제처럼 연결 확인은 부른 그 자리에서 한다.
+    final hold = holdAutoSettle;
+    if (hold != null) await hold;
     _checkOnline();
     var settled = 0;
     for (final target in targets) {

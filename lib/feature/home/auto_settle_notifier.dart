@@ -22,7 +22,7 @@ final autoSettleProvider = Provider<AutoSettle?>(
         ledgerMonths: ref.watch(ledgerMonthsProvider),
         entries: () => switch (ref.watch(monthLedgerProvider)) {
           AsyncData(:final value) => value,
-          _ => null,
+          AsyncLoading() || AsyncError() => null,
         },
       ),
 );

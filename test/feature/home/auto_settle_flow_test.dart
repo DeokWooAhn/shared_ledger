@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -234,6 +236,58 @@ void main() {
 
       expect(entries.autoSettled, hasLength(1));
       expect(rentOf(entries, october).paidOn, DateTime(2026, 10, 10));
+    });
+
+    testWidgets('홈에서 자정을 넘긴 뒤 내역 탭으로 옮겨도 오늘 날짜로 다시 판단해 완료한다', (tester) async {
+      var now = DateTime(2026, 10, 15, 22);
+      final entries = FakeEntriesRepository({
+        october: MonthLedger(
+          plannedExpenses: [rentDueOn(DateTime(2026, 10, 16))],
+        ),
+      });
+      await pumpHomeWithClock(tester, entries, now: () => now);
+      expect(entries.autoSettled, isEmpty);
+
+      now = DateTime(2026, 10, 16, 0, 30);
+      await openTab(tester, HomeTab.entries);
+
+      expect(entries.autoSettled, hasLength(1));
+      expect(rentOf(entries, october).paidOn, DateTime(2026, 10, 16));
+    });
+
+    testWidgets('완료하는 중에 들어온 다른 달 요청은, 끝나기 전에 또 다른 달로 옮겼으면 하지 않는다', (
+      tester,
+    ) async {
+      const august = YearMonth(2026, 8);
+      final entries = FakeEntriesRepository({
+        august: MonthLedger(
+          plannedExpenses: [rentDueOn(DateTime(2026, 8, 25))],
+        ),
+        // 9월 관리비는 예정일이 아직 오지 않아 할 것이 없다.
+        september: MonthLedger(
+          plannedExpenses: [rentDueOn(DateTime(2026, 10, 30))],
+        ),
+        october: MonthLedger(
+          plannedExpenses: [rentDueOn(DateTime(2026, 10, 10))],
+        ),
+      });
+      final hold = Completer<void>();
+      entries.holdAutoSettle = hold.future;
+      await pumpHome(tester, entries);
+      expect(entries.autoSettleCalls, 1);
+
+      // 10월을 완료하는 동안 8월로 가서 8월 요청이 기다리고, 끝나기 전에 할 것이 없는 9월로 돌아온다.
+      await swipeMonth(tester, next: false);
+      await swipeMonth(tester, next: false);
+      expect(monthTitle(tester), contains('8월'));
+      await swipeMonth(tester);
+      expect(monthTitle(tester), contains('9월'));
+      hold.complete();
+      await settle(tester);
+
+      expect(entries.autoSettleCalls, 1);
+      expect(rentOf(entries, october).isPaid, isTrue);
+      expect(rentOf(entries, august).isPaid, isFalse);
     });
 
     testWidgets('오프라인으로 실패한 뒤 요청이 그대로여도 앱으로 돌아오면 다시 시도해 완료한다', (tester) async {

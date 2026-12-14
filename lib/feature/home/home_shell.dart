@@ -11,6 +11,7 @@ import '../../domain/model/year_month.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widget/keep_all.dart';
 import '../../domain/repository/entries_repository.dart';
+import '../../domain/usecase/month/plan_auto_settle_use_case.dart';
 import '../../domain/format/won.dart';
 import '../../core/widget/entry_kind_label.dart';
 import 'auto_settle_notifier.dart';
@@ -193,8 +194,22 @@ class _AutoSettleGateState extends ConsumerState<_AutoSettleGate> {
       _settlesOn(widget.current) &&
       switch (WidgetsBinding.instance.lifecycleState) {
         null || AppLifecycleState.resumed => true,
-        _ => false,
+        AppLifecycleState.inactive ||
+        AppLifecycleState.hidden ||
+        AppLifecycleState.paused ||
+        AppLifecycleState.detached => false,
       };
+
+  // 기다리던 요청을 이어서 하기 직전에 다시 묻는다. 그사이 앱을 내렸거나 다른 탭·다른 달·다른 가계부로 옮겼으면 하지 않는다.
+  bool _canRun(AutoSettle request) =>
+      mounted &&
+      _active &&
+      ref.read(selectedMonthProvider) == request.month &&
+      ref.read(currentLedgerProvider)?.id == request.ledgerId;
+
+  void _settle(AutoSettle request) => ref
+      .read(autoSettleNotifierProvider.notifier)
+      .settle(request, canRun: () => _canRun(request));
 
   // 지금 시각으로 다시 계산한 요청으로 한 번 부른다. 공급자 값이 바뀌지 않았어도 부른다.
   // 탭을 밤새 두었다가 옮기거나 앱으로 돌아오면 오늘이 바뀌었을 수 있다.
@@ -203,9 +218,7 @@ class _AutoSettleGateState extends ConsumerState<_AutoSettleGate> {
     ref.invalidate(autoSettleProvider);
     final request = ref.read(autoSettleProvider);
     if (request == null) return;
-    ref
-        .read(autoSettleNotifierProvider.notifier)
-        .settle(request, canRun: () => mounted && _active);
+    _settle(request);
   }
 
   @override
@@ -217,7 +230,8 @@ class _AutoSettleGateState extends ConsumerState<_AutoSettleGate> {
   @override
   void didUpdateWidget(_AutoSettleGate oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_settlesOn(oldWidget.current) && _active) {
+    // 홈 ↔ 내역처럼 둘 다 쓰는 탭 사이를 옮겨도 다시 판단한다(자정을 넘겼거나 앞서 오프라인으로 실패했을 수 있다).
+    if (oldWidget.current != widget.current && _active) {
       // 그리는 중에는 공급자 상태를 바꿀 수 없어서 다 그린 뒤에 부른다.
       WidgetsBinding.instance.addPostFrameCallback((_) => _settleNow());
     }
@@ -233,9 +247,7 @@ class _AutoSettleGateState extends ConsumerState<_AutoSettleGate> {
   Widget build(BuildContext context) {
     ref.listen(autoSettleProvider, (_, request) {
       if (request == null || !_active) return;
-      ref
-          .read(autoSettleNotifierProvider.notifier)
-          .settle(request, canRun: () => mounted && _active);
+      _settle(request);
     });
     return widget.child;
   }
