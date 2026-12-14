@@ -436,11 +436,12 @@ service cloud.firestore {
 
         // 종류마다 받는 필드. 앱의 newEntryData(lib/core/data/entries_repository.dart)와 같다.
         // 고정 지출·고정 수입의 dueOn은 반복 설정에서 옮긴 그달 예정일이다. 고정 수입은 2026-10-29부터다.
+        // autoSettled는 예정일이 되어 저절로 완료한 표시다(앱의 autoSettleUpdate, 2026-12-11). 고정 지출·고정 수입만 받는다.
         function entryFields() {
           let common = ['memberId', 'amount', 'memo', 'deletedAt', 'purgeAt', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'];
           return entryType == 'incomes' ? common.concat(['title', 'receivedOn'])
-            : entryType == 'fixedIncomes' ? common.concat(['title', 'receivedOn', 'dueOn'])
-            : entryType == 'planned' ? common.concat(['title', 'categoryId', 'paymentMethodId', 'paidOn', 'dueOn'])
+            : entryType == 'fixedIncomes' ? common.concat(['title', 'receivedOn', 'dueOn', 'autoSettled'])
+            : entryType == 'planned' ? common.concat(['title', 'categoryId', 'paymentMethodId', 'paidOn', 'dueOn', 'autoSettled'])
             : entryType == 'extras' ? common.concat(['title', 'paymentMethodId', 'spentOn'])
             : common.concat(['cardId', 'paidOn']);
         }
@@ -476,6 +477,7 @@ service cloud.firestore {
             && validDate('paidOn')
             && validDate('spentOn')
             && validDate('dueOn')
+            && request.resource.data.get('autoSettled', false) is bool
             && validAmount()
             && validTrash();
         }

@@ -3,9 +3,11 @@ import 'package:shared_ledger/domain/model/expense_template.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
+import 'package:shared_ledger/domain/model/trashed_entry.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
 import 'package:shared_ledger/domain/repository/entries_repository.dart';
 import 'package:shared_ledger/domain/usecase/month/month_use_cases.dart';
+import 'package:shared_ledger/domain/usecase/month/plan_auto_settle_use_case.dart';
 import 'package:shared_ledger/domain/usecase/month/plan_month_fill_use_case.dart';
 import 'package:shared_ledger/domain/usecase/month/plan_months_backfill_use_case.dart';
 
@@ -347,6 +349,336 @@ void main() {
         throwsA(isA<EntryWriteException>()),
       );
       expect(ledgers.recordedMonths, isEmpty);
+    });
+  });
+
+  // testNow는 2026-10-15다.
+  final dueRent = PlannedExpense(
+    id: rent.id,
+    categoryId: rent.categoryId!,
+    memberId: rent.memberId,
+    title: rent.title,
+    paymentMethodId: rent.paymentMethodId!,
+    amount: rent.amount,
+    dueOn: DateTime(2026, 10, 10),
+  );
+  final dueSalary = FixedIncome(
+    id: 'template-salary',
+    memberId: 'partner',
+    title: '월급',
+    amount: 2000000,
+    dueOn: DateTime(2026, 10, 15),
+  );
+  final laterPhone = PlannedExpense(
+    id: phone.id,
+    categoryId: phone.categoryId!,
+    memberId: phone.memberId,
+    title: phone.title,
+    paymentMethodId: phone.paymentMethodId!,
+    dueOn: DateTime(2026, 10, 25),
+  );
+
+  group('예정일 자동 완료할 것 정하기', () {
+    var reads = 0;
+    AutoSettle? plan({
+      Ledger? ledger,
+      bool canWrite = true,
+      YearMonth month = october,
+      List<YearMonth>? ledgerMonths = const [september, october],
+      MonthLedger? entries,
+    }) => useCasesOf().planAutoSettle(
+      ledger: ledger ?? mine,
+      canWrite: canWrite,
+      month: month,
+      ledgerMonths: ledgerMonths,
+      entries: () {
+        reads++;
+        return entries ??
+            MonthLedger(
+              plannedExpenses: [dueRent, laterPhone],
+              fixedIncomes: [dueSalary],
+            );
+      },
+    );
+
+    setUp(() => reads = 0);
+
+    test('예정일이 오늘이거나 지난 항목만 종류와 함께 낸다', () {
+      expect(
+        plan(),
+        AutoSettle(
+          ledgerId: 'l1',
+          month: october,
+          targets: const [
+            (kind: EntryKind.fixedIncome, id: 'template-salary'),
+            (kind: EntryKind.planned, id: 'template-rent'),
+          ],
+        ),
+      );
+    });
+
+    test('지난 달도 대상이다', () {
+      final august = PlannedExpense(
+        id: rent.id,
+        categoryId: rent.categoryId!,
+        memberId: rent.memberId,
+        title: rent.title,
+        paymentMethodId: rent.paymentMethodId!,
+        dueOn: DateTime(2026, 9, 25),
+      );
+
+      final request = plan(
+        month: september,
+        entries: MonthLedger(plannedExpenses: [august]),
+      );
+
+      expect(request?.month, september);
+      expect(request?.targets, [(kind: EntryKind.planned, id: rent.id)]);
+    });
+
+    test('대상 목록은 밖에서 고칠 수 없다', () {
+      final request = plan();
+
+      expect(request, isNotNull);
+      expect(() => request!.targets.clear(), throwsUnsupportedError);
+    });
+
+    test('대상이 없으면 null이다', () {
+      expect(plan(entries: MonthLedger(plannedExpenses: [laterPhone])), isNull);
+    });
+
+    test('보기 전용, 가계부 없음, 오가지 않는 달이면 항목을 꺼내지 않고 null이다', () {
+      expect(plan(canWrite: false), isNull);
+      expect(
+        useCasesOf().planAutoSettle(
+          ledger: null,
+          canWrite: true,
+          month: october,
+          ledgerMonths: const [october],
+          entries: () {
+            reads++;
+            return MonthLedger(plannedExpenses: [dueRent]);
+          },
+        ),
+        isNull,
+      );
+      expect(plan(ledgerMonths: const [september]), isNull);
+      expect(reads, 0);
+    });
+
+    test('그달 항목을 아직 받지 못했으면 null이다', () {
+      final request = useCasesOf().planAutoSettle(
+        ledger: mine,
+        canWrite: true,
+        month: october,
+        ledgerMonths: const [october],
+        entries: () => null,
+      );
+
+      expect(request, isNull);
+    });
+
+    test('달 목록을 아직 모으지 않은 가계부(null)는 달을 가리지 않는다', () {
+      expect(plan(ledgerMonths: null)?.targets, hasLength(2));
+    });
+  });
+
+  group('예정일 자동 완료', () {
+    FakeEntriesRepository entriesWithDue() => FakeEntriesRepository({
+      october: MonthLedger(
+        plannedExpenses: [dueRent, laterPhone],
+        fixedIncomes: [dueSalary],
+      ),
+    });
+
+    AutoSettle requestOf(FakeEntriesRepository entries) =>
+        useCasesOf(entries: entries).planAutoSettle(
+          ledger: mine,
+          canWrite: true,
+          month: october,
+          ledgerMonths: const [october],
+          entries: () => entries.monthOf(october),
+        )!;
+
+    test('지급한 날·받은 날을 예정일로 넣고 autoSettled를 남기며, 변경 기록은 남기지 않는다', () async {
+      final entries = entriesWithDue();
+      final activity = FakeActivityRepository();
+      entries.activity = activity;
+
+      final settled = await useCasesOf(
+        entries: entries,
+      ).autoSettle(requestOf(entries), uid: 'me');
+
+      expect(settled, 2);
+      final month = entries.monthOf(october);
+      final rentNow = month.plannedExpenses.firstWhere((e) => e.id == rent.id);
+      expect(rentNow.paidOn, DateTime(2026, 10, 10));
+      expect(rentNow.autoSettled, isTrue);
+      expect(month.fixedIncomes.single.receivedOn, DateTime(2026, 10, 15));
+      expect(month.fixedIncomes.single.autoSettled, isTrue);
+      // 예정일이 아직 오지 않은 항목은 그대로다.
+      final phoneNow = month.plannedExpenses.firstWhere(
+        (e) => e.id == phone.id,
+      );
+      expect(phoneNow.isPaid, isFalse);
+      expect(phoneNow.autoSettled, isFalse);
+      expect(entries.autoSettled.single.uid, 'me');
+      expect(entries.autoSettled.single.today, testNow);
+      expect(activity.logged, isEmpty);
+    });
+
+    test('한 번 자동 완료한 뒤 사람이 완료를 끄고 다시 돌려도 켜지 않는다', () async {
+      final entries = entriesWithDue();
+      final useCases = useCasesOf(entries: entries);
+      final first = requestOf(entries);
+      await useCases.autoSettle(first, uid: 'me');
+
+      // 자동이체가 실패해 사람이 지급 완료를 끈다.
+      final settled = entries
+          .monthOf(october)
+          .plannedExpenses
+          .firstWhere((e) => e.id == rent.id);
+      final base = EntryDraft.of(settled);
+      await entries.update(
+        ledgerId: 'l1',
+        month: october,
+        id: rent.id,
+        base: base,
+        draft: EntryDraft(
+          kind: base.kind,
+          memberId: base.memberId,
+          amount: base.amount,
+          title: base.title,
+          categoryId: base.categoryId,
+          paymentMethodId: base.paymentMethodId,
+          dueOn: base.dueOn,
+        ),
+        uid: 'partner-uid',
+      );
+      final reopened = entries
+          .monthOf(october)
+          .plannedExpenses
+          .firstWhere((e) => e.id == rent.id);
+      expect(reopened.isPaid, isFalse);
+      expect(reopened.autoSettled, isTrue);
+
+      // 대상에서 빠지고, 예전 요청으로 다시 불러도 저장소가 건너뛴다.
+      expect(
+        useCases.planAutoSettle(
+          ledger: mine,
+          canWrite: true,
+          month: october,
+          ledgerMonths: const [october],
+          entries: () => entries.monthOf(october),
+        ),
+        isNull,
+      );
+      expect(await useCases.autoSettle(first, uid: 'me'), 0);
+      expect(
+        entries
+            .monthOf(october)
+            .plannedExpenses
+            .firstWhere((e) => e.id == rent.id)
+            .isPaid,
+        isFalse,
+      );
+    });
+
+    test('그사이 상대가 먼저 완료했거나 휴지통에 넣은 항목은 건너뛴다', () async {
+      final entries = entriesWithDue();
+      final request = requestOf(entries);
+      // 상대가 받은 날을 다르게 적어 먼저 완료하고, 관리비는 휴지통에 넣었다.
+      entries.put(
+        october,
+        MonthLedger(
+          fixedIncomes: [
+            FixedIncome(
+              id: dueSalary.id,
+              memberId: dueSalary.memberId,
+              title: dueSalary.title,
+              amount: dueSalary.amount,
+              dueOn: dueSalary.dueOn,
+              receivedOn: DateTime(2026, 10, 14),
+            ),
+          ],
+          plannedExpenses: [laterPhone],
+          trashed: [TrashedEntry(entry: dueRent)],
+        ),
+      );
+
+      final settled = await useCasesOf(
+        entries: entries,
+      ).autoSettle(request, uid: 'me');
+
+      expect(settled, 0);
+      final month = entries.monthOf(october);
+      expect(month.fixedIncomes.single.receivedOn, DateTime(2026, 10, 14));
+      expect(month.fixedIncomes.single.autoSettled, isFalse);
+      expect(month.trashed.single.entry, same(dueRent));
+    });
+
+    test(
+      '그사이 예정일을 바꿨으면 지금 예정일로 다시 본다: 앞으로 미뤘으면 건너뛰고, 지난 날로 바꿨으면 그 날로 완료한다',
+      () async {
+        final entries = entriesWithDue();
+        final request = requestOf(entries);
+        // 관리비는 앞으로(10/20) 미루고, 월급은 이미 지난 날(10/12)로 바꿨다.
+        entries.put(
+          october,
+          MonthLedger(
+            plannedExpenses: [
+              PlannedExpense(
+                id: dueRent.id,
+                categoryId: dueRent.categoryId,
+                memberId: dueRent.memberId,
+                title: dueRent.title,
+                paymentMethodId: dueRent.paymentMethodId,
+                amount: dueRent.amount,
+                dueOn: DateTime(2026, 10, 20),
+              ),
+              laterPhone,
+            ],
+            fixedIncomes: [
+              FixedIncome(
+                id: dueSalary.id,
+                memberId: dueSalary.memberId,
+                title: dueSalary.title,
+                amount: dueSalary.amount,
+                dueOn: DateTime(2026, 10, 12),
+              ),
+            ],
+          ),
+        );
+
+        final settled = await useCasesOf(
+          entries: entries,
+        ).autoSettle(request, uid: 'me');
+
+        expect(settled, 1);
+        final month = entries.monthOf(october);
+        final rentNow = month.plannedExpenses.firstWhere(
+          (e) => e.id == rent.id,
+        );
+        expect(rentNow.isPaid, isFalse);
+        expect(rentNow.autoSettled, isFalse);
+        expect(month.fixedIncomes.single.receivedOn, DateTime(2026, 10, 12));
+        expect(month.fixedIncomes.single.autoSettled, isTrue);
+      },
+    );
+
+    test('연결이 없으면 저장소의 실패를 그대로 던지고 바꾸지 않는다', () async {
+      final entries = entriesWithDue();
+      final request = requestOf(entries);
+      entries.offline = true;
+
+      await expectLater(
+        useCasesOf(entries: entries).autoSettle(request, uid: 'me'),
+        throwsA(isA<EntryWriteException>()),
+      );
+      expect(
+        entries.monthOf(october).plannedExpenses.every((e) => !e.isPaid),
+        isTrue,
+      );
     });
   });
 }
