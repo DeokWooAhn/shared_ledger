@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/invite.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
+import 'package:shared_ledger/domain/model/member.dart';
 import 'package:shared_ledger/feature/ledger/ledger_start_notifier.dart';
 
 import '../../../testing/fakes.dart';
@@ -63,6 +67,29 @@ void main() {
           .create('우리 가계부', firstMonth: november);
 
       expect(ledgers.created.single.ownerName, '가나다라마바사아자차');
+    });
+
+    test('표시 이름 변경이 아직 오지 않았어도 이번 로그인에서 정한 닉네임을 이름표의 내 이름으로 쓴다', () async {
+      final ledgers = FakeLedgerRepository();
+      final hold = Completer<void>();
+      final auth = FakeAuthRepository(
+        signedIn: const AuthUser(uid: 'me', displayName: '옛이름'),
+      )..holdDisplayNameEvent = hold.future;
+      final container = createContainer(auth: auth, ledgers: ledgers);
+      await loadSignedInUser(container);
+      recordStates(container, ledgerStartNotifierProvider);
+      container.listen(nicknameSessionProvider, (_, _) {});
+
+      // 닉네임 화면이 저장에 성공한 직후다. 로그인 사용자는 아직 예전 이름이다.
+      await auth.updateDisplayName('구름');
+      container.read(nicknameSessionProvider.notifier).chosen('구름');
+      await container
+          .read(ledgerStartNotifierProvider.notifier)
+          .create('우리 가계부', firstMonth: november);
+
+      expect(container.read(authUserProvider).value?.displayName, '옛이름');
+      expect(ledgers.created.single.ownerName, '구름');
+      hold.complete();
     });
 
     test('만들기에 실패하면 스낵바로 알릴 실패를 켜고, 알린 뒤 끈다', () async {
@@ -129,6 +156,73 @@ void main() {
         container.read(ledgerStartNotifierProvider),
         const LedgerStartState(),
       );
+    });
+
+    test('들어가면 내 이름표를 닉네임 화면에서 정한 표시 이름으로 바꾼다', () async {
+      final ledgers = FakeLedgerRepository()
+        ..joinable['ABCDEFGH23'] = (
+          ledger: partnerLedger,
+          role: MemberRole.editor,
+        );
+      final settings = FakeSettingsRepository();
+      final container = createContainer(
+        auth: FakeAuthRepository(
+          signedIn: const AuthUser(uid: 'me', displayName: '하늘'),
+        ),
+        ledgers: ledgers,
+        settings: settings,
+      );
+      await loadSignedInUser(container);
+      recordStates(container, ledgerStartNotifierProvider);
+
+      await container
+          .read(ledgerStartNotifierProvider.notifier)
+          .join('ABCDEFGH23');
+
+      expect(settings.renamedMembers, [
+        (
+          ledgerId: partnerLedger.id,
+          slot: MemberSlot.partner,
+          name: '하늘',
+          uid: 'me',
+        ),
+      ]);
+      expect(
+        container.read(ledgerStartNotifierProvider),
+        const LedgerStartState(),
+      );
+    });
+
+    test('표시 이름 변경이 아직 오지 않았어도 이번 로그인에서 정한 닉네임으로 이름표를 바꾼다', () async {
+      final ledgers = FakeLedgerRepository()
+        ..joinable['ABCDEFGH23'] = (
+          ledger: partnerLedger,
+          role: MemberRole.editor,
+        );
+      final settings = FakeSettingsRepository();
+      final hold = Completer<void>();
+      final auth = FakeAuthRepository(
+        signedIn: const AuthUser(uid: 'me', displayName: '옛이름'),
+      )..holdDisplayNameEvent = hold.future;
+      final container = createContainer(
+        auth: auth,
+        ledgers: ledgers,
+        settings: settings,
+      );
+      await loadSignedInUser(container);
+      recordStates(container, ledgerStartNotifierProvider);
+      container.listen(nicknameSessionProvider, (_, _) {});
+
+      // 닉네임 화면이 저장에 성공한 직후다. 로그인 사용자는 아직 예전 이름이다.
+      await auth.updateDisplayName('구름');
+      container.read(nicknameSessionProvider.notifier).chosen('구름');
+      await container
+          .read(ledgerStartNotifierProvider.notifier)
+          .join('ABCDEFGH23');
+
+      expect(container.read(authUserProvider).value?.displayName, '옛이름');
+      expect(settings.renamedMembers.single.name, '구름');
+      hold.complete();
     });
 
     test('참여 실패 이유를 입력란 문제로 바꾸고, 같은 코드로 다시 누르면 바로 다시 시도한다', () async {

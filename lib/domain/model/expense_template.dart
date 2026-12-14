@@ -1,3 +1,5 @@
+import 'entry_edit.dart';
+import 'holidays.dart';
 import 'ledger_entries.dart';
 import 'month_ledger.dart';
 import 'year_month.dart';
@@ -42,19 +44,21 @@ class ExpenseTemplate {
 
   bool get dueOnLastDay => dueDay == lastDueDay;
 
-  /// [month]에서의 예정일. 그달에 없는 날(2월 30일)이면 그달 말일이다.
-  DateTime dueOn(YearMonth month) => dueDateIn(month, dueDay);
+  /// [month]에서의 예정일. 그달에 없는 날(2월 30일)이면 그달 말일이고, 빨간 날이면 앞당긴다([dueDateIn]).
+  DateTime dueOn(YearMonth month, {required Holidays holidays}) =>
+      dueDateIn(month, dueDay, holidays: holidays);
 
-  /// [month]에 만들 항목. 지급 전(받기 전)으로 만들고 예정일을 옮긴다.
-  EntryDraft draftFor(YearMonth month) => EntryDraft(
-    kind: kind,
-    memberId: memberId,
-    amount: amount,
-    title: title,
-    categoryId: categoryId,
-    paymentMethodId: paymentMethodId,
-    dueOn: dueOn(month),
-  );
+  /// [month]에 만들 항목. 지급 전(받기 전)으로 만들고 예정일을 옮긴다. 예정일은 [holidays]를 보고 정한다([dueDateIn]).
+  EntryDraft draftFor(YearMonth month, {required Holidays holidays}) =>
+      EntryDraft(
+        kind: kind,
+        memberId: memberId,
+        amount: amount,
+        title: title,
+        categoryId: categoryId,
+        paymentMethodId: paymentMethodId,
+        dueOn: dueOn(month, holidays: holidays),
+      );
 
   @override
   bool operator ==(Object other) =>
@@ -164,14 +168,38 @@ List<ExpenseTemplate> templatesMissingIn(
 ];
 
 /// 매달 [dueDay]일이 [month]에서 며칠인지. 그달에 없는 날(2월 30일)이면 그달 말일이다.
-DateTime dueDateIn(YearMonth month, int dueDay) {
+///
+/// 그날이 빨간 날(일요일이거나 [holidays]의 공휴일, [Holidays.isRedDay])이면 빨갛지 않은 날이 나올 때까지 하루씩 앞당긴다.
+/// 토요일은 그대로다. 앞당기다 지난달로 넘어가도 그대로 앞당긴다(1월 1일 → 지난해 12월 31일).
+/// [holidays]에 그 해 공휴일이 없으면 일요일만 피한다. 필요한 해는 [dueDateYears]다(2026-12-11).
+DateTime dueDateIn(YearMonth month, int dueDay, {required Holidays holidays}) {
   final last = DateTime(month.year, month.month + 1, 0).day;
-  return DateTime(month.year, month.month, dueDay < last ? dueDay : last);
+  var date = DateTime(month.year, month.month, dueDay < last ? dueDay : last);
+  while (holidays.isRedDay(date)) {
+    date = DateTime(date.year, date.month, date.day - 1);
+  }
+  return date;
 }
 
-/// [month]에 넣을 고정 지출·고정 수입 항목. [entry]에 매달 [dueDay]일의 그달 예정일을 붙인다.
-EntryDraft fixedEntryIn(EntryDraft entry, YearMonth month, int dueDay) =>
-    fixedEntryDueOn(entry, dueDateIn(month, dueDay));
+/// [months]의 예정일([dueDateIn])을 정하는 데 필요한 공휴일의 해. 오래된 해부터다.
+///
+/// 그 달들의 해에, 1월이 있으면 그 전해를 더한다. 1월 초가 빨간 날이면 예정일이 지난해 12월로 넘어갈 수 있어서다.
+List<int> dueDateYears(Iterable<YearMonth> months) => [
+  ...{
+    for (final month in months) ...[
+      if (month.month == 1) month.year - 1,
+      month.year,
+    ],
+  },
+]..sort();
+
+/// [month]에 넣을 고정 지출·고정 수입 항목. [entry]에 매달 [dueDay]일의 그달 예정일([dueDateIn])을 붙인다.
+EntryDraft fixedEntryIn(
+  EntryDraft entry,
+  YearMonth month,
+  int dueDay, {
+  required Holidays holidays,
+}) => fixedEntryDueOn(entry, dueDateIn(month, dueDay, holidays: holidays));
 
 /// 고정 지출·고정 수입 항목 [entry]의 예정일을 [dueOn]으로 바꾼 값.
 EntryDraft fixedEntryDueOn(EntryDraft entry, DateTime? dueOn) => EntryDraft(
@@ -186,12 +214,124 @@ EntryDraft fixedEntryDueOn(EntryDraft entry, DateTime? dueOn) => EntryDraft(
   memo: entry.memo,
 );
 
+/// 고정 지출·고정 수입 고치기가 매달 예정일에서 상대와 겹쳐 저장하지 않았다. [EntryEditConflict]에 두 사람의 매달 예정일을 더한다.
+///
+/// 앞당긴 그달 예정일은 같을 수 있어서(매달 25일·24일이 모두 일요일을 피해 10월 24일) 화면은 예정일 칸에 그달 날짜 대신
+/// 이 매달 예정일을 보여 준다. 상대가 매달 예정일을 바꾸지 않은 겹침은 이것이 아니라 [EntryEditConflict]다.
+class FixedEntryEditConflict extends EntryEditConflict {
+  const FixedEntryEditConflict({
+    required super.fields,
+    required super.theirs,
+    required super.mine,
+    required this.theirsDueDay,
+    required this.mineDueDay,
+  });
+
+  /// 그사이 상대가 반복 설정에 저장한 매달 예정일(1~31). [lastDueDay]는 말일이다.
+  final int theirsDueDay;
+
+  /// 내가 새로 고른 매달 예정일(1~31). [lastDueDay]는 말일이다.
+  final int mineDueDay;
+}
+
+/// 고정 지출·고정 수입의 그달 항목을 고치기 화면을 열 때의 값 [base], 저장하려는 값 [mine], 지금 서버의 값 [theirs]로
+/// 합친다. [mergeEntryEdit]와 같고, 예정일 칸만 다르다. 겹친 칸이 있으면 [conflict]에 담고(그때 [merged]는 쓰지 않는다),
+/// 반복 설정에 넣을 매달 예정일을 [dueDay]로 돌려준다(겹침에서 상대 값을 골랐거나 고르지 않았으면 null, [templateAfterEdit]).
+///
+/// 예정일 칸은 매달 예정일을 새로 골랐을 때([dueDay], 지금 반복 설정과 같은 날을 다시 고른 것은 고르지 않은 것)만 내가 바꾼
+/// 칸이다. 그때 다음 둘 중 하나면 겹침([EntryField.dueOn])으로 묻는다.
+///
+/// - 상대가 그달 예정일을 내 것과 다른 날로 바꿨다. 25일(일요일이라 24일)을 매달 24일로 바꾸면 그달 예정일은 그대로 24일이지만
+///   내가 바꾼 칸으로 본다. 그러지 않으면 상대 값이 남고 내가 고른 매달 예정일이 안내 없이 사라진다.
+/// - 상대가 매달 예정일을 바꿨고(화면을 열 때의 [startDueDay]와 서버의 지금 [currentDueDay]가 다르다) 내가 고른 날과 다르다.
+///   앞당긴 그달 예정일이 같아도 겹친다(27일에서 나는 25일, 상대는 24일로 바꾸면 10월에는 둘 다 24일, 2026-12-14).
+///   이때 [conflict]는 두 매달 예정일을 담은 [FixedEntryEditConflict]다.
+///
+/// 두 사람이 같은 매달 예정일을 골랐으면(서버의 [currentDueDay]가 내가 고른 날과 같다) 그달 예정일이 달라도 겹치지 않고
+/// 그달 예정일은 내 값이다. 상대가 빨간 날을 앞당기기 전 버전이라 25일(일요일)을 그대로 저장했어도 내 24일로 둔다.
+/// [currentDueDay]를 모르면(서버 문서를 읽지 못했다) 그달 예정일로만 견준다.
+({EntryDraft merged, int? dueDay, EntryEditConflict? conflict})
+mergeFixedEntryEdit({
+  required EntryDraft base,
+  required EntryDraft mine,
+  required EntryDraft theirs,
+  required int? dueDay,
+  required int? startDueDay,
+  required int? currentDueDay,
+  EditConflictChoice? choice,
+}) {
+  final (:merged, :conflicts) = mergeEntryEdit(
+    base: base,
+    mine: mine,
+    theirs: theirs,
+    choice: choice,
+  );
+  EntryEditConflict? conflictOf(Set<EntryField> fields, {int? theirsDueDay}) =>
+      switch ((fields.isEmpty, theirsDueDay, dueDay)) {
+        (true, _, _) => null,
+        (false, final their?, final my?) => FixedEntryEditConflict(
+          fields: fields,
+          theirs: theirs,
+          mine: mine,
+          theirsDueDay: their,
+          mineDueDay: my,
+        ),
+        (false, _, _) => EntryEditConflict(
+          fields: fields,
+          theirs: theirs,
+          mine: mine,
+        ),
+      };
+  // 매달 예정일을 고르지 않았으면 예정일 칸도 다른 칸과 같다(그달 예정일을 화면을 열 때 값으로 넘긴다).
+  if (dueDay == null) {
+    return (merged: merged, dueDay: null, conflict: conflictOf(conflicts));
+  }
+  // 두 사람이 같은 매달 예정일을 골랐다. 그달 예정일만 다르게 계산됐어도 겹침이 아니고 내 값으로 둔다.
+  if (currentDueDay == dueDay) {
+    return (
+      merged: fixedEntryDueOn(merged, mine.dueOn),
+      dueDay: dueDay,
+      conflict: conflictOf({...conflicts}..remove(EntryField.dueOn)),
+    );
+  }
+  // 상대가 매달 예정일을 내가 고른 것과 다른 날로 바꿨다.
+  final theirsDueDay =
+      currentDueDay != null &&
+          currentDueDay != startDueDay &&
+          currentDueDay != dueDay
+      ? currentDueDay
+      : null;
+  final contested =
+      theirsDueDay != null ||
+      (theirs.dueOn != base.dueOn && theirs.dueOn != mine.dueOn);
+  // 겹치지 않으면 mergeEntryEdit가 이미 그달 예정일을 내 값으로 합쳤다(상대가 안 바꿨거나 같은 날이다).
+  if (!contested) {
+    return (merged: merged, dueDay: dueDay, conflict: conflictOf(conflicts));
+  }
+  if (choice == null) {
+    return (
+      merged: fixedEntryDueOn(merged, mine.dueOn),
+      dueDay: dueDay,
+      conflict: conflictOf({
+        ...conflicts,
+        EntryField.dueOn,
+      }, theirsDueDay: theirsDueDay),
+    );
+  }
+  final keepsMine = choice == EditConflictChoice.mine;
+  return (
+    merged: fixedEntryDueOn(merged, keepsMine ? mine.dueOn : theirs.dueOn),
+    dueDay: keepsMine ? dueDay : null,
+    conflict: conflictOf(conflicts),
+  );
+}
+
 /// 고정 지출·고정 수입을 고친 뒤의 반복 설정. 지금 반복 설정 [current]에 이번 고치기에서 내가 바꾼 칸만 얹는다.
 ///
 /// - 제목·분류·결제수단·누가는 고치기 화면을 열 때의 그달 항목 [base]와 다르게 바꿨고([mine]), 합친 그달 항목
 ///   [merged]에도 내 값이 남은 칸만 바꾼다. 지난달을 고쳐도 그 뒤에 바뀐 반복 설정이 그달의 옛 값으로 돌아가지 않는다.
 /// - 매달 예정일은 새로 골랐고([dueDay]) 그달 예정일도 내 값으로 합쳐졌을 때만 바꾼다. 겹침에서 상대 값을 고르면
-///   반복 설정도 그대로 둔다.
+///   반복 설정도 그대로 둔다. [dueDay]는 [mergeFixedEntryEdit]가 돌려준 값이다(상대 값을 고르면 null).
 /// - 금액은 [amountForLater]('다음 달부터도 이 금액으로')일 때만 합친 그달 금액으로 바꾼다.
 ///
 /// 그사이 상대가 다른 달에서 같은 칸을 바꿨어도 묻지 않고 내 값이다(겹침은 그달 항목에서만 묻는다).

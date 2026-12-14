@@ -33,7 +33,8 @@ if [[ "$platform" == android ]]; then
 else
   app_id=com.ahn.SharedLedger
 fi
-result_dir="build/maestro/$platform"
+# CI가 실패한 Flow만 다시 돌릴 때는 첫 결과를 덮지 않게 다른 폴더를 넘긴다.
+result_dir="${MAESTRO_RESULT_DIR:-build/maestro/$platform}"
 mkdir -p "$result_dir"
 # Firestore 에뮬레이터에 Java 21 이상이 필요하다. 별도 JAVA_HOME을 지정했다면 그대로 쓴다.
 if [[ -z "${JAVA_HOME:-}" && -d "/Applications/Android Studio.app/Contents/jbr/Contents/Home" ]]; then
@@ -47,7 +48,9 @@ if $run_only; then
     startup_timeout=90000
     server_verify_timeout=120000
   fi
-  maestro --device "$device" test .maestro --include-tags smoke \
+  # 뒤에 Flow 파일을 넘기면 그것만, 없으면 smoke Flow 전체를 돌린다.
+  shift 2
+  maestro --device "$device" test "${@:-.maestro}" --include-tags smoke \
     -e "APP_ID=$app_id" -e "STARTUP_TIMEOUT_MS=$startup_timeout" \
     -e "SERVER_VERIFY_TIMEOUT_MS=$server_verify_timeout" \
     --format JUNIT --output "$result_dir/results.xml" \

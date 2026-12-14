@@ -1,5 +1,6 @@
 import '../model/invite.dart';
 import '../model/ledger.dart';
+import '../model/member.dart';
 import '../model/year_month.dart';
 
 /// 초대 코드로 참여하지 못한 이유.
@@ -50,8 +51,15 @@ abstract interface class LedgerRepository {
     required String createdBy,
   });
 
-  /// 초대 코드로 가계부에 들어간다. 들어가지 못하면 [JoinLedgerException]을 던진다.
-  Future<void> joinWithInvite({required String code, required String uid});
+  /// 초대 코드로 가계부에 들어가고, 들어간 가계부 id를 돌려준다. 들어가지 못하면 [JoinLedgerException]을 던진다.
+  ///
+  /// 들어간 뒤에 가계부를 읽지 않는다. 내 이름표 자리는 [mySlotIn]으로 따로 묻는다.
+  Future<String> joinWithInvite({required String code, required String uid});
+
+  /// [ledgerId] 가계부에서 [uid]가 앉은 이름표 자리([Ledger.slotOf]). 구성원이 아니면 null.
+  ///
+  /// 참여한 뒤 내 이름표를 바꿀 자리를 찾는 데 쓴다. 가계부를 읽지 못하면(연결 없음 등) 던지지 않고 null을 돌려준다.
+  Future<MemberSlot?> mySlotIn({required String ledgerId, required String uid});
 
   /// 가계부 이름을 [name]으로 바꾼다. 관리자([uid])만 할 수 있다(규칙의 ownerManages).
   ///

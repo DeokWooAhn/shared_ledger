@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../domain/model/entry_edit.dart';
 import '../../domain/model/activity.dart';
 import '../../domain/model/expense_template.dart';
+import '../../domain/model/holidays.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../domain/model/trashed_entry.dart';
 import '../../domain/model/year_month.dart';
@@ -51,6 +52,7 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
     required TemplateDraft draft,
     required EntryDraft entry,
     required List<YearMonth> laterMonths,
+    required Holidays holidays,
     required String uid,
     bool recordMonth = false,
   }) async {
@@ -65,7 +67,10 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
       for (final later in laterMonths) {
         transaction.set(
           _entry(ledgerId, later, draft.kind, doc.id),
-          newEntryData(laterEntryDraft(draft, later), uid: uid),
+          newEntryData(
+            laterEntryDraft(draft, later, holidays: holidays),
+            uid: uid,
+          ),
         );
       }
       if (recordMonth) {
@@ -88,8 +93,10 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
     required EntryDraft base,
     required EntryDraft entry,
     required List<YearMonth> laterMonths,
+    required Holidays holidays,
     required String uid,
     int? dueDay,
+    int? startDueDay,
     bool amountForLater = false,
     EditConflictChoice? choice,
   }) {
@@ -113,16 +120,18 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
           ? null
           : EntryDraft.of(entryBefore);
       // 그달 항목은 화면을 연 뒤 상대가 바꾼 칸을 지키고 내가 바꾼 칸만 쓴다. 같은 칸이 겹치면 쓰지 않고 묻는다.
+      // 매달 예정일을 새로 골랐으면 그달 예정일이 같아도 내가 바꾼 칸이고, 상대가 바꾼 매달 예정일과도 견준다.
       final theirs = entryBeforeDraft ?? base;
-      final (:merged, :conflicts) = mergeEntryEdit(
+      final (:merged, dueDay: nextDueDay, :conflict) = mergeFixedEntryEdit(
         base: base,
         mine: entry,
         theirs: theirs,
+        dueDay: dueDay,
+        startDueDay: startDueDay ?? template.dueDay,
+        currentDueDay: beforeDraft?.dueDay,
         choice: choice,
       );
-      if (conflicts.isNotEmpty) {
-        throw EntryEditConflict(fields: conflicts, theirs: theirs, mine: entry);
-      }
+      if (conflict != null) throw conflict;
       // 반복 설정은 서버의 지금 값에 내가 바꾼 칸만 얹는다. 지난달을 고쳐도 그 뒤의 반복 설정이 옛 값으로 돌아가지 않고,
       // 겹침에서 상대 값을 고른 칸은 반복 설정에도 상대 값이 남는다. 모양이 잘못돼 읽지 못하면 화면이 알던 값에 얹는다.
       final next = templateAfterEdit(
@@ -130,7 +139,7 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
         base: base,
         mine: entry,
         merged: merged,
-        dueDay: dueDay,
+        dueDay: nextDueDay,
         amountForLater: amountForLater,
       );
       if (beforeDraft != next) {
@@ -142,6 +151,8 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
           next,
           month,
           before: beforeDraft,
+          dueDay: nextDueDay,
+          holidays: holidays,
           uid: uid,
         );
         if (update != null) transaction.update(laterDoc, update);
@@ -352,7 +363,12 @@ Map<Object, Object> templateUpdateData(
 };
 
 /// 이미 만들어진 뒤 달에 넣을 고정 지출·고정 수입 항목(지급 전·받기 전). 반복 설정 [draft]로 [month]의 예정일을 정한다.
-EntryDraft laterEntryDraft(TemplateDraft draft, YearMonth month) => EntryDraft(
+/// 빨간 날이면 [holidays]를 보고 앞당긴다([dueDateIn]).
+EntryDraft laterEntryDraft(
+  TemplateDraft draft,
+  YearMonth month, {
+  required Holidays holidays,
+}) => EntryDraft(
   kind: draft.kind,
   memberId: draft.memberId,
   amount: draft.amount,
@@ -360,7 +376,7 @@ EntryDraft laterEntryDraft(TemplateDraft draft, YearMonth month) => EntryDraft(
   categoryId: draft.categoryId,
   paymentMethodId: draft.paymentMethodId,
   dueOn: switch (draft.dueDay) {
-    final day? => dueDateIn(month, day),
+    final day? => dueDateIn(month, day, holidays: holidays),
     null => null,
   },
 );
@@ -369,11 +385,15 @@ EntryDraft laterEntryDraft(TemplateDraft draft, YearMonth month) => EntryDraft(
 ///
 /// 반복 설정이 [before]에서 바뀐 칸만 바꾸고(뒤 달에서 따로 바뀐 다른 칸은 덮지 않는다) 지급·받음·메모는 그대로 둔다.
 /// 바뀐 칸이 없으면 null이다. [before]가 없으면(문서 모양이 잘못됐었다) 반복 설정이 정하는 칸을 모두 맞춘다.
+/// 다만 예정일은 이번 고치기에서 매달 예정일을 새로 골랐고([dueDay], 고르지 않았으면 null) 그 날이 반복 설정 [next]에 들어가
+/// [before]와 달라졌을 때만 [holidays]를 보고 다시 정한다([dueDateIn]). [before]가 없어도 고르지 않았으면 이미 저장된 예정일을 덮지 않는다.
 /// 비운 금액은 필드를 지운다. 고친 사람·시간도 바꾼다(규칙의 updatedNow).
 Map<Object, Object>? laterEntryUpdate(
   TemplateDraft next,
   YearMonth month, {
   required TemplateDraft? before,
+  required int? dueDay,
+  required Holidays holidays,
   required String uid,
 }) {
   bool changed(Object? Function(TemplateDraft draft) of) =>
@@ -384,9 +404,10 @@ Map<Object, Object>? laterEntryUpdate(
     if (changed((d) => d.categoryId)) 'categoryId': ?next.categoryId,
     if (changed((d) => d.paymentMethodId))
       'paymentMethodId': ?next.paymentMethodId,
-    if (changed((d) => d.dueDay))
-      if (next.dueDay case final day?)
-        'dueOn': entryDateToFirestore(dueDateIn(month, day)),
+    if (dueDay != null && next.dueDay == dueDay && before?.dueDay != dueDay)
+      'dueOn': entryDateToFirestore(
+        dueDateIn(month, dueDay, holidays: holidays),
+      ),
     if (changed((d) => d.amount)) 'amount': next.amount ?? FieldValue.delete(),
   };
   if (fields.isEmpty) return null;

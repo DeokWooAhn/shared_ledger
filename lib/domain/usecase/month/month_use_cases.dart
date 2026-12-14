@@ -1,4 +1,5 @@
 import '../../repository/entries_repository.dart';
+import '../../repository/holidays_repository.dart';
 import '../../repository/ledger_repository.dart';
 import 'add_month_use_case.dart';
 import 'auto_settle_use_case.dart';
@@ -14,13 +15,17 @@ import 'plan_months_backfill_use_case.dart';
 class MonthUseCases {
   MonthUseCases(
     EntriesRepository entries,
-    LedgerRepository ledgers, {
+    LedgerRepository ledgers,
+    HolidaysRepository holidays, {
     required DateTime Function() now,
   }) : planMonthFill = PlanMonthFillUseCase(now),
-       fillMonthFromTemplates = FillMonthFromTemplatesUseCase(entries),
+       fillMonthFromTemplates = FillMonthFromTemplatesUseCase(
+         entries,
+         holidays,
+       ),
        planAutoSettle = PlanAutoSettleUseCase(now),
        autoSettle = AutoSettleUseCase(entries, now),
-       addMonth = AddMonthUseCase(entries, now),
+       addMonth = AddMonthUseCase(entries, holidays, now),
        planMonthsBackfill = PlanMonthsBackfillUseCase(now),
        backfillMonths = BackfillMonthsUseCase(entries, ledgers, now);
 

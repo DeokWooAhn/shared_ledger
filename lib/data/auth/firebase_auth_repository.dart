@@ -21,8 +21,9 @@ class FirebaseAuthRepository implements AuthRepository {
   SignInMethod? _reauthenticatedWith;
   String? _appleAuthorizationCode;
 
+  // authStateChanges()는 로그인·로그아웃 때만 값을 보낸다. 표시 이름을 바꾼 것까지 받으려고 userChanges()를 쓴다.
   @override
-  Stream<AuthUser?> authStateChanges() => _auth.authStateChanges().map(
+  Stream<AuthUser?> authStateChanges() => _auth.userChanges().map(
     (user) => user == null
         ? null
         : AuthUser(
@@ -34,6 +35,13 @@ class FirebaseAuthRepository implements AuthRepository {
             ]),
           ),
   );
+
+  @override
+  Future<void> updateDisplayName(String name) async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('로그인하지 않아 이름을 바꿀 계정이 없다');
+    await user.updateDisplayName(name.trim());
+  }
 
   // GoogleSignIn.initialize는 앱에서 한 번만 불러야 한다.
   Future<void> _initializeGoogle() => _googleInitialization ??= _googleSignIn

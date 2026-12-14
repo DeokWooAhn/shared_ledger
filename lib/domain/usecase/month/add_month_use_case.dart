@@ -1,15 +1,22 @@
 import '../../model/expense_template.dart';
+import '../../model/holidays.dart';
 import '../../model/year_month.dart';
 import '../../repository/entries_repository.dart';
+import '../../repository/holidays_repository.dart';
+import '../holiday/load_holidays_use_case.dart';
 
 /// 달력에서 [month] 가계부를 새로 만든다. 그달을 항목 있는 달 목록에 더하고, 반복 설정이 있으면 그달 고정 지출·고정 수입(지급 전·받기 전)으로 채운다.
 ///
-/// 지난 달은 채우지 않고 달만 만든다([fillsTemplatesOnAdd]). 반복 설정([templates])은 채울 때만 읽는다.
+/// 지난 달은 채우지 않고 달만 만든다([fillsTemplatesOnAdd]). 반복 설정([templates])은 채울 때만, 공휴일은 채울 반복 설정이
+/// 있을 때만 읽는다.
+/// 그달 예정일은 공휴일을 보고 정한다(빨간 날이면 앞당긴다, [dueDateIn]). 공휴일을 연결이 없어 읽지 못하면 쓰기와 같은
+/// [EntryWriteException]([EntryWriteFailure.offline])을 던지고, 그 밖의 읽기 실패는 그 예외를 그대로 던진다.
 /// 한 트랜잭션이라 온라인에서만 되고, 연결이 없으면 [EntryWriteException]을 던진다.
 class AddMonthUseCase {
-  const AddMonthUseCase(this._entries, this._now);
+  const AddMonthUseCase(this._entries, this._holidays, this._now);
 
   final EntriesRepository _entries;
+  final HolidaysRepository _holidays;
   final DateTime Function() _now;
 
   Future<void> call({
@@ -19,12 +26,31 @@ class AddMonthUseCase {
     required Future<List<ExpenseTemplate>> Function() templates,
   }) async {
     final fills = fillsTemplatesOnAdd(month, thisMonth: YearMonth.of(_now()));
+    final toFill = fills ? await templates() : const <ExpenseTemplate>[];
+    // 예정일을 정할 반복 설정이 없으면 공휴일을 읽지 않는다.
+    final holidays = toFill.isEmpty
+        ? const Holidays()
+        : await _loadHolidays(dueDateYears([month]));
     await _entries.fillPlanned(
       ledgerId: ledgerId,
       month: month,
-      templates: fills ? await templates() : const [],
+      templates: toFill,
+      holidays: holidays,
       uid: uid,
       recordMonth: true,
     );
+  }
+
+  // 연결이 없어 공휴일을 못 읽은 것은 화면이 쓰기의 오프라인과 같게 알리도록 바꾼다.
+  Future<Holidays> _loadHolidays(List<int> years) async {
+    try {
+      return await LoadHolidaysUseCase(_holidays)(years);
+    } on HolidaysReadException catch (e) {
+      throw switch (e.reason) {
+        HolidaysReadFailure.offline => const EntryWriteException(
+          EntryWriteFailure.offline,
+        ),
+      };
+    }
   }
 }

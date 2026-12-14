@@ -1,6 +1,7 @@
 import 'dart:async';
 import '../model/entry_edit.dart';
 import '../model/expense_template.dart';
+import '../model/holidays.dart';
 import '../model/ledger_entries.dart';
 import '../model/month_ledger.dart';
 import '../model/trashed_entry.dart';
@@ -125,10 +126,12 @@ abstract interface class EntriesRepository {
   /// 온라인에서만 되고, 연결이 없으면 [EntryWriteException]([EntryWriteFailure.offline])으로 실패한다.
   /// [recordMonth]면 가계부의 항목 있는 달 목록에 그달을 같은 트랜잭션으로 더한다. 반복 설정이 없거나 다 있어도 더해서,
   /// 달력에서 그달 가계부를 새로 만들 때도 쓴다.
+  /// 그달 예정일은 [holidays]를 보고 정한다(빨간 날이면 앞당긴다, [dueDateIn]).
   Future<int> fillPlanned({
     required String ledgerId,
     required YearMonth month,
     required List<ExpenseTemplate> templates,
+    required Holidays holidays,
     required String uid,
     bool recordMonth = false,
   });

@@ -148,9 +148,27 @@ iOS 실행에는 `STARTUP_TIMEOUT_MS=90000`을 전달한다. 새 CI 기기의 �
 첫 데이터 구독이 약 42초 걸려 60초를 0.1초 차로 넘긴 실패 기록에 따른 예산이며, 조건이 충족되면 바로 진행한다.
 호스트 REST 준비가 빨라도 앱의 초기화가 끝난 것은 아니다. Android는 30초를 유지한다.
 별도 iOS 워밍업 CLI는 실행하지 않는다. 연속 CLI 실행 사이에 XCTest 드라이버 연결이 끊겨
-본 Flow의 `stopApp`부터 실패했던 기록이 있어, 한 드라이버 세션으로 세 Flow를 검증한다.
+본 Flow의 `stopApp`부터 실패했던 기록이 있어, 한 드라이버 세션으로 세 Flow를 검증한다(아래 다시 돌리기만 예외).
 Android 결과는 실패 여부와 관계없이 `maestro-smoke-results` artifact에 스크린샷·JUnit·logcat·에뮬레이터 로그를 7일간 보관한다.
 Android 캐시에는 부팅 후 패키지 작업이 안정된 AVD 스냅샷을 남긴다.
+
+### 실패한 Flow 다시 돌리기
+
+iOS CI는 smoke가 실패하고 실패한 Flow가 **하나일 때만** 그 Flow를 한 번 더 실행한다(2026-12-11).
+다시 통과하면 job은 성공하고 `::warning::`으로 다시 돌린 Flow를 남긴다. 첫 결과는 `build/maestro/ios/`,
+다시 돌린 결과는 `build/maestro/ios/rerun/`에 따로 남아 같은 artifact에 올라간다.
+둘 이상 실패했거나, 결과 파일이 없거나, 실패한 이름에 맞는 Flow 파일이 없으면 다시 돌리지 않고 실패로 끝낸다.
+판별은 `.github/scripts/maestro_failed_flows.py`, 회귀 검사는 같은 폴더의 `test_maestro_failed_flows.py`다.
+
+- 이유: 2026-12 iOS CI의 할부 Flow 실패 3번 중 2번에서, 저장 30초 뒤 연결이 끊겨 다시 보낸 쓰기를
+  Firestore 에뮬레이터가 netty 버퍼 오류(`IndexOutOfBoundsException`, `Failed to frame message`)와 함께 받아
+  보안 규칙의 모든 조건이 평가 오류로 거부됐다. 통과한 실행과 로컬 재현 6번에는 이 오류가 없었고,
+  로컬에서는 같은 끊김 뒤 SDK가 유효한 토큰으로 다시 보낸 쓰기가 성공했다. 앱이 아니라 에뮬레이터 쪽 문제로 본다.
+- 앱 안의 쓰기를 다시 보내는 것이 아니다. Flow 시작마다 데이터를 새로 넣으므로 Flow 전체를 처음부터 다시 실행한다.
+  위의 '앱의 쓰기·화면 검증은 재시도하지 않는다'는 그대로다.
+- 앞 CLI의 XCTest 드라이버가 내려갈 15초를 둔 뒤 새 CLI를 띄운다. 이 간격으로 연속 실행 문제를 피하는지는 CI 기록으로 확인한다.
+- 하나만 다시 돌리면 네 Flow(약 15분)에 한 Flow(약 6분)가 더해져 실행 단계 제한 25분 안에 들어간다.
+- 로컬은 다시 돌리지 않는다. `scripts/maestro-smoke.sh --run`은 뒤에 Flow 파일을 받고, `MAESTRO_RESULT_DIR`로 결과 폴더를 바꿀 수 있다.
 
 ## 화면 식별자
 

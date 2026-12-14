@@ -28,9 +28,11 @@ typedef OpenEntryForm =
 /// 목록에 보이는 짧은 날짜. 예: '10/25'
 String entryShortDate(DateTime date) => '${date.month}/${date.day}';
 
-/// 지급 전 고정 지출(받기 전 고정 수입)의 예정일. 그달 마지막 날이면 '말일', 아니면 짧은 날짜다. 예: '말일', '10/25'
-String entryDueDate(DateTime dueOn) =>
-    DateTime(dueOn.year, dueOn.month, dueOn.day + 1).month != dueOn.month
+/// 지급 전 고정 지출(받기 전 고정 수입)의 예정일. 항목의 달 [month]의 마지막 날이면 '말일', 아니면 짧은 날짜다.
+/// 빨간 날이라 지난달로 앞당겨진 예정일은 그 달의 말일이어도 날짜로 보인다. 예: '말일', '10/25', '12/31'
+String entryDueDate(DateTime dueOn, {required YearMonth month}) =>
+    YearMonth.of(dueOn) == month &&
+        DateTime(dueOn.year, dueOn.month, dueOn.day + 1).month != dueOn.month
     ? '말일'
     : entryShortDate(dueOn);
 
@@ -111,6 +113,7 @@ Future<void> editEntryWithUndo(
 class EntryRow extends StatelessWidget {
   const EntryRow({
     required this.entry,
+    required this.month,
     required this.member,
     required this.methods,
     required this.onTap,
@@ -120,6 +123,9 @@ class EntryRow extends StatelessWidget {
   });
 
   final LedgerEntry entry;
+
+  /// [entry]가 들어 있는 가계부의 달. 예정일이 이 달의 말일인지 가를 때 쓴다([entryDueDate]).
+  final YearMonth month;
   final Member member;
   final Map<String, PaymentMethod> methods;
 
@@ -151,7 +157,7 @@ class EntryRow extends StatelessWidget {
         if (day != null)
           '$day 입금'
         else if (dueOn != null)
-          '${entryDueDate(dueOn)} 예정',
+          '${entryDueDate(dueOn, month: month)} 예정',
       ],
       PlannedExpense(:final paymentMethodId, :final dueOn) => [
         _methodName(paymentMethodId),
@@ -160,7 +166,7 @@ class EntryRow extends StatelessWidget {
               ? '$day 결제'
               : '$day 지급'
         else if (dueOn != null)
-          '${entryDueDate(dueOn)} 예정',
+          '${entryDueDate(dueOn, month: month)} 예정',
       ],
       ExtraExpense(:final paymentMethodId) => [
         _methodName(paymentMethodId),

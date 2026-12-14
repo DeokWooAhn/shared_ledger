@@ -4,6 +4,7 @@ import 'package:rxdart/rxdart.dart';
 import '../../domain/model/activity.dart';
 import '../../domain/model/entry_edit.dart';
 import '../../domain/model/expense_template.dart';
+import '../../domain/model/holidays.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../domain/model/month_ledger.dart';
 import '../../domain/model/trashed_entry.dart';
@@ -321,6 +322,7 @@ class FirestoreEntriesRepository implements EntriesRepository {
     required String ledgerId,
     required YearMonth month,
     required List<ExpenseTemplate> templates,
+    required Holidays holidays,
     required String uid,
     bool recordMonth = false,
   }) async {
@@ -351,7 +353,10 @@ class FirestoreEntriesRepository implements EntriesRepository {
         for (final (template, doc) in missing) {
           transaction.set(
             doc,
-            newEntryData(template.draftFor(month), uid: uid),
+            newEntryData(
+              template.draftFor(month, holidays: holidays),
+              uid: uid,
+            ),
           );
         }
         if (recordMonth) {

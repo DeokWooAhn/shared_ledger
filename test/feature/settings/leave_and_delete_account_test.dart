@@ -236,14 +236,14 @@ void main() {
       expect(find.byType(AccountScreen), findsOneWidget);
     });
 
-    testWidgets('가계부가 없어도 시작 화면의 탈퇴하기로 계정 화면을 열어 탈퇴한다', (tester) async {
+    testWidgets('가계부 없이 시작하면 닉네임 화면의 계정 진입으로 계정 화면을 열어 탈퇴한다', (tester) async {
       final auth = FakeAuthRepository(signedIn: me);
       await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
 
-      await tapVisible(tester, const Key('start-account'));
+      await tapVisible(tester, const Key('nickname-account'));
       await settleRoute(tester);
       expect(find.byType(AccountScreen), findsOneWidget);
-      expect(find.byTooltip('가계부 시작으로 돌아가기'), findsOneWidget);
+      expect(find.byTooltip('닉네임 설정으로 돌아가기'), findsOneWidget);
       await confirmDeleteAccount(tester);
       await settleRoute(tester);
 
