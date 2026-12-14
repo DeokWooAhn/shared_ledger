@@ -55,12 +55,16 @@ final monthUseCasesProvider = Provider<MonthUseCases>(
   (ref) => MonthUseCases(
     ref.watch(entriesRepositoryProvider),
     ref.watch(ledgerRepositoryProvider),
+    ref.watch(holidaysRepositoryProvider),
     now: ref.watch(clockProvider),
   ),
 );
 
 final templateUseCasesProvider = Provider<TemplateUseCases>(
-  (ref) => TemplateUseCases(ref.watch(templatesRepositoryProvider)),
+  (ref) => TemplateUseCases(
+    ref.watch(templatesRepositoryProvider),
+    ref.watch(holidaysRepositoryProvider),
+  ),
 );
 
 final installmentUseCasesProvider = Provider<InstallmentUseCases>(

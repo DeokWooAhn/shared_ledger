@@ -989,13 +989,14 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
   final purged =
       <({String ledgerId, YearMonth month, EntryKind kind, String id})>[];
 
-  /// 반복 설정으로 채운 기록. 넘겨받은 반복 설정 id와 실제로 만든 개수를 남긴다.
+  /// 반복 설정으로 채운 기록. 넘겨받은 반복 설정 id와 공휴일, 실제로 만든 개수를 남긴다.
   final filled =
       <
         ({
           String ledgerId,
           YearMonth month,
           List<String> templateIds,
+          Holidays holidays,
           int created,
           String uid,
         })
@@ -1291,6 +1292,7 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
     required String ledgerId,
     required YearMonth month,
     required List<ExpenseTemplate> templates,
+    required Holidays holidays,
     required String uid,
     bool recordMonth = false,
   }) async {
@@ -1311,11 +1313,16 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
       ledgerId: ledgerId,
       month: month,
       templateIds: [for (final template in templates) template.id],
+      holidays: holidays,
       created: missing.length,
       uid: uid,
     ));
     for (final template in missing) {
-      putFixed(month, template.id, template.draftFor(month));
+      putFixed(
+        month,
+        template.id,
+        template.draftFor(month, holidays: holidays),
+      );
     }
     // 실제처럼 반복 설정이 없거나 다 있어도 그달을 달 목록에 더한다.
     if (recordMonth) _recordMonth(ledgerId, month);
@@ -1497,7 +1504,7 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
   /// 그달 항목을 같이 바꿀 가짜 항목 저장소. [linkActivity]가 잇는다.
   FakeEntriesRepository? entries;
 
-  /// 쓴 기록.
+  /// 쓴 기록. 뒤 달의 예정일을 정하라고 받은 공휴일([Holidays])도 남긴다.
   final added =
       <
         ({
@@ -1506,6 +1513,7 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
           TemplateDraft draft,
           EntryDraft entry,
           List<YearMonth> laterMonths,
+          Holidays holidays,
           String uid,
         })
       >[];
@@ -1518,6 +1526,7 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
           TemplateDraft draft,
           EntryDraft entry,
           List<YearMonth> laterMonths,
+          Holidays holidays,
           String uid,
         })
       >[];
@@ -1572,6 +1581,7 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
     required TemplateDraft draft,
     required EntryDraft entry,
     required List<YearMonth> laterMonths,
+    required Holidays holidays,
     required String uid,
     bool recordMonth = false,
   }) async {
@@ -1582,13 +1592,18 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       draft: draft,
       entry: entry,
       laterMonths: laterMonths,
+      holidays: holidays,
       uid: uid,
     ));
     final id = 'template-new-${added.length}';
     put([..._templates, _templateOf(id, draft)]);
     entries?.putFixed(month, id, entry);
     for (final later in laterMonths) {
-      entries?.putFixed(later, id, laterEntryOf(draft, later));
+      entries?.putFixed(
+        later,
+        id,
+        laterEntryOf(draft, later, holidays: holidays),
+      );
     }
     if (recordMonth) entries?.recordMonth(ledgerId, month);
     logActivity(templateActivity(ActivityAction.templateCreate, draft), uid);
@@ -1604,8 +1619,10 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
     required EntryDraft base,
     required EntryDraft entry,
     required List<YearMonth> laterMonths,
+    required Holidays holidays,
     required String uid,
     int? dueDay,
+    int? startDueDay,
     bool amountForLater = false,
     EditConflictChoice? choice,
   }) async {
@@ -1615,22 +1632,27 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
     final entryBefore = _liveEntry(month, kind, id);
     // 실제처럼 그달 항목은 지금 값과 칸마다 견주어 합치고, 반복 설정에는 내가 바꾼 칸만 얹는다.
     final theirs = entryBefore == null ? base : EntryDraft.of(entryBefore);
-    final (merged: mergedEntry, :conflicts) = mergeEntryEdit(
+    final (
+      merged: mergedEntry,
+      dueDay: nextDueDay,
+      :conflict,
+    ) = mergeFixedEntryEdit(
       base: base,
       mine: entry,
       theirs: theirs,
+      dueDay: dueDay,
+      startDueDay: startDueDay ?? template.dueDay,
+      currentDueDay: before.dueDay,
       choice: choice,
     );
-    if (conflicts.isNotEmpty) {
-      throw EntryEditConflict(fields: conflicts, theirs: theirs, mine: entry);
-    }
+    if (conflict != null) throw conflict;
     final beforeDraft = TemplateDraft.of(before);
     final draft = templateAfterEdit(
       beforeDraft,
       base: base,
       mine: entry,
       merged: mergedEntry,
-      dueDay: dueDay,
+      dueDay: nextDueDay,
       amountForLater: amountForLater,
     );
     entry = mergedEntry;
@@ -1641,6 +1663,7 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       draft: draft,
       entry: entry,
       laterMonths: laterMonths,
+      holidays: holidays,
       uid: uid,
     ));
     if (beforeDraft != draft) {
@@ -1657,7 +1680,7 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       final current = entries?.liveFixed(later, kind, id);
       if (current == null || fixedEntrySettled(current)) continue;
       final now = EntryDraft.of(current);
-      final next = laterEntryOf(draft, later);
+      final next = laterEntryOf(draft, later, holidays: holidays);
       T follow<T>(
         Object? Function(TemplateDraft d) field,
         T Function(EntryDraft d) of,
@@ -1809,9 +1832,12 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
     );
   }
 
-  /// 뒤 달에 넣는 항목. 실제 저장소의 `laterEntryDraft`와 같다.
-  static EntryDraft laterEntryOf(TemplateDraft draft, YearMonth month) =>
-      _templateOf('', draft).draftFor(month);
+  /// 뒤 달에 넣는 항목. 실제 저장소의 `laterEntryDraft`와 같다(빨간 날이면 [holidays]를 보고 예정일을 앞당긴다).
+  static EntryDraft laterEntryOf(
+    TemplateDraft draft,
+    YearMonth month, {
+    required Holidays holidays,
+  }) => _templateOf('', draft).draftFor(month, holidays: holidays);
 }
 
 /// 화면 테스트용 가짜 할부 저장소.
@@ -2169,18 +2195,42 @@ class FakeActivityRepository implements ActivityRepository {
   }
 }
 
-/// 공휴일 가짜. 해마다 정해 둔 공휴일을 내보내고, 구독한 해를 남긴다(읽기 횟수 확인용).
+/// 공휴일 가짜. 해마다 정해 둔 공휴일을 내보내고, 구독한 해([watched])와 서버에서 읽은 해([loaded])를 남긴다(읽기 횟수 확인용).
+///
+/// [server]를 주면 서버 읽기([loadYear])는 그 값을 돌려준다. 기기에 받아 둔 값(구독)과 서버 값이 다른 경우를 흉내 낸다.
 class FakeHolidaysRepository implements HolidaysRepository {
-  FakeHolidaysRepository([Map<int, Holidays> years = const {}])
-    : _years = {...years};
+  FakeHolidaysRepository([
+    Map<int, Holidays> years = const {},
+    Map<int, Holidays>? server,
+  ]) : _years = {...years},
+       _server = {...(server ?? years)};
 
   final Map<int, Holidays> _years;
+  final Map<int, Holidays> _server;
   final watched = <int>[];
+  final loaded = <int>[];
+
+  /// true면 구독과 서버 읽기가 권한 오류처럼(연결 문제가 아닌 예상 밖 실패로) 실패한다.
+  bool failing = false;
+
+  /// true면 연결이 없는 것처럼 서버 읽기가 [HolidaysReadFailure.offline]으로 실패한다. 구독은 기기에 받아 둔 값을 낸다.
+  bool offline = false;
 
   @override
   Stream<Holidays> watchYear(int year) {
     watched.add(year);
+    if (failing) return Stream.error(const FakeFailure('holidays failed'));
     return Stream.value(_years[year] ?? const Holidays());
+  }
+
+  @override
+  Future<Holidays> loadYear(int year) async {
+    loaded.add(year);
+    if (failing) throw const FakeFailure('holidays failed');
+    if (offline) {
+      throw const HolidaysReadException(HolidaysReadFailure.offline);
+    }
+    return _server[year] ?? const Holidays();
   }
 }
 

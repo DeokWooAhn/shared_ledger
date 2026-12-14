@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/data/templates/firestore_templates_repository.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
+import 'package:shared_ledger/domain/model/holidays.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
 
@@ -130,13 +131,39 @@ void main() {
     );
 
     test('반복 설정으로 지급 전 항목을 만들고, 그달에 없는 예정일은 말일로 맞춘다', () {
-      final entry = laterEntryDraft(draft, const YearMonth(2027, 2));
+      // 2026-02-28은 토요일이다.
+      final entry = laterEntryDraft(
+        draft,
+        const YearMonth(2026, 2),
+        holidays: const Holidays(),
+      );
 
       expect(entry.kind, EntryKind.planned);
       expect(entry.title, '관리비');
       expect(entry.amount, 200000);
       expect(entry.date, isNull);
-      expect(entry.dueOn, DateTime(2027, 2, 28));
+      expect(entry.dueOn, DateTime(2026, 2, 28));
+    });
+
+    test('뒤 달 예정일이 빨간 날이면 앞당긴다', () {
+      // 2027-02-28은 일요일이다.
+      expect(
+        laterEntryDraft(
+          draft,
+          const YearMonth(2027, 2),
+          holidays: const Holidays(),
+        ).dueOn,
+        DateTime(2027, 2, 27),
+      );
+      // 2026-11-30(월)이 공휴일이면 29일(일)도 건너뛰어 28일(토)이다.
+      expect(
+        laterEntryDraft(
+          draft,
+          const YearMonth(2026, 11),
+          holidays: const Holidays({'2026-11-30': '임시공휴일'}),
+        ).dueOn,
+        DateTime(2026, 11, 28),
+      );
     });
 
     test('고정 수입 반복 설정이면 받기 전 고정 수입 항목을 만든다', () {
@@ -149,6 +176,7 @@ void main() {
           dueDay: 25,
         ),
         const YearMonth(2026, 11),
+        holidays: const Holidays(),
       );
 
       expect(entry.kind, EntryKind.fixedIncome);
@@ -172,6 +200,8 @@ void main() {
           draft,
           const YearMonth(2026, 11),
           before: before,
+          dueDay: null,
+          holidays: const Holidays(),
           uid: 'me',
         ),
         isNull,
@@ -188,6 +218,8 @@ void main() {
         ),
         const YearMonth(2026, 11),
         before: before,
+        dueDay: 25,
+        holidays: const Holidays(),
         uid: 'me',
       );
       expect(retitled, {
@@ -208,17 +240,86 @@ void main() {
         ),
         const YearMonth(2026, 11),
         before: before,
+        dueDay: null,
+        holidays: const Holidays(),
         uid: 'me',
       );
       expect(cleared?.keys, {'amount', 'updatedBy', 'updatedAt'});
       expect(cleared?['amount'], delete);
     });
 
-    test('지금 반복 설정을 읽지 못했으면 반복 설정이 정하는 칸을 모두 맞춘다', () {
+    test('매달 예정일이 바뀌면 앞당긴 예정일을 쓰고, 안 바뀌면 이미 저장된 예정일을 쓰지 않는다', () {
+      const before = TemplateDraft(
+        memberId: 'partner',
+        title: '관리비',
+        amount: 200000,
+        categoryId: 'c-living',
+        paymentMethodId: 'p-account',
+        dueDay: 25,
+      );
+      // 2026-11-25(수)는 가상의 임시공휴일, 2026-11-01은 일요일이다.
+      const holidays = Holidays({'2026-11-25': '임시공휴일'});
+
+      final moved = laterEntryUpdate(
+        const TemplateDraft(
+          memberId: 'partner',
+          title: '관리비',
+          amount: 200000,
+          categoryId: 'c-living',
+          paymentMethodId: 'p-account',
+          dueDay: 1,
+        ),
+        const YearMonth(2026, 11),
+        before: before,
+        dueDay: 1,
+        holidays: holidays,
+        uid: 'me',
+      );
+      expect(moved?['dueOn'], '2026-10-31');
+
+      final retitled = laterEntryUpdate(
+        const TemplateDraft(
+          memberId: 'partner',
+          title: '관리비(난방)',
+          amount: 200000,
+          categoryId: 'c-living',
+          paymentMethodId: 'p-account',
+          dueDay: 25,
+        ),
+        const YearMonth(2026, 11),
+        before: before,
+        dueDay: null,
+        holidays: holidays,
+        uid: 'me',
+      );
+      expect(retitled?.keys, {'title', 'updatedBy', 'updatedAt'});
+
+      // 지금 반복 설정과 같은 날을 고른 것도 예정일을 바꾼 것이 아니다.
+      final samePicked = laterEntryUpdate(
+        const TemplateDraft(
+          memberId: 'partner',
+          title: '관리비(난방)',
+          amount: 200000,
+          categoryId: 'c-living',
+          paymentMethodId: 'p-account',
+          dueDay: 25,
+        ),
+        const YearMonth(2026, 11),
+        before: before,
+        dueDay: 25,
+        holidays: holidays,
+        uid: 'me',
+      );
+      expect(samePicked?.keys, {'title', 'updatedBy', 'updatedAt'});
+    });
+
+    test('지금 반복 설정을 읽지 못했으면 반복 설정이 정하는 칸을 모두 맞추되, 예정일은 새로 골랐을 때만 쓴다', () {
       final all = laterEntryUpdate(
         draft,
         const YearMonth(2026, 11),
         before: null,
+        dueDay: null,
+        holidays: const Holidays(),
         uid: 'me',
       );
 
@@ -227,11 +328,21 @@ void main() {
         'memberId': 'partner',
         'categoryId': 'c-living',
         'paymentMethodId': 'p-account',
-        'dueOn': '2026-11-30',
         'amount': 200000,
         'updatedBy': 'me',
         'updatedAt': serverTime,
       });
+
+      // 2026-11-30은 월요일이고, 가상의 임시공휴일이면 전날(일요일)을 건너 11월 28일(토)로 앞당긴다.
+      final picked = laterEntryUpdate(
+        draft,
+        const YearMonth(2026, 11),
+        before: null,
+        dueDay: 30,
+        holidays: const Holidays({'2026-11-30': '임시공휴일'}),
+        uid: 'me',
+      );
+      expect(picked?['dueOn'], '2026-11-28');
     });
   });
 

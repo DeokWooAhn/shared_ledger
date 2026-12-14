@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
+import 'package:shared_ledger/domain/model/holidays.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
@@ -56,9 +57,11 @@ final mine = Ledger(
 MonthUseCases useCasesOf({
   FakeEntriesRepository? entries,
   FakeLedgerRepository? ledgers,
+  FakeHolidaysRepository? holidays,
 }) => MonthUseCases(
   entries ?? FakeEntriesRepository(),
   ledgers ?? FakeLedgerRepository(),
+  holidays ?? FakeHolidaysRepository(),
   now: () => testNow,
 );
 
@@ -211,6 +214,188 @@ void main() {
     expect(created, 1);
     expect(entries.monthOf(november).plannedIds, {'template-rent'});
     expect(entries.monthOf(november).plannedExpenses.single.amount, 170000);
+  });
+
+  group('채울 때의 예정일과 공휴일', () {
+    // 매달 1일인 고정 지출. 2027-01-01(금)은 신정, 2026-12-31(목)은 가상의 임시공휴일이다.
+    const firstDay = ExpenseTemplate(
+      id: 'template-loan',
+      title: '대출 이자',
+      amount: 300000,
+      categoryId: 'c-living',
+      paymentMethodId: 'p-account',
+      memberId: 'owner',
+      dueDay: 1,
+    );
+    FakeHolidaysRepository yearEnd() => FakeHolidaysRepository({
+      2026: const Holidays({'2026-12-31': '임시공휴일'}),
+      2027: const Holidays({'2027-01-01': '신정'}),
+    });
+
+    test('그달 해의 공휴일을 읽어 넘기고, 1월이면 전해도 읽어 지난해로 앞당긴다', () async {
+      final entries = FakeEntriesRepository();
+      final holidays = yearEnd();
+
+      await useCasesOf(
+        entries: entries,
+        holidays: holidays,
+      ).fillMonthFromTemplates(
+        PlannedFill(
+          ledgerId: 'l1',
+          month: const YearMonth(2027, 1),
+          templates: const [firstDay],
+        ),
+        uid: 'me',
+      );
+
+      expect(holidays.loaded, [2026, 2027]);
+      expect(
+        entries.filled.single.holidays,
+        const Holidays({'2026-12-31': '임시공휴일', '2027-01-01': '신정'}),
+      );
+      // 1월 항목이고 예정일만 지난해 12월 30일(수)이다.
+      expect(
+        entries.monthOf(const YearMonth(2027, 1)).plannedExpenses.single.dueOn,
+        DateTime(2026, 12, 30),
+      );
+    });
+
+    test('1월이 아니면 그해 공휴일만 읽는다', () async {
+      final holidays = FakeHolidaysRepository();
+
+      await useCasesOf(holidays: holidays).fillMonthFromTemplates(
+        PlannedFill(ledgerId: 'l1', month: november, templates: const [rent]),
+        uid: 'me',
+      );
+
+      expect(holidays.loaded, [2026]);
+    });
+
+    test('공휴일을 읽지 못하면 채우지 않고 그 실패를 던진다', () async {
+      final entries = FakeEntriesRepository();
+
+      await expectLater(
+        useCasesOf(
+          entries: entries,
+          holidays: FakeHolidaysRepository()..failing = true,
+        ).fillMonthFromTemplates(
+          PlannedFill(ledgerId: 'l1', month: november, templates: const [rent]),
+          uid: 'me',
+        ),
+        throwsA(isA<FakeFailure>()),
+      );
+      expect(entries.filled, isEmpty);
+    });
+
+    test('연결이 없어 공휴일을 못 읽으면 채우기의 오프라인과 같이 실패하고 채우지 않는다', () async {
+      final entries = FakeEntriesRepository();
+
+      await expectLater(
+        useCasesOf(
+          entries: entries,
+          holidays: FakeHolidaysRepository()..offline = true,
+        ).fillMonthFromTemplates(
+          PlannedFill(ledgerId: 'l1', month: november, templates: const [rent]),
+          uid: 'me',
+        ),
+        throwsA(
+          isA<EntryWriteException>().having(
+            (e) => e.reason,
+            'reason',
+            EntryWriteFailure.offline,
+          ),
+        ),
+      );
+      expect(entries.filled, isEmpty);
+    });
+
+    test('달력에서 그달을 만들 때 연결이 없어 공휴일을 못 읽으면 달 만들기의 오프라인과 같이 실패한다', () async {
+      final entries = FakeEntriesRepository();
+
+      await expectLater(
+        useCasesOf(
+          entries: entries,
+          holidays: FakeHolidaysRepository()..offline = true,
+        ).addMonth(
+          ledgerId: 'l1',
+          month: november,
+          uid: 'me',
+          templates: () async => const [rent],
+        ),
+        throwsA(
+          isA<EntryWriteException>().having(
+            (e) => e.reason,
+            'reason',
+            EntryWriteFailure.offline,
+          ),
+        ),
+      );
+      expect(entries.filled, isEmpty);
+    });
+
+    test('달력에서 그달을 만들 때 연결 문제가 아닌 공휴일 읽기 실패는 그대로 던진다', () async {
+      final entries = FakeEntriesRepository();
+
+      await expectLater(
+        useCasesOf(
+          entries: entries,
+          holidays: FakeHolidaysRepository()..failing = true,
+        ).addMonth(
+          ledgerId: 'l1',
+          month: november,
+          uid: 'me',
+          templates: () async => const [rent],
+        ),
+        throwsA(isA<FakeFailure>()),
+      );
+      expect(entries.filled, isEmpty);
+    });
+
+    test('달력에서 그달을 만들 때도 공휴일을 읽어 앞당긴 예정일로 채운다', () async {
+      final entries = FakeEntriesRepository();
+      final holidays = yearEnd();
+
+      await useCasesOf(entries: entries, holidays: holidays).addMonth(
+        ledgerId: 'l1',
+        month: const YearMonth(2027, 1),
+        uid: 'me',
+        templates: () async => const [firstDay],
+      );
+
+      expect(holidays.loaded, [2026, 2027]);
+      expect(
+        entries.monthOf(const YearMonth(2027, 1)).plannedExpenses.single.dueOn,
+        DateTime(2026, 12, 30),
+      );
+    });
+
+    test('지난 달을 만들 때는 채우지 않아서 공휴일도 읽지 않는다', () async {
+      final holidays = FakeHolidaysRepository();
+
+      await useCasesOf(holidays: holidays).addMonth(
+        ledgerId: 'l1',
+        month: september,
+        uid: 'me',
+        templates: () async => const [rent],
+      );
+
+      expect(holidays.loaded, isEmpty);
+    });
+
+    test('반복 설정이 없으면 채울 것이 없어서 공휴일을 읽지 않고 달만 만든다', () async {
+      final entries = FakeEntriesRepository();
+      final holidays = FakeHolidaysRepository();
+
+      await useCasesOf(entries: entries, holidays: holidays).addMonth(
+        ledgerId: 'l1',
+        month: november,
+        uid: 'me',
+        templates: () async => const [],
+      );
+
+      expect(holidays.loaded, isEmpty);
+      expect(entries.filled.single.month, november);
+    });
   });
 
   group('달력에서 그달 만들기', () {

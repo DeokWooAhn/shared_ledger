@@ -97,7 +97,10 @@ class _DueDaySheet extends StatelessWidget {
               child: Text('매달 예정일', style: theme.textTheme.titleMedium),
             ),
             Text(
-              keepAll('그달에 없는 날(2월 30일 같은)은 그달 말일로 만들어져요.'),
+              keepAll(
+                '그달에 없는 날(2월 30일 같은)은 그달 말일로 만들어져요.\n'
+                '일요일이나 공휴일이면 그 전 날로 당겨져요.',
+              ),
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 8),

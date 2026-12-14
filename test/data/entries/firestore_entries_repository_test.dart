@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_ledger/data/entries/firestore_entries_repository.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
+import 'package:shared_ledger/domain/model/holidays.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
 import 'package:shared_ledger/domain/repository/entries_repository.dart';
@@ -338,7 +339,7 @@ void main() {
       );
 
       final data = newEntryData(
-        template.draftFor(const YearMonth(2026, 2)),
+        template.draftFor(const YearMonth(2026, 2), holidays: const Holidays()),
         uid: 'me',
       );
 
@@ -356,6 +357,39 @@ void main() {
       });
       expect(data['dueOn'], '2026-02-28');
       expect(data['memberId'], 'partner');
+    });
+
+    test('반복 설정으로 만든 고정 지출의 예정일이 빨간 날이면 앞당긴 날을 쓴다', () {
+      const template = ExpenseTemplate(
+        id: 't-rent',
+        title: '관리비',
+        categoryId: 'c1',
+        paymentMethodId: 'p1',
+        memberId: 'partner',
+        dueDay: 25,
+      );
+
+      // 2026-12-25(금)는 성탄절, 2026-10-25는 일요일이다.
+      expect(
+        newEntryData(
+          template.draftFor(
+            const YearMonth(2026, 12),
+            holidays: const Holidays({'2026-12-25': '성탄절'}),
+          ),
+          uid: 'me',
+        )['dueOn'],
+        '2026-12-24',
+      );
+      expect(
+        newEntryData(
+          template.draftFor(
+            const YearMonth(2026, 10),
+            holidays: const Holidays(),
+          ),
+          uid: 'me',
+        )['dueOn'],
+        '2026-10-24',
+      );
     });
 
     test('고칠 때 예정일이 있으면 그대로 다시 쓴다', () {

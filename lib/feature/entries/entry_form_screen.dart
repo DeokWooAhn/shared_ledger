@@ -19,6 +19,7 @@ import '../../core/widget/keep_all.dart';
 import '../../core/widget/labeled_field.dart';
 import '../../core/widget/won_input.dart';
 import '../../domain/format/won.dart';
+import 'date_pick_sheet.dart';
 import 'due_day_sheet.dart';
 import 'edit_conflict_dialog.dart';
 import 'entry_form_notifier.dart';
@@ -210,20 +211,20 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final last = DateTime(month.year, month.month + 1, 0);
     final now = ref.read(clockProvider)();
     final today = DateTime(now.year, now.month, now.day);
-    // 달력은 처음 날짜가 고를 수 있는 범위 밖이면 멈춘다. 잘못 저장된 날짜도 고를 수 있는 범위 안으로 맞춘다.
+    // 잘못 저장된 날짜도 고를 수 있는 범위 안의 달에서 열리게 범위 안으로 맞춘다.
     final wanted = state.date ?? today;
     final initial = wanted.isBefore(first)
         ? first
         : wanted.isAfter(last)
         ? last
         : wanted;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: first,
-      lastDate: last,
-      currentDate: today,
-      helpText: entryDateLabel(state.kind),
+    final picked = await showDatePickSheet(
+      context,
+      initial: initial,
+      first: first,
+      last: last,
+      today: today,
+      title: entryDateLabel(state.kind),
     );
     if (picked == null || !mounted) return;
     ref

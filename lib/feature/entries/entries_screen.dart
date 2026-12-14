@@ -163,6 +163,7 @@ class _EntriesContent extends ConsumerWidget {
                     EntryRow(
                       key: ValueKey('entry-${entry.id}'),
                       entry: entry,
+                      month: month,
                       member: memberIn(
                         members,
                         entryMemberSlot(entry.memberId),
