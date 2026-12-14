@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_ledger/domain/model/entry_edit.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
+import 'package:shared_ledger/domain/model/holidays.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
@@ -15,43 +17,179 @@ ExpenseTemplate template({String id = 't1', int dueDay = 25, int? amount}) =>
       dueDay: dueDay,
     );
 
+// 공휴일을 받지 못한 해. 일요일만 빨간 날이다.
+const noHolidays = Holidays();
+
 void main() {
   group('그달 예정일', () {
+    // 빨간 날이 아닌 날로 본다. 2026-11-25는 수요일, 2026-04-01은 수요일이다.
     test('예정일이 그달에 있으면 그날이다', () {
       expect(
-        template(dueDay: 25).dueOn(const YearMonth(2026, 10)),
-        DateTime(2026, 10, 25),
+        template(
+          dueDay: 25,
+        ).dueOn(const YearMonth(2026, 11), holidays: noHolidays),
+        DateTime(2026, 11, 25),
       );
       expect(
-        template(dueDay: 1).dueOn(const YearMonth(2026, 2)),
-        DateTime(2026, 2, 1),
+        template(
+          dueDay: 1,
+        ).dueOn(const YearMonth(2026, 4), holidays: noHolidays),
+        DateTime(2026, 4, 1),
       );
     });
 
     test('말일(31)은 달마다 그달 마지막 날이다', () {
       final lastDay = template(dueDay: lastDueDay);
+      DateTime dueOn(YearMonth month) =>
+          lastDay.dueOn(month, holidays: noHolidays);
 
       expect(lastDay.dueOnLastDay, isTrue);
-      expect(lastDay.dueOn(const YearMonth(2026, 10)), DateTime(2026, 10, 31));
-      expect(lastDay.dueOn(const YearMonth(2026, 11)), DateTime(2026, 11, 30));
-      expect(lastDay.dueOn(const YearMonth(2026, 2)), DateTime(2026, 2, 28));
-      expect(lastDay.dueOn(const YearMonth(2028, 2)), DateTime(2028, 2, 29));
+      expect(dueOn(const YearMonth(2026, 10)), DateTime(2026, 10, 31));
+      expect(dueOn(const YearMonth(2026, 11)), DateTime(2026, 11, 30));
+      expect(dueOn(const YearMonth(2026, 2)), DateTime(2026, 2, 28));
+      expect(dueOn(const YearMonth(2028, 2)), DateTime(2028, 2, 29));
     });
 
     test('그달에 없는 날(2월 30일)은 그달 말일로 당긴다', () {
       expect(
-        template(dueDay: 30).dueOn(const YearMonth(2026, 2)),
+        template(
+          dueDay: 30,
+        ).dueOn(const YearMonth(2026, 2), holidays: noHolidays),
         DateTime(2026, 2, 28),
       );
       expect(
-        template(dueDay: 30).dueOn(const YearMonth(2026, 4)),
+        template(
+          dueDay: 30,
+        ).dueOn(const YearMonth(2026, 4), holidays: noHolidays),
         DateTime(2026, 4, 30),
       );
     });
   });
 
+  group('빨간 날 앞당기기', () {
+    test('일요일이면 토요일로 당긴다', () {
+      // 2026-10-25는 일요일이다.
+      expect(
+        dueDateIn(const YearMonth(2026, 10), 25, holidays: noHolidays),
+        DateTime(2026, 10, 24),
+      );
+    });
+
+    test('공휴일이면 그 전 날로 당긴다', () {
+      // 2026-12-25는 금요일이다.
+      const christmas = Holidays({'2026-12-25': '성탄절'});
+
+      expect(
+        dueDateIn(const YearMonth(2026, 12), 25, holidays: christmas),
+        DateTime(2026, 12, 24),
+      );
+    });
+
+    test('공휴일과 일요일이 이어지면 빨갛지 않은 날까지 여러 날 당긴다', () {
+      // 10-05(월) 대체공휴일 → 10-04(일) → 10-03(토) 개천절 → 10-02(금).
+      const holidays = Holidays({'2026-10-03': '개천절', '2026-10-05': '대체공휴일'});
+
+      expect(
+        dueDateIn(const YearMonth(2026, 10), 5, holidays: holidays),
+        DateTime(2026, 10, 2),
+      );
+    });
+
+    test('말일 규칙을 먼저 적용하고 그날이 빨간 날이면 당긴다', () {
+      // 2028년 4월의 말일 30일은 일요일이다.
+      expect(
+        dueDateIn(const YearMonth(2028, 4), lastDueDay, holidays: noHolidays),
+        DateTime(2028, 4, 29),
+      );
+      // 2027-02-28은 일요일이라 2월 30일·말일 모두 27일(토)이다.
+      expect(
+        dueDateIn(const YearMonth(2027, 2), 30, holidays: noHolidays),
+        DateTime(2027, 2, 27),
+      );
+    });
+
+    test('1일이 빨간 날이면 지난달로 넘어가서 당긴다', () {
+      // 2026-02-01은 일요일이다. 항목은 2월 것이고 예정일만 1월 31일(토)이다.
+      expect(
+        dueDateIn(const YearMonth(2026, 2), 1, holidays: noHolidays),
+        DateTime(2026, 1, 31),
+      );
+    });
+
+    test('1월 1일이 빨간 날이면 지난해로 넘어가고, 지난해 공휴일도 본다', () {
+      final holidays = Holidays.merge([
+        const Holidays({'2025-12-31': '임시공휴일'}),
+        const Holidays({'2026-01-01': '신정'}),
+      ]);
+
+      // 2026-01-01(목) 신정 → 2025-12-31(수) 임시공휴일 → 2025-12-30(화).
+      expect(
+        dueDateIn(const YearMonth(2026, 1), 1, holidays: holidays),
+        DateTime(2025, 12, 30),
+      );
+      // 지난해 공휴일을 모르면 12월 31일에서 멈춘다.
+      expect(
+        dueDateIn(
+          const YearMonth(2026, 1),
+          1,
+          holidays: const Holidays({'2026-01-01': '신정'}),
+        ),
+        DateTime(2025, 12, 31),
+      );
+    });
+
+    test('토요일은 빨간 날이 아니라 그대로다', () {
+      // 2026-10-31은 토요일이다.
+      expect(
+        dueDateIn(const YearMonth(2026, 10), lastDueDay, holidays: noHolidays),
+        DateTime(2026, 10, 31),
+      );
+    });
+
+    test('공휴일을 받지 못한 해는 일요일만 피한다', () {
+      // 2026-12-25(금)는 공휴일 표가 비어 있으면 그대로다.
+      expect(
+        dueDateIn(const YearMonth(2026, 12), 25, holidays: noHolidays),
+        DateTime(2026, 12, 25),
+      );
+    });
+
+    test('반복 설정의 그달 예정일과 그달 항목도 같은 규칙이다', () {
+      const christmas = Holidays({'2026-12-25': '성탄절'});
+
+      expect(
+        template(
+          dueDay: 25,
+        ).dueOn(const YearMonth(2026, 12), holidays: christmas),
+        DateTime(2026, 12, 24),
+      );
+      expect(
+        template(
+          dueDay: 25,
+        ).draftFor(const YearMonth(2026, 12), holidays: christmas).dueOn,
+        DateTime(2026, 12, 24),
+      );
+    });
+  });
+
+  test('예정일에 필요한 공휴일의 해는 그 달들의 해이고, 1월이 있으면 전해도 본다', () {
+    expect(dueDateYears(const [YearMonth(2026, 10)]), [2026]);
+    expect(
+      dueDateYears(const [
+        YearMonth(2026, 12),
+        YearMonth(2027, 1),
+        YearMonth(2027, 2),
+      ]),
+      [2026, 2027],
+    );
+    expect(dueDateYears(const [YearMonth(2027, 1)]), [2026, 2027]);
+    expect(dueDateYears(const []), isEmpty);
+  });
+
   test('그달에 만들 고정 지출은 반복 설정 값에 예정일을 붙이고 지급 전이다', () {
-    final draft = template(amount: 200000).draftFor(const YearMonth(2026, 11));
+    final draft = template(
+      amount: 200000,
+    ).draftFor(const YearMonth(2026, 11), holidays: noHolidays);
 
     expect(
       draft,
@@ -133,7 +271,7 @@ void main() {
 
     expect(templatesMissingIn(ledger, [salary, bonus]), [salary]);
     expect(
-      salary.draftFor(const YearMonth(2026, 10)).kind,
+      salary.draftFor(const YearMonth(2026, 10), holidays: noHolidays).kind,
       EntryKind.fixedIncome,
     );
   });
@@ -258,15 +396,47 @@ void main() {
     });
 
     test('그달 항목에는 매달 예정일의 그달 날짜를 붙이고, 없는 날은 그달 말일로 맞춘다', () {
+      // 2026-11-25는 수요일, 2026-04-30은 목요일이다.
       expect(
-        fixedEntryIn(entry, const YearMonth(2026, 10), 25).dueOn,
-        DateTime(2026, 10, 25),
+        fixedEntryIn(
+          entry,
+          const YearMonth(2026, 11),
+          25,
+          holidays: noHolidays,
+        ).dueOn,
+        DateTime(2026, 11, 25),
       );
       expect(
-        fixedEntryIn(entry, const YearMonth(2027, 2), 30).dueOn,
-        DateTime(2027, 2, 28),
+        fixedEntryIn(
+          entry,
+          const YearMonth(2026, 4),
+          31,
+          holidays: noHolidays,
+        ).dueOn,
+        DateTime(2026, 4, 30),
       );
-      expect(fixedEntryIn(entry, const YearMonth(2026, 10), 25).memo, '10월 난방');
+      expect(
+        fixedEntryIn(
+          entry,
+          const YearMonth(2026, 11),
+          25,
+          holidays: noHolidays,
+        ).memo,
+        '10월 난방',
+      );
+    });
+
+    test('그달 항목의 예정일도 빨간 날이면 앞당긴다', () {
+      // 2026-10-25는 일요일이다.
+      expect(
+        fixedEntryIn(
+          entry,
+          const YearMonth(2026, 10),
+          25,
+          holidays: noHolidays,
+        ).dueOn,
+        DateTime(2026, 10, 24),
+      );
     });
 
     test('뒤 달은 고른 달보다 뒤의 달만 오래된 것부터 고른다', () {
@@ -402,6 +572,237 @@ void main() {
       );
 
       expect(next.title, '관리비(난방)');
+    });
+  });
+
+  group('고정 지출 고치기 합치기', () {
+    // 매달 25일인 10월 관리비를 열었을 때의 값. 10월 25일이 일요일이라 그달 예정일은 24일이다.
+    final base = EntryDraft(
+      kind: EntryKind.planned,
+      memberId: 'owner',
+      amount: 200000,
+      title: '관리비',
+      categoryId: 'c-living',
+      paymentMethodId: 'p-account',
+      dueOn: DateTime(2026, 10, 24),
+    );
+    EntryDraft dueOn(DateTime day, {String? memo}) => EntryDraft(
+      kind: base.kind,
+      memberId: base.memberId,
+      amount: base.amount,
+      title: base.title,
+      categoryId: base.categoryId,
+      paymentMethodId: base.paymentMethodId,
+      dueOn: day,
+      memo: memo,
+    );
+    // 나는 매달 24일로 바꿨다. 그달 예정일은 그대로 24일이다.
+    final mine = dueOn(DateTime(2026, 10, 24), memo: '난방 포함');
+    // 그사이 상대는 매달 26일로 바꿨다.
+    final theirs = dueOn(DateTime(2026, 10, 26));
+
+    test('매달 예정일을 새로 골랐으면 그달 예정일이 같아도 상대 변경과 겹친다', () {
+      final (:merged, dueDay: _, :conflict) = mergeFixedEntryEdit(
+        base: base,
+        mine: mine,
+        theirs: theirs,
+        dueDay: 24,
+        startDueDay: 25,
+        currentDueDay: 26,
+      );
+
+      expect(conflict?.fields, {EntryField.dueOn});
+      expect(merged.dueOn, DateTime(2026, 10, 24));
+      expect(merged.memo, '난방 포함');
+    });
+
+    test('매달 예정일을 고르지 않았으면 지금처럼 상대 예정일이 남는다', () {
+      final (:merged, :dueDay, :conflict) = mergeFixedEntryEdit(
+        base: base,
+        mine: mine,
+        theirs: theirs,
+        dueDay: null,
+        startDueDay: 25,
+        currentDueDay: 26,
+      );
+
+      expect(conflict, isNull);
+      expect(dueDay, isNull);
+      expect(merged.dueOn, DateTime(2026, 10, 26));
+    });
+
+    test('고른 쪽의 그달 예정일로 합치고, 반복 설정도 그쪽 매달 예정일이다', () {
+      const current = TemplateDraft(
+        memberId: 'owner',
+        title: '관리비',
+        amount: 200000,
+        categoryId: 'c-living',
+        paymentMethodId: 'p-account',
+        dueDay: 26,
+      );
+      for (final (choice, day, dueDay) in [
+        (EditConflictChoice.mine, 24, 24),
+        (EditConflictChoice.theirs, 26, 26),
+      ]) {
+        final (
+          merged: merged,
+          dueDay: nextDueDay,
+          :conflict,
+        ) = mergeFixedEntryEdit(
+          base: base,
+          mine: mine,
+          theirs: theirs,
+          dueDay: 24,
+          startDueDay: 25,
+          currentDueDay: 26,
+          choice: choice,
+        );
+
+        expect(conflict, isNull, reason: '$choice');
+        expect(merged.dueOn, DateTime(2026, 10, day), reason: '$choice');
+        expect(merged.memo, '난방 포함', reason: '$choice');
+        expect(
+          templateAfterEdit(
+            current,
+            base: base,
+            mine: mine,
+            merged: merged,
+            dueDay: nextDueDay,
+            amountForLater: false,
+          ).dueDay,
+          dueDay,
+          reason: '$choice',
+        );
+      }
+    });
+
+    test('상대가 예정일을 바꾸지 않았으면 겹치지 않고 내 매달 예정일이 반복 설정에 들어간다', () {
+      final (:merged, :dueDay, :conflict) = mergeFixedEntryEdit(
+        base: base,
+        mine: mine,
+        theirs: base,
+        dueDay: 24,
+        startDueDay: 25,
+        currentDueDay: 25,
+      );
+
+      expect(conflict, isNull);
+      expect(dueDay, 24);
+      expect(merged.dueOn, DateTime(2026, 10, 24));
+      expect(
+        templateAfterEdit(
+          const TemplateDraft(
+            memberId: 'owner',
+            title: '관리비',
+            amount: 200000,
+            categoryId: 'c-living',
+            paymentMethodId: 'p-account',
+            dueDay: 25,
+          ),
+          base: base,
+          mine: mine,
+          merged: merged,
+          dueDay: 24,
+          amountForLater: false,
+        ).dueDay,
+        24,
+      );
+    });
+  });
+
+  group('서로 다른 매달 예정일이 같은 그달 예정일로 앞당겨지면', () {
+    // 매달 27일인 10월 관리비를 열었다(10월 27일은 화요일이라 그대로다). 나는 매달 25일, 상대는 매달 24일로 바꿨다.
+    // 10월 25일은 일요일이라 둘 다 그달 예정일은 10월 24일이다.
+    final base = EntryDraft(
+      kind: EntryKind.planned,
+      memberId: 'owner',
+      amount: 200000,
+      title: '관리비',
+      categoryId: 'c-living',
+      paymentMethodId: 'p-account',
+      dueOn: DateTime(2026, 10, 27),
+    );
+    EntryDraft dueOn(DateTime day) => fixedEntryDueOn(base, day);
+    final mine = dueOn(DateTime(2026, 10, 24));
+    final theirs = dueOn(DateTime(2026, 10, 24));
+
+    test('두 날이 정말 같은 그달 예정일로 앞당겨지는지 먼저 확인한다', () {
+      const october = YearMonth(2026, 10);
+      expect(dueDateIn(october, 27, holidays: noHolidays), base.dueOn);
+      expect(dueDateIn(october, 25, holidays: noHolidays), mine.dueOn);
+      expect(dueDateIn(october, 24, holidays: noHolidays), theirs.dueOn);
+    });
+
+    test('고르기 전에는 겹치고, 겹침에 두 매달 예정일을 담는다', () {
+      final (merged: _, dueDay: _, :conflict) = mergeFixedEntryEdit(
+        base: base,
+        mine: mine,
+        theirs: theirs,
+        dueDay: 25,
+        startDueDay: 27,
+        currentDueDay: 24,
+      );
+
+      expect(
+        conflict,
+        isA<FixedEntryEditConflict>()
+            .having((c) => c.fields, 'fields', {EntryField.dueOn})
+            .having((c) => c.theirsDueDay, 'theirsDueDay', 24)
+            .having((c) => c.mineDueDay, 'mineDueDay', 25),
+      );
+    });
+
+    test('고른 쪽의 매달 예정일을 반복 설정에 넣는다', () {
+      for (final (choice, expected) in [
+        (EditConflictChoice.mine, 25),
+        (EditConflictChoice.theirs, null),
+      ]) {
+        final (:merged, :dueDay, :conflict) = mergeFixedEntryEdit(
+          base: base,
+          mine: mine,
+          theirs: theirs,
+          dueDay: 25,
+          startDueDay: 27,
+          currentDueDay: 24,
+          choice: choice,
+        );
+
+        expect(conflict, isNull, reason: '$choice');
+        expect(merged.dueOn, DateTime(2026, 10, 24), reason: '$choice');
+        expect(dueDay, expected, reason: '$choice');
+      }
+    });
+
+    test('같은 매달 예정일을 골랐는데 상대 쪽 그달 예정일만 다르게 저장됐어도 겹치지 않고 내 그달 예정일로 둔다', () {
+      // 나와 상대 모두 매달 25일로 바꿨다. 상대는 빨간 날을 앞당기기 전 버전이라 10월 25일(일요일)을 그대로 저장했고,
+      // 나는 10월 24일로 계산했다. 상대 저장이 화면에는 아직 오지 않아 열 때의 매달 예정일은 27일이다.
+      final (:merged, :dueDay, :conflict) = mergeFixedEntryEdit(
+        base: base,
+        mine: dueOn(DateTime(2026, 10, 24)),
+        theirs: dueOn(DateTime(2026, 10, 25)),
+        dueDay: 25,
+        startDueDay: 27,
+        currentDueDay: 25,
+      );
+
+      expect(conflict, isNull);
+      expect(dueDay, 25);
+      expect(merged.dueOn, DateTime(2026, 10, 24));
+    });
+
+    test('두 사람이 같은 매달 예정일을 골랐으면 겹치지 않는다', () {
+      final (:merged, :dueDay, :conflict) = mergeFixedEntryEdit(
+        base: base,
+        mine: theirs,
+        theirs: theirs,
+        dueDay: 24,
+        startDueDay: 27,
+        currentDueDay: 24,
+      );
+
+      expect(conflict, isNull);
+      expect(dueDay, 24);
+      expect(merged.dueOn, DateTime(2026, 10, 24));
     });
   });
 }

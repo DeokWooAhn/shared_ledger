@@ -1,5 +1,6 @@
 import '../model/entry_edit.dart';
 import '../model/expense_template.dart';
+import '../model/holidays.dart';
 import '../model/ledger_entries.dart';
 import '../model/year_month.dart';
 
@@ -34,12 +35,14 @@ abstract interface class TemplatesRepository {
   /// 고정 지출·고정 수입을 더하고 id를 돌려준다. 반복 설정 [draft]와 [month]의 항목 [entry]를 같은 id로 만들고,
   /// [laterMonths]에도 반복 설정으로 그달 항목(지급 전·받기 전)을 만든다. 작성자는 [uid]다.
   /// [recordMonth]면 가계부의 항목 있는 달 목록에 [month]를 같이 더한다.
+  /// 뒤 달의 예정일은 [holidays]를 보고 정한다(빨간 날이면 앞당긴다, [dueDateIn]).
   Future<String> add({
     required String ledgerId,
     required YearMonth month,
     required TemplateDraft draft,
     required EntryDraft entry,
     required List<YearMonth> laterMonths,
+    required Holidays holidays,
     required String uid,
     bool recordMonth = false,
   });
@@ -47,12 +50,16 @@ abstract interface class TemplatesRepository {
   /// [id] 고정 지출·고정 수입을 고친다. [month]의 항목은 [entry]로 고치고, 반복 설정에는 이번에 내가 바꾼 칸만 얹는다.
   /// 반복 설정이나 [month]의 항목이 그사이 없어졌으면 notFound로 실패한다.
   ///
-  /// [base]는 고치기 화면을 열 때의 그달 항목 값이다. 그달 항목은 서버의 지금 값과 칸마다 견주어([mergeEntryEdit])
-  /// 내가 바꾼 칸만 쓴다. 같은 칸을 둘이 다르게 바꿨으면 [choice]대로 고르고, 없으면 쓰지 않고 [EntryEditConflict]를 던진다.
+  /// [base]는 고치기 화면을 열 때의 그달 항목 값이다. 그달 항목은 서버의 지금 값과 칸마다 견주어([mergeFixedEntryEdit])
+  /// 내가 바꾼 칸만 쓴다. [dueDay]를 골랐으면 그달 예정일이 화면을 열 때와 같아도 예정일 칸을 내가 바꾼 것으로 보고,
+  /// 그사이 상대가 매달 예정일을 화면을 열 때의 [startDueDay](없으면 [template]의 것)에서 내 것과 다른 날로 바꿨으면 그달
+  /// 예정일이 같아도 겹친다. 같은 칸을 둘이 다르게 바꿨으면 [choice]대로 고르고, 없으면 쓰지 않고 [EntryEditConflict]를 던진다
+  /// (매달 예정일 겹침이면 [FixedEntryEditConflict]).
   /// 반복 설정은 서버의 지금 값에 [templateAfterEdit]로 내가 바꾼 칸(합친 결과에 남은 것)만 얹는다. [dueDay]는 새로 고른
   /// 매달 예정일이고 고르지 않았으면 null이다. [amountForLater]면 금액도 합친 그달 금액으로 바꾼다.
   /// 서버의 반복 설정 모양이 잘못돼 읽지 못하면 화면이 알던 반복 설정 [template]에 얹는다.
   /// [laterMonths]의 지급 전·받기 전 항목은 반복 설정에서 바뀐 칸만 맞춘다(뒤 달에서 따로 바뀐 다른 칸은 덮지 않는다).
+  /// 매달 예정일이 바뀌었으면 뒤 달의 예정일은 [holidays]를 보고 다시 정하고([dueDateIn]), 안 바뀌었으면 그대로 둔다.
   Future<void> update({
     required String ledgerId,
     required String id,
@@ -61,8 +68,10 @@ abstract interface class TemplatesRepository {
     required EntryDraft base,
     required EntryDraft entry,
     required List<YearMonth> laterMonths,
+    required Holidays holidays,
     required String uid,
     int? dueDay,
+    int? startDueDay,
     bool amountForLater = false,
     EditConflictChoice? choice,
   });

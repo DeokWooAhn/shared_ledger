@@ -17,6 +17,7 @@ import '../../core/widget/keep_all.dart';
 import '../../core/widget/month_header.dart';
 import '../../core/widget/month_picker_sheet.dart';
 import '../../domain/format/won.dart';
+import 'calendar_colors.dart';
 import 'calendar_days.dart';
 import 'entries_notifier.dart';
 import 'entry_form_notifier.dart';
@@ -33,11 +34,6 @@ const calendarWeekMinHeight = 68.0;
 int _pageOf(YearMonth month) => month.year * 12 + month.month - 1;
 
 YearMonth _monthOfPage(int page) => YearMonth(page ~/ 12, page % 12 + 1);
-
-const _weekdayNames = ['일', '월', '화', '수', '목', '금', '토'];
-
-/// [date]의 요일 이름. 예: '일'
-String weekdayName(DateTime date) => _weekdayNames[date.weekday % 7];
 
 /// 고른 날의 제목. 예: '10월 18일 일요일'
 String calendarDayTitle(DateTime date) =>
@@ -446,7 +442,7 @@ class _CalendarCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
                 child: Row(
                   children: [
-                    for (final (index, name) in _weekdayNames.indexed)
+                    for (final (index, name) in weekdayNames.indexed)
                       Expanded(
                         child: Text(
                           name,
@@ -454,7 +450,7 @@ class _CalendarCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: _weekdayColor(context, index),
+                            color: weekdayColor(context, index),
                           ),
                         ),
                       ),
@@ -557,14 +553,6 @@ class _MonthGrid extends ConsumerWidget {
   }
 }
 
-// 요일 머리의 색. 일요일은 빨강, 토요일은 파랑, 나머지는 [fallback](없으면 흐린 글자).
-Color _weekdayColor(BuildContext context, int index, {Color? fallback}) =>
-    switch (index) {
-      0 => Theme.of(context).colorScheme.error,
-      6 => context.appColors.accentText,
-      _ => fallback ?? context.appColors.textMuted,
-    };
-
 /// 날짜 한 칸: 날짜 숫자, 들어온 돈·나간 돈, 예정 표시. 공휴일은 일요일처럼 빨간 숫자다.
 ///
 /// 칸은 주 높이를 다 채우고, 내용이 칸보다 크면(6주인 달에 금액·예정이 다 있는 날) 통째로 줄여 다 보여준다.
@@ -598,7 +586,7 @@ class _DayCell extends StatelessWidget {
         ? colors.accentText
         : holiday != null
         ? scheme.error
-        : _weekdayColor(context, date.weekday % 7, fallback: scheme.onSurface);
+        : weekdayColor(context, date.weekday % 7, fallback: scheme.onSurface);
     Widget amount(String text, Color color, FontWeight weight) => FittedBox(
       fit: BoxFit.scaleDown,
       child: Text(
@@ -900,6 +888,7 @@ class _DayPanel extends ConsumerWidget {
                 EntryRow(
                   key: ValueKey('calendar-entry-${entry.id}'),
                   entry: entry,
+                  month: month,
                   member: memberIn(members, entryMemberSlot(entry.memberId)),
                   methods: methods,
                   showKind: true,

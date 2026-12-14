@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
+import 'package:shared_ledger/domain/model/holidays.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/category.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
@@ -69,6 +70,7 @@ Future<void> pumpEntries(
   WidgetTester tester, {
   FakeEntriesRepository? entries,
   FakeTemplatesRepository? templates,
+  FakeHolidaysRepository? holidays,
   Ledger ledger = mine,
   Size size = phoneSize,
 }) async {
@@ -79,6 +81,7 @@ Future<void> pumpEntries(
     settings: settings,
     entries: entries ?? FakeEntriesRepository(),
     templates: templates,
+    holidays: holidays,
     size: size,
   );
   await openTab(tester, HomeTab.entries);
@@ -395,6 +398,33 @@ void main() {
       expect(find.text('공동 통장 · 10/15 지급'), findsOneWidget);
     });
 
+    testWidgets('연결이 없어 예정일을 정할 공휴일을 못 읽으면 연결 안내를 띄우고 더하지 않는다', (tester) async {
+      final templates = FakeTemplatesRepository();
+      await pumpEntries(
+        tester,
+        templates: templates,
+        holidays: FakeHolidaysRepository()..offline = true,
+      );
+
+      await openAddForm(tester);
+      await enterInForm(tester, const Key('entry-title'), '관리비');
+      await tapInForm(tester, const Key('entry-category-c-living'));
+      await tapInForm(tester, const Key('entry-method-p-account'));
+      await tapInForm(tester, const Key('entry-due-day'));
+      await tester.tap(find.byKey(const Key('due-day-25')));
+      await settle(tester);
+      await tapInForm(tester, const Key('entry-save'));
+
+      expect(
+        findSentence(
+          '인터넷에 연결된 뒤에 다시 시도해 주세요.\n고정 지출·고정 수입과 고치기·휴지통은 연결돼 있을 때만 돼요.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(EntryFormScreen), findsOneWidget);
+      expect(templates.added, isEmpty);
+    });
+
     testWidgets('종류 고르기 시트는 연 칸(수입·지출)의 종류만 보여준다', (tester) async {
       await pumpEntries(tester);
 
@@ -456,7 +486,7 @@ void main() {
       expect(inForm(find.text('매월 말일')), findsOneWidget);
     });
 
-    testWidgets('날짜는 한국어 달력에서 그달 안의 날로 고른다', (tester) async {
+    testWidgets('날짜 칸을 누르면 날짜 고르기 시트가 뜨고, 고른 날이 칸에 들어간다', (tester) async {
       await pumpEntries(tester);
       await tester.tap(inList(find.byKey(const Key('entry-tab-income'))));
       await settle(tester);
@@ -464,9 +494,11 @@ void main() {
 
       await tapInForm(tester, const Key('entry-date'));
       expect(find.text('받은 날'), findsWidgets);
-      await tester.tap(find.text('3'));
-      await tester.tap(find.text('확인'));
+      expect(find.byKey(const Key('date-pick-month')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('date-pick-2026-10-03')));
       await settle(tester);
+
+      expect(find.byKey(const Key('date-pick-month')), findsNothing);
 
       expect(find.text('2026년 10월 3일'), findsOneWidget);
       await tapInForm(tester, const Key('entry-date-clear'));
@@ -499,10 +531,9 @@ void main() {
       await openAddForm(tester, EntryKind.income);
 
       await tapInForm(tester, const Key('entry-date'));
-      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.tap(find.byKey(const Key('date-pick-prev')));
       await settle(tester);
-      await tester.tap(find.text('25'));
-      await tester.tap(find.text('확인'));
+      await tester.tap(find.byKey(const Key('date-pick-2026-09-25')));
       await settle(tester);
       expect(inForm(find.text('2026년 9월 25일')), findsOneWidget);
       await tester.tap(find.byKey(const Key('entry-close')));
@@ -512,11 +543,12 @@ void main() {
       await settle(tester);
       await openAddForm(tester, EntryKind.extra);
       await tapInForm(tester, const Key('entry-date'));
-      final previous = find.ancestor(
-        of: find.byIcon(Icons.chevron_left),
-        matching: find.byType(IconButton),
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('date-pick-prev')))
+            .onPressed,
+        isNull,
       );
-      expect(tester.widget<IconButton>(previous).onPressed, isNull);
     });
 
     testWidgets('금액에서 다음 키를 누르면 내용 칸으로 가고, 내용에서 완료하면 키보드를 닫는다', (tester) async {
@@ -612,10 +644,20 @@ void main() {
       await tester.tap(find.text('간식'));
       await settleRoute(tester);
 
+      final semantics = tester.ensureSemantics();
       await tapInForm(tester, const Key('entry-date'));
 
       expect(tester.takeException(), isNull);
-      expect(find.text('확인'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('date-pick-month'))).data,
+        '2026년 10월',
+      );
+      // 고를 수 있는 마지막 날(10월 31일)을 고른 날로 연다.
+      expect(
+        tester.getSemantics(find.byKey(const Key('date-pick-2026-10-31'))),
+        isSemantics(isSelected: true),
+      );
+      semantics.dispose();
     });
 
     testWidgets('화면 읽기 도구는 금액·내용 칸을 이름표와 함께 읽는다', (tester) async {
@@ -789,19 +831,20 @@ void main() {
       dueDay: 25,
     );
     MonthLedger rentMonth() => MonthLedger(
-      plannedExpenses: [rentTemplate.draftFor(october)]
-          .map(
-            (draft) => PlannedExpense(
-              id: rentTemplate.id,
-              categoryId: rentTemplate.categoryId!,
-              memberId: rentTemplate.memberId,
-              title: rentTemplate.title,
-              paymentMethodId: rentTemplate.paymentMethodId!,
-              amount: rentTemplate.amount,
-              dueOn: draft.dueOn,
-            ),
-          )
-          .toList(),
+      plannedExpenses:
+          [rentTemplate.draftFor(october, holidays: const Holidays())]
+              .map(
+                (draft) => PlannedExpense(
+                  id: rentTemplate.id,
+                  categoryId: rentTemplate.categoryId!,
+                  memberId: rentTemplate.memberId,
+                  title: rentTemplate.title,
+                  paymentMethodId: rentTemplate.paymentMethodId!,
+                  amount: rentTemplate.amount,
+                  dueOn: draft.dueOn,
+                ),
+              )
+              .toList(),
     );
 
     testWidgets('고치면 금액은 그달만 바뀌고, 체크하면 다음 달부터도 그 금액이다', (tester) async {
@@ -861,7 +904,8 @@ void main() {
       final rent = entries.monthOf(october).plannedExpenses.single;
       expect(rent.memo, '난방비 포함');
       expect(rent.title, '관리비');
-      expect(rent.dueOn, DateTime(2026, 10, 25));
+      // 저장돼 있던 예정일 그대로다(10월 25일이 일요일이라 반복 설정으로 만들 때 24일이 됐다).
+      expect(rent.dueOn, DateTime(2026, 10, 24));
     });
 
     // 상대 기기에서 그달 관리비를 [amount]·[paidOn]으로 저장했다.
@@ -966,6 +1010,68 @@ void main() {
       await settleRoute(tester);
 
       expect(entries.monthOf(october).plannedExpenses.single.amount, 230000);
+    });
+
+    testWidgets('상대와 다른 매달 예정일이 같은 그달 예정일로 앞당겨져도 겹침으로 묻고 두 매달 날짜를 보여준다', (
+      tester,
+    ) async {
+      ExpenseTemplate rentOn(int dueDay) => ExpenseTemplate(
+        id: rentTemplate.id,
+        title: rentTemplate.title,
+        amount: rentTemplate.amount,
+        categoryId: rentTemplate.categoryId,
+        paymentMethodId: rentTemplate.paymentMethodId,
+        memberId: rentTemplate.memberId,
+        dueDay: dueDay,
+      );
+      // 매달 27일(10월 27일은 화요일)인 관리비를 연다.
+      final templates = FakeTemplatesRepository([rentOn(27)]);
+      final entries = FakeEntriesRepository({
+        october: MonthLedger(
+          plannedExpenses: [
+            PlannedExpense(
+              id: rentTemplate.id,
+              categoryId: rentTemplate.categoryId!,
+              memberId: rentTemplate.memberId,
+              title: rentTemplate.title,
+              paymentMethodId: rentTemplate.paymentMethodId!,
+              amount: rentTemplate.amount,
+              dueOn: DateTime(2026, 10, 27),
+            ),
+          ],
+        ),
+      });
+      await pumpEntries(tester, entries: entries, templates: templates);
+      await tester.tap(find.text('관리비'));
+      await settleRoute(tester);
+
+      // 그사이 상대가 매달 24일로 저장했다(그달 예정일 10월 24일).
+      templates.put([rentOn(24)]);
+      entries.putFixed(
+        october,
+        rentTemplate.id,
+        rentOn(24).draftFor(october, holidays: const Holidays()),
+      );
+      await settle(tester);
+      // 나는 매달 25일을 고른다. 10월 25일은 일요일이라 내 그달 예정일도 24일이다.
+      await tapInForm(tester, const Key('entry-due-day'));
+      await tester.ensureVisible(find.byKey(const Key('due-day-25')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('due-day-25')));
+      await settle(tester);
+      await tapInForm(tester, const Key('entry-save'));
+      await settle(tester);
+
+      expect(find.byKey(const Key('edit-conflict')), findsOneWidget);
+      expect(templates.updated, isEmpty);
+      expect(
+        textOf(tester, const ValueKey('conflict-dueOn-theirs')),
+        '상대 · 매달 24일',
+      );
+      expect(
+        textOf(tester, const ValueKey('conflict-dueOn-mine')),
+        '나 · 매달 25일',
+      );
     });
 
     testWidgets('그만하면 목록에서 빠지고, 되돌리기로 반복 설정과 항목이 돌아온다', (tester) async {
@@ -1285,7 +1391,7 @@ void main() {
           memberId: salaryTemplate.memberId,
           title: salaryTemplate.title,
           amount: salaryTemplate.amount!,
-          dueOn: salaryTemplate.dueOn(october),
+          dueOn: salaryTemplate.dueOn(october, holidays: const Holidays()),
         ),
       ],
     );
@@ -1306,7 +1412,8 @@ void main() {
       expect(find.byKey(const ValueKey('section-income')), findsOneWidget);
       expect(find.byKey(const Key('entries-unreceived')), findsOneWidget);
       expect(find.text('받기 전 1건'), findsOneWidget);
-      expect(find.text('10/25 예정'), findsOneWidget);
+      // 10월 25일은 일요일이라 반복 설정으로 만든 예정일이 24일(토)이다.
+      expect(find.text('10/24 예정'), findsOneWidget);
       expect(find.text('10/12 입금'), findsOneWidget);
     });
 
