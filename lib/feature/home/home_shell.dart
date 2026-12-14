@@ -11,8 +11,10 @@ import '../../domain/model/year_month.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widget/keep_all.dart';
 import '../../domain/repository/entries_repository.dart';
+import '../../domain/usecase/month/plan_auto_settle_use_case.dart';
 import '../../domain/format/won.dart';
 import '../../core/widget/entry_kind_label.dart';
+import 'auto_settle_notifier.dart';
 import 'installment_fill_notifier.dart';
 import 'month_fill_notifier.dart';
 import 'months_backfill_notifier.dart';
@@ -123,33 +125,131 @@ class HomeShell extends ConsumerWidget {
       }
     });
     final onAdd = _addEntry(context, ref);
-    return _HomeBackHandler(
+    // 예정일이 된 고정 지출·고정 수입을 저절로 완료한다. 홈·내역 탭을 보고 있을 때만 한다(_AutoSettleGate).
+    return _AutoSettleGate(
       current: _current,
-      onBackToHome: () => navigationShell.goBranch(HomeTab.home.index),
-      child: MediaQuery.sizeOf(context).width >= wideLayoutMinWidth
-          ? Scaffold(
-              body: Row(
-                children: [
-                  _SideTabBar(
-                    selected: _current,
-                    onSelect: _select,
-                    onAdd: onAdd,
-                  ),
-                  Expanded(child: navigationShell),
-                ],
+      child: _HomeBackHandler(
+        current: _current,
+        onBackToHome: () => navigationShell.goBranch(HomeTab.home.index),
+        child: MediaQuery.sizeOf(context).width >= wideLayoutMinWidth
+            ? Scaffold(
+                body: Row(
+                  children: [
+                    _SideTabBar(
+                      selected: _current,
+                      onSelect: _select,
+                      onAdd: onAdd,
+                    ),
+                    Expanded(child: navigationShell),
+                  ],
+                ),
+              )
+            : Scaffold(
+                // 탭 막대가 내용 위에 떠 있도록 본문을 막대 뒤까지 늘린다. 본문은 그 높이만큼 아래 여백을 둔다(TabPage).
+                extendBody: true,
+                body: navigationShell,
+                bottomNavigationBar: _BottomTabBar(
+                  selected: _current,
+                  onSelect: _select,
+                  onAdd: onAdd,
+                ),
               ),
-            )
-          : Scaffold(
-              // 탭 막대가 내용 위에 떠 있도록 본문을 막대 뒤까지 늘린다. 본문은 그 높이만큼 아래 여백을 둔다(TabPage).
-              extendBody: true,
-              body: navigationShell,
-              bottomNavigationBar: _BottomTabBar(
-                selected: _current,
-                onSelect: _select,
-                onAdd: onAdd,
-              ),
-            ),
+      ),
     );
+  }
+}
+
+/// 예정일이 된 고정 지출·고정 수입을 저절로 완료하는 때를 정한다. 항목마다 한 번만이고, 채우기와 따로 된 트랜잭션이다.
+///
+/// 홈·내역 탭을 보고 있을 때만 한다. 설정의 휴지통도 같은 보고 있는 달을 써서, 거기서 지난달로 옮기기만 해도
+/// 그달 항목이 완료되면 안 되기 때문이다. 다음 때에 [AutoSettleNotifier.settle]로 넘긴다.
+/// - 홈·내역 탭에서 요청([autoSettleProvider])이 바뀔 때
+/// - 통계·설정 탭에서 홈·내역 탭으로 올 때(뒤로 가기로 홈에 올 때 포함). 그사이 요청이 그대로여도 지금 요청으로 한 번 부른다.
+/// - 앱이 다시 앞으로 올 때. 요청을 지금 시각으로 다시 계산하고 홈·내역 탭이면 한 번 부른다.
+///   예정일 전날 홈을 본 채 내려 두었다가 당일에 돌아왔거나, 지난번 쓰기가 오프라인으로 실패했으면
+///   달·항목이 그대로라 요청이 다시 계산되지 않거나 같은 값이라 알리지 않기 때문이다.
+///
+/// 같은 요청이 겹쳐 와도 Notifier가 한 번만 한다.
+class _AutoSettleGate extends ConsumerStatefulWidget {
+  const _AutoSettleGate({required this.current, required this.child});
+
+  final HomeTab current;
+  final Widget child;
+
+  @override
+  ConsumerState<_AutoSettleGate> createState() => _AutoSettleGateState();
+}
+
+class _AutoSettleGateState extends ConsumerState<_AutoSettleGate> {
+  late final AppLifecycleListener _lifecycle;
+
+  static bool _settlesOn(HomeTab tab) => switch (tab) {
+    HomeTab.home || HomeTab.entries => true,
+    HomeTab.stats || HomeTab.settings => false,
+  };
+
+  // 홈·내역 탭이고 앱이 앞에 있을 때만 쓴다. 뒤로 내려 둔 동안 그달 항목이 바뀌어도 쓰지 않고 돌아올 때 한다.
+  // 생명주기를 아직 모르면(앱을 막 띄운 때) 앞에 있는 것으로 본다.
+  bool get _active =>
+      _settlesOn(widget.current) &&
+      switch (WidgetsBinding.instance.lifecycleState) {
+        null || AppLifecycleState.resumed => true,
+        AppLifecycleState.inactive ||
+        AppLifecycleState.hidden ||
+        AppLifecycleState.paused ||
+        AppLifecycleState.detached => false,
+      };
+
+  // 기다리던 요청을 이어서 하기 직전에 다시 묻는다. 그사이 앱을 내렸거나 다른 탭·다른 달·다른 가계부로 옮겼으면 하지 않는다.
+  bool _canRun(AutoSettle request) =>
+      mounted &&
+      _active &&
+      ref.read(selectedMonthProvider) == request.month &&
+      ref.read(currentLedgerProvider)?.id == request.ledgerId;
+
+  void _settle(AutoSettle request) => ref
+      .read(autoSettleNotifierProvider.notifier)
+      .settle(request, canRun: () => _canRun(request));
+
+  // 지금 시각으로 다시 계산한 요청으로 한 번 부른다. 공급자 값이 바뀌지 않았어도 부른다.
+  // 탭을 밤새 두었다가 옮기거나 앱으로 돌아오면 오늘이 바뀌었을 수 있다.
+  void _settleNow() {
+    if (!mounted || !_active) return;
+    ref.invalidate(autoSettleProvider);
+    final request = ref.read(autoSettleProvider);
+    if (request == null) return;
+    _settle(request);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _settleNow);
+  }
+
+  @override
+  void didUpdateWidget(_AutoSettleGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 홈 ↔ 내역처럼 둘 다 쓰는 탭 사이를 옮겨도 다시 판단한다(자정을 넘겼거나 앞서 오프라인으로 실패했을 수 있다).
+    if (oldWidget.current != widget.current && _active) {
+      // 그리는 중에는 공급자 상태를 바꿀 수 없어서 다 그린 뒤에 부른다.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _settleNow());
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(autoSettleProvider, (_, request) {
+      if (request == null || !_active) return;
+      _settle(request);
+    });
+    return widget.child;
   }
 }
 

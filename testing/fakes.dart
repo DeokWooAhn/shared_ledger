@@ -1037,6 +1037,8 @@ class FakeMemberPhotoRepository
 /// [EntryWriteFailure.offline]으로, 없는 항목(휴지통에 든 항목을 고치거나 휴지통 밖의 항목을 꺼내거나 지울 때 포함)이면
 /// [EntryWriteFailure.notFound]로 실패한다. 반복 설정으로 채울 때는 그 종류에 그 id의 항목이 있으면(휴지통 포함) 건너뛴다.
 /// 휴지통에 넣으면 [now]로 넣은 때와 자동으로 지울 때를 적는다([staysInTrash]면 자동으로 지우지 않는다).
+/// 예정일 자동 완료([autoSettle])는 실제처럼 지금 항목으로 다시 확인해 휴지통·이미 완료·이미 자동 완료한 것을 건너뛰고,
+/// 변경 기록을 남기지 않는다. 고치기([update])와 반복 설정 쪽 고치기([putFixed])는 실제 `update`처럼 `autoSettled`를 남긴다.
 class FakeEntriesRepository with LogsActivity implements EntriesRepository {
   FakeEntriesRepository([Map<YearMonth, MonthLedger> months = const {}])
     : _months = {...months};
@@ -1079,6 +1081,25 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
           List<String> templateIds,
           Holidays holidays,
           int created,
+          String uid,
+        })
+      >[];
+
+  /// 예정일 자동 완료를 부른 횟수. 오프라인으로 실패한 것도 센다.
+  int autoSettleCalls = 0;
+
+  /// 값을 넣으면 자동 완료가 이것이 끝나기를 기다린다. 완료하는 중에 달을 옮기는 테스트가 쓴다.
+  Future<void>? holdAutoSettle;
+
+  /// 예정일 자동 완료 기록. 넘겨받은 대상과 실제로 완료한 개수를 남긴다.
+  final autoSettled =
+      <
+        ({
+          String ledgerId,
+          YearMonth month,
+          List<AutoSettleTarget> targets,
+          DateTime today,
+          int settled,
           String uid,
         })
       >[];
@@ -1236,12 +1257,15 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
       draft: merged,
       uid: uid,
     ));
+    // 실제 update처럼 고치는 칸에 없는 autoSettled는 그대로 남는다.
     _edit(
       month,
       draft.kind,
       (entries) => [
         for (final entry in entries)
-          entry.id == id ? _entryOf(id, merged) : entry,
+          entry.id == id
+              ? _entryOf(id, merged, autoSettled: _autoSettledOf(before))
+              : entry,
       ],
     );
     logActivity(
@@ -1297,10 +1321,18 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
       _entriesOf(monthOf(month), kind).where((e) => e.id == id).firstOrNull;
 
   /// [month]의 [id] 항목을 [draft]로 만들거나 바꾼다. 종류는 [draft]의 종류다.
+  /// 바꿀 때는 실제 `update`처럼 `autoSettled`를 남긴다.
   void putFixed(YearMonth month, String id, EntryDraft draft) => _edit(
     month,
     draft.kind,
-    (entries) => [...entries.where((e) => e.id != id), _entryOf(id, draft)],
+    (entries) => [
+      ...entries.where((e) => e.id != id),
+      _entryOf(
+        id,
+        draft,
+        autoSettled: entries.any((e) => e.id == id && _autoSettledOf(e)),
+      ),
+    ],
   );
 
   /// [month]의 [kind] 항목 [id]를 휴지통에 넣는다. 자동으로 지워지게 한다.
@@ -1411,6 +1443,61 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
   }
 
   @override
+  Future<int> autoSettle({
+    required String ledgerId,
+    required YearMonth month,
+    required List<AutoSettleTarget> targets,
+    required DateTime today,
+    required String uid,
+  }) async {
+    autoSettleCalls++;
+    // 붙잡지 않을 때는 기다리지 않는다. 실제처럼 연결 확인은 부른 그 자리에서 한다.
+    final hold = holdAutoSettle;
+    if (hold != null) await hold;
+    _checkOnline();
+    var settled = 0;
+    for (final target in targets) {
+      // 실제처럼 넘겨받은 목록 대신 지금 항목으로 다시 본다. 휴지통에 있거나 그사이 완료했거나 이미 자동 완료했으면 건너뛴다.
+      final entry = liveFixed(month, target.kind, target.id);
+      if (entry == null || !autoSettlesOn(entry, today)) continue;
+      final current = EntryDraft.of(entry);
+      final paid = EntryDraft(
+        kind: current.kind,
+        memberId: current.memberId,
+        amount: current.amount,
+        title: current.title,
+        categoryId: current.categoryId,
+        paymentMethodId: current.paymentMethodId,
+        cardId: current.cardId,
+        date: current.dueOn,
+        dueOn: current.dueOn,
+        memo: current.memo,
+      );
+      _edit(
+        month,
+        target.kind,
+        (entries) => [
+          for (final e in entries)
+            e.id == target.id
+                ? _entryOf(target.id, paid, autoSettled: true)
+                : e,
+        ],
+      );
+      settled++;
+    }
+    // 실제처럼 변경 기록은 남기지 않는다.
+    autoSettled.add((
+      ledgerId: ledgerId,
+      month: month,
+      targets: targets,
+      today: today,
+      settled: settled,
+      uid: uid,
+    ));
+    return settled;
+  }
+
+  @override
   Future<Set<YearMonth>> monthsWithEntries(
     String ledgerId,
     Iterable<YearMonth> months,
@@ -1515,8 +1602,20 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
         EntryKind.cardBill => ledger.cardBills,
       };
 
+  // 자동 완료한 적이 있는 항목인지. 고정 지출·고정 수입 말고는 false.
+  static bool _autoSettledOf(LedgerEntry entry) => switch (entry) {
+    PlannedExpense(:final autoSettled) ||
+    FixedIncome(:final autoSettled) => autoSettled,
+    Income() || ExtraExpense() || CardBill() => false,
+  };
+
   // 저장한 문서를 다시 읽은 것과 같은 항목. 실제 저장소는 메모 앞뒤 공백을 빼고 빈 메모는 저장하지 않는다.
-  static LedgerEntry _entryOf(String id, EntryDraft draft) {
+  // [autoSettled]는 고정 지출·고정 수입만 쓴다.
+  static LedgerEntry _entryOf(
+    String id,
+    EntryDraft draft, {
+    bool autoSettled = false,
+  }) {
     final memo = draft.memo?.trim();
     final note = memo == null || memo.isEmpty ? null : memo;
     final title = draft.title.trim();
@@ -1537,6 +1636,7 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
         receivedOn: draft.date,
         dueOn: draft.dueOn,
         memo: note,
+        autoSettled: autoSettled,
       ),
       EntryKind.planned => PlannedExpense(
         id: id,
@@ -1548,6 +1648,7 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
         paidOn: draft.date,
         dueOn: draft.dueOn,
         memo: note,
+        autoSettled: autoSettled,
       ),
       EntryKind.extra => ExtraExpense(
         id: id,

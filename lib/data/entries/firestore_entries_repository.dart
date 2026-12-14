@@ -373,6 +373,52 @@ class FirestoreEntriesRepository implements EntriesRepository {
   }
 
   @override
+  Future<int> autoSettle({
+    required String ledgerId,
+    required YearMonth month,
+    required List<AutoSettleTarget> targets,
+    required DateTime today,
+    required String uid,
+  }) async {
+    if (targets.isEmpty) return 0;
+    try {
+      return await _firestore.runTransaction(timeout: _onlineTimeout, (
+        transaction,
+      ) async {
+        // 트랜잭션은 읽기를 모두 마친 뒤에 써야 한다.
+        final due =
+            <(EntryKind, DateTime, DocumentReference<Map<String, dynamic>>)>[];
+        for (final target in targets) {
+          final doc = _entries(ledgerId, month, target.kind).doc(target.id);
+          // 넘겨받은 목록은 기기 캐시일 수 있다. 그사이 상대가 먼저 완료했거나 고쳤으면 서버의 지금 값으로 다시 본다.
+          final data = (await transaction.get(doc)).data();
+          if (data == null || entryIsTrashed(data, hasPendingWrites: false)) {
+            continue;
+          }
+          final entry = entryFromFirestore(target.kind, target.id, data);
+          final dueOn = switch (entry) {
+            PlannedExpense(:final dueOn) || FixedIncome(:final dueOn) => dueOn,
+            Income() || ExtraExpense() || CardBill() || null => null,
+          };
+          if (entry == null || dueOn == null || !autoSettlesOn(entry, today)) {
+            continue;
+          }
+          due.add((target.kind, dueOn, doc));
+        }
+        for (final (kind, dueOn, doc) in due) {
+          transaction.update(doc, autoSettleUpdate(kind, dueOn, uid: uid));
+        }
+        return due.length;
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw const EntryWriteException(EntryWriteFailure.offline);
+      }
+      rethrow;
+    }
+  }
+
+  @override
   Future<Set<YearMonth>> monthsWithEntries(
     String ledgerId,
     Iterable<YearMonth> months,
@@ -502,6 +548,21 @@ Map<Object, Object> trashEntryUpdate({
 }) => {
   'deletedAt': FieldValue.serverTimestamp(),
   'purgeAt': ?(purgeAt == null ? null : Timestamp.fromDate(purgeAt)),
+  'updatedBy': uid,
+  'updatedAt': FieldValue.serverTimestamp(),
+};
+
+/// 예정일 [dueOn]이 되어 [kind](고정 지출·고정 수입) 항목을 저절로 완료할 때 쓰는 값(2026-12-11).
+///
+/// 지급한 날·받은 날을 예정일로 넣고 `autoSettled`를 남긴다. 고친 사람·시간만 바꾼다(규칙의 updatedNow).
+/// `autoSettled`는 규칙이 고정 지출·고정 수입에만 받는다(`firestore.rules`의 entryFields).
+Map<Object, Object> autoSettleUpdate(
+  EntryKind kind,
+  DateTime dueOn, {
+  required String uid,
+}) => {
+  entryDateField(kind): entryDateToFirestore(dueOn),
+  'autoSettled': true,
   'updatedBy': uid,
   'updatedAt': FieldValue.serverTimestamp(),
 };
@@ -731,6 +792,7 @@ FixedIncome? fixedIncomeFromFirestore(String id, Map<String, dynamic> data) {
     receivedOn: entryDateFromFirestore(data['receivedOn']),
     dueOn: entryDateFromFirestore(data['dueOn']),
     memo: _memo(data),
+    autoSettled: _autoSettled(data),
   );
 }
 
@@ -776,6 +838,7 @@ PlannedExpense? plannedExpenseFromFirestore(
     paidOn: entryDateFromFirestore(data['paidOn']),
     dueOn: entryDateFromFirestore(data['dueOn']),
     memo: _memo(data),
+    autoSettled: _autoSettled(data),
   );
 }
 
@@ -849,3 +912,6 @@ String? _memo(Map<String, dynamic> data) => switch (data['memo']) {
   final String memo => memo,
   _ => null,
 };
+
+// 자동 완료 표시. 값이 true일 때만 자동 완료한 적이 있는 것으로 본다(없거나 다른 값이면 false).
+bool _autoSettled(Map<String, dynamic> data) => data['autoSettled'] == true;

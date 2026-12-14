@@ -40,7 +40,8 @@ typedef RejectedEntry = ({
 /// 오프라인에서는 보기와 새 항목 추가만 된다(docs/plan.md). 고치기·휴지통은 서버에 바로 닿아야 해서,
 /// 연결이 없으면 [EntryWriteException]([EntryWriteFailure.offline])으로 실패한다.
 ///
-/// 쓸 때마다 변경 기록(`activity`)을 같은 일괄 쓰기·트랜잭션으로 남긴다. 반복 설정으로 채우기([fillPlanned])는 남기지 않는다.
+/// 쓸 때마다 변경 기록(`activity`)을 같은 일괄 쓰기·트랜잭션으로 남긴다. 반복 설정으로 채우기([fillPlanned])와
+/// 예정일 자동 완료([autoSettle])는 남기지 않는다.
 abstract interface class EntriesRepository {
   /// [month] 한 달의 항목. 휴지통에 넣은 항목은 목록에서 빼고 [MonthLedger.trashed]에 따로 모은다.
   ///
@@ -133,6 +134,23 @@ abstract interface class EntriesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+  });
+
+  /// [month]의 [targets](고정 지출·고정 수입)를 예정일이 되어 저절로 완료하고, 완료한 개수를 돌려준다(2026-12-11).
+  ///
+  /// 지급한 날·받은 날은 예정일로 넣고 `autoSettled`를 남긴다. 고친 사람은 [uid]다.
+  /// 서버의 지금 문서를 트랜잭션에서 다시 읽어 [autoSettlesOn]을 [today]로 다시 확인하고, 그사이 상대가 먼저 완료했거나
+  /// 휴지통에 넣었으면 건너뛴다. 그사이 예정일을 바꿨으면 서버의 지금 예정일로 다시 판단한다: 새 예정일도 [today]이거나
+  /// 지났으면 그 날로 완료하고, 앞으로 미뤘으면 건너뛴다. **항목마다 한 번만** 한다: 자동 완료한 뒤 사람이 완료를 꺼도
+  /// `autoSettled`가 남아 다시 켜지 않는다(사람이 고치는 [update]는 이 칸을 건드리지 않는다).
+  /// 변경 기록(`activity`)은 남기지 않는다. 반복 설정으로 채우기([fillPlanned])처럼 먼저 연 사람 이름으로 남아 헷갈리기 때문이다.
+  /// 온라인에서만 되고, 연결이 없으면 [EntryWriteException]([EntryWriteFailure.offline])으로 실패한다.
+  Future<int> autoSettle({
+    required String ledgerId,
+    required YearMonth month,
+    required List<AutoSettleTarget> targets,
+    required DateTime today,
+    required String uid,
   });
 
   /// [months] 가운데 항목(휴지통에 넣은 것 포함)이 하나라도 있는 달. 항목 있는 달 목록을 처음 모을 때만 쓴다.

@@ -90,6 +90,7 @@ class FixedIncome extends LedgerEntry {
     this.receivedOn,
     this.dueOn,
     this.memo,
+    this.autoSettled = false,
   });
 
   @override
@@ -107,6 +108,9 @@ class FixedIncome extends LedgerEntry {
   final DateTime? dueOn;
   @override
   final String? memo;
+
+  /// 예정일이 되어 저절로 받음 완료한 적이 있는지(2026-12-11). 한 번 자동 완료한 항목은 사람이 완료를 꺼도 다시 켜지 않는다.
+  final bool autoSettled;
 
   bool get isReceived => receivedOn != null;
 
@@ -129,6 +133,7 @@ class PlannedExpense extends LedgerEntry {
     this.paidOn,
     this.dueOn,
     this.memo,
+    this.autoSettled = false,
   });
 
   @override
@@ -150,6 +155,9 @@ class PlannedExpense extends LedgerEntry {
   final DateTime? dueOn;
   @override
   final String? memo;
+
+  /// 예정일이 되어 저절로 지급 완료한 적이 있는지(2026-12-11). 한 번 자동 완료한 항목은 사람이 완료를 꺼도 다시 켜지 않는다.
+  final bool autoSettled;
 
   bool get isPaid => paidOn != null;
 

@@ -71,3 +71,34 @@ class MonthLedger {
   Set<String> fixedIdsOf(EntryKind kind) =>
       kind == EntryKind.fixedIncome ? fixedIncomeIds : plannedIds;
 }
+
+/// 예정일이 되어 저절로 완료할 항목 하나. 종류(고정 지출·고정 수입)와 문서 id다.
+typedef AutoSettleTarget = ({EntryKind kind, String id});
+
+/// [entry]를 오늘([today]) 저절로 완료할 수 있는지(2026-12-11).
+///
+/// 고정 지출·고정 수입 가운데 예정일(`dueOn`)이 있고, 그날이 오늘이거나 지났고, 아직 지급 전·받기 전이며,
+/// 한 번도 자동 완료한 적이 없는([PlannedExpense.autoSettled]) 항목이다. 날짜만 견주고 시각은 보지 않는다.
+/// 휴지통에 있는지는 보지 않는다. 부르는 쪽이 휴지통 밖의 항목만 넘긴다.
+bool autoSettlesOn(LedgerEntry entry, DateTime today) {
+  final DateTime? dueOn = switch (entry) {
+    PlannedExpense(:final dueOn, isPaid: false, autoSettled: false) => dueOn,
+    FixedIncome(:final dueOn, isReceived: false, autoSettled: false) => dueOn,
+    PlannedExpense() ||
+    FixedIncome() ||
+    Income() ||
+    ExtraExpense() ||
+    CardBill() => null,
+  };
+  if (dueOn == null) return false;
+  final day = DateTime(today.year, today.month, today.day);
+  return !DateTime(dueOn.year, dueOn.month, dueOn.day).isAfter(day);
+}
+
+/// [month]에서 오늘([today]) 저절로 완료할 고정 지출·고정 수입([autoSettlesOn]). 휴지통 항목은 빠진다.
+List<LedgerEntry> autoSettleTargets(MonthLedger month, DateTime today) => [
+  for (final income in month.fixedIncomes)
+    if (autoSettlesOn(income, today)) income,
+  for (final expense in month.plannedExpenses)
+    if (autoSettlesOn(expense, today)) expense,
+];

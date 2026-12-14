@@ -54,6 +54,48 @@ void main() {
       expect(received?.isReceived, isTrue);
     });
 
+    test('고정 지출·고정 수입은 autoSettled가 true일 때만 자동 완료한 적이 있는 것으로 읽는다', () {
+      const planned = {
+        'memberId': 'partner',
+        'categoryId': 'c1',
+        'paymentMethodId': 'p1',
+        'title': '관리비',
+        'dueOn': '2026-10-25',
+      };
+      const income = {
+        'memberId': 'owner',
+        'title': '월급',
+        'amount': 2500000,
+        'dueOn': '2026-10-25',
+      };
+
+      expect(plannedExpenseFromFirestore('t1', planned)?.autoSettled, isFalse);
+      expect(fixedIncomeFromFirestore('t2', income)?.autoSettled, isFalse);
+      expect(
+        plannedExpenseFromFirestore('t1', {
+          ...planned,
+          'autoSettled': true,
+        })?.autoSettled,
+        isTrue,
+      );
+      expect(
+        fixedIncomeFromFirestore('t2', {
+          ...income,
+          'autoSettled': true,
+        })?.autoSettled,
+        isTrue,
+      );
+      // 모양이 다른 값은 자동 완료하지 않은 것으로 보되 항목은 살린다.
+      for (final value in [false, 'true', 1, null]) {
+        final read = plannedExpenseFromFirestore('t1', {
+          ...planned,
+          'autoSettled': value,
+        });
+        expect(read, isNotNull, reason: '$value');
+        expect(read?.autoSettled, isFalse, reason: '$value');
+      }
+    });
+
     test('고정 수입은 금액이 없거나 잘못됐으면 읽지 않는다', () {
       for (final amount in [null, -1, 1.5]) {
         expect(
@@ -507,6 +549,51 @@ void main() {
         'updatedBy': 'me',
         'updatedAt': serverTime,
       });
+    });
+
+    test('예정일 자동 완료는 날짜 칸에 예정일을 넣고 autoSettled와 고친 사람·시간만 쓴다', () {
+      expect(
+        autoSettleUpdate(
+          EntryKind.planned,
+          DateTime(2026, 10, 31),
+          uid: 'partner-uid',
+        ),
+        {
+          'paidOn': '2026-10-31',
+          'autoSettled': true,
+          'updatedBy': 'partner-uid',
+          'updatedAt': serverTime,
+        },
+      );
+      expect(
+        autoSettleUpdate(
+          EntryKind.fixedIncome,
+          DateTime(2026, 10, 25),
+          uid: 'me',
+        ),
+        {
+          'receivedOn': '2026-10-25',
+          'autoSettled': true,
+          'updatedBy': 'me',
+          'updatedAt': serverTime,
+        },
+      );
+    });
+
+    test('사람이 쓰는 새 항목과 고치기는 autoSettled를 쓰지 않아, 고쳐도 자동 완료 표시가 남는다', () {
+      for (final draft in drafts.values) {
+        expect(
+          newEntryData(draft, uid: 'me').containsKey('autoSettled'),
+          isFalse,
+          reason: '${draft.kind}',
+        );
+        // 고치기는 update라 여기 없는 필드는 문서에 그대로 남는다.
+        expect(
+          entryUpdateData(draft, uid: 'me').containsKey('autoSettled'),
+          isFalse,
+          reason: '${draft.kind}',
+        );
+      }
     });
 
     test('종류마다 컬렉션 이름이 정해져 있다', () {

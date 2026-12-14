@@ -796,6 +796,82 @@ describe('가계부 항목', () => {
     });
   });
 
+  // 앱의 autoSettleUpdate와 같다(2026-12-11). 예정일이 되면 지급한 날·받은 날을 예정일로 넣고 autoSettled를 남긴다.
+  describe('예정일 자동 완료(autoSettled)', () => {
+    const DATE_FIELD = {
+      incomes: 'receivedOn',
+      fixedIncomes: 'receivedOn',
+      planned: 'paidOn',
+      extras: 'spentOn',
+      cardBills: 'paidOn',
+    };
+
+    function seedOf(type, ledger = LEDGER) {
+      return seed((db) =>
+        setDoc(entryRef(db, { type, ledger }), {
+          ...newEntryOf(type, OWNER, type === 'planned' ? { dueOn: '2026-10-25' } : {}),
+          createdAt: Timestamp.fromMillis(1000),
+          updatedAt: Timestamp.fromMillis(1000),
+        }),
+      );
+    }
+
+    function settle(uid, type, fields = {}, ledger = LEDGER) {
+      return updateDoc(entryRef(firestoreAs(uid), { type, ledger }), {
+        [DATE_FIELD[type]]: '2026-10-25',
+        autoSettled: true,
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+        ...fields,
+      });
+    }
+
+    test('고정 지출·고정 수입은 자동 완료로 고칠 수 있다', async () => {
+      for (const type of ['planned', 'fixedIncomes']) {
+        await seedOf(type);
+        await assertSucceeds(settle(EDITOR, type));
+      }
+    });
+
+    test('다른 종류(추가 수입·추가 지출·신용카드 지출)에는 autoSettled를 쓸 수 없다', async () => {
+      for (const type of ['incomes', 'extras', 'cardBills']) {
+        await seedOf(type);
+        await assertFails(settle(EDITOR, type));
+        // 같은 고치기에서 autoSettled만 빼면 된다(막힌 까닭이 그 필드임을 보인다).
+        await assertSucceeds(settle(EDITOR, type, { autoSettled: deleteField() }));
+      }
+    });
+
+    test('autoSettled는 참·거짓만 받는다', async () => {
+      await seedOf('planned');
+      await assertFails(settle(EDITOR, 'planned', { autoSettled: 'true' }));
+      await assertFails(settle(EDITOR, 'planned', { autoSettled: 1 }));
+      await assertFails(settle(EDITOR, 'planned', { autoSettled: null }));
+      await assertSucceeds(settle(EDITOR, 'planned', { autoSettled: false }));
+    });
+
+    test('사람이 완료를 꺼도 autoSettled는 남겨 둘 수 있다', async () => {
+      await seedOf('fixedIncomes');
+      await assertSucceeds(settle(EDITOR, 'fixedIncomes'));
+      await assertSucceeds(
+        updateDoc(entryRef(firestoreAs(OWNER), { type: 'fixedIncomes' }), {
+          receivedOn: deleteField(),
+          updatedBy: OWNER,
+          updatedAt: serverTimestamp(),
+        }),
+      );
+      const saved = await getDoc(entryRef(firestoreAs(OWNER), { type: 'fixedIncomes' }));
+      if (saved.data().autoSettled !== true) throw new Error('autoSettled가 남아야 한다');
+    });
+
+    test('보기 전용은 자동 완료할 수 없다', async () => {
+      for (const type of ['planned', 'fixedIncomes']) {
+        await seedOf(type, VIEWER_LEDGER);
+        await assertFails(settle(VIEWER, type, {}, VIEWER_LEDGER));
+      }
+    });
+  });
+
   describe('고정 지출로 만든 그달 기본 지출', () => {
     // 문서 id가 고정 지출(템플릿) id다. 두 사람이 동시에 그달을 처음 열어도 같은 문서라 하나만 생긴다.
     const plannedRef = (db, id = 'template-1', ledger = LEDGER) => entryRef(db, { type: 'planned', id, ledger });
