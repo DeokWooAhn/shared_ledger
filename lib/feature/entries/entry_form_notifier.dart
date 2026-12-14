@@ -314,7 +314,7 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
   // 화면을 연 가계부. 저장·휴지통·그만하기는 이 가계부에만 한다.
   String? _ledgerId;
 
-  // 고치는 고정 지출·고정 수입의 반복 설정이 화면을 열 때(그때 목록을 아직 못 받았으면 처음 예정일을 고를 때) 가졌던
+  // 고치는 고정 지출·고정 수입의 반복 설정이 화면을 열 때(그때 목록을 아직 못 받았으면 목록을 처음 받았을 때) 가졌던
   // 매달 예정일. 저장할 때 그사이 상대가 매달 예정일을 바꿨는지 견주는 데 쓴다.
   int? _startDueDay;
 
@@ -323,6 +323,13 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
     _ledgerId = ref.read(currentLedgerProvider)?.id;
     final entry = args.entry;
     _startDueDay = _templateDueDay();
+    // 목록을 아직 못 받았으면 처음 받은 값으로 정해 두고 바꾸지 않는다. 예정일을 고를 때 정하면 그사이 상대가 바꾼 값이
+    // 기준이 돼, 화면에 보이던 날을 다시 누르기만 해도 상대의 매달 예정일을 되돌린다.
+    if (_startDueDay == null && entry != null && entry.kind.isFixed) {
+      ref.listen(templatesProvider, (_, next) {
+        _startDueDay ??= templateOf(next.value)?.dueDay;
+      });
+    }
     if (entry != null) {
       final draft = EntryDraft.of(entry);
       return EntryFormState(
@@ -444,7 +451,6 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
   /// 고정 지출·고정 수입의 매달 예정일을 고른다.
   void selectDueDay(int day) {
     if (state.busy) return;
-    _startDueDay ??= _templateDueDay();
     state = state.copyWith(
       dueDay: day,
       problems: {...state.problems}..remove(EntryProblem.dueDayMissing),

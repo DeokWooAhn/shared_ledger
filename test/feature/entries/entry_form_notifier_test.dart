@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
+import 'package:shared_ledger/domain/model/holidays.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/member.dart';
@@ -397,6 +398,65 @@ void main() {
     });
 
     EntryFormArgs edit() => EntryFormArgs.edit(entry: rent, month: october);
+
+    test(
+      '반복 설정 목록을 늦게 받은 뒤 상대가 매달 예정일을 바꿔도, 처음 받은 날을 다시 고른 것은 바꾼 것이 아니다',
+      () async {
+        ExpenseTemplate rentOn(int dueDay) => ExpenseTemplate(
+          id: rent.id,
+          title: rent.title,
+          amount: 200000,
+          categoryId: rent.categoryId,
+          paymentMethodId: rent.paymentMethodId,
+          memberId: rent.memberId,
+          dueDay: dueDay,
+        );
+        final scheduled = PlannedExpense(
+          id: rent.id,
+          categoryId: rent.categoryId,
+          memberId: rent.memberId,
+          title: rent.title,
+          paymentMethodId: rent.paymentMethodId,
+          amount: 200000,
+          dueOn: DateTime(2026, 10, 25),
+        );
+        final templates = FakeTemplatesRepository([rentOn(25)]);
+        final entries = FakeEntriesRepository({
+          october: MonthLedger(plannedExpenses: [scheduled]),
+        });
+        final container = await ready(entries: entries, templates: templates);
+        // 반복 설정 목록을 아직 받지 않은 채 화면을 연다.
+        final provider = entryFormNotifierProvider(
+          EntryFormArgs.edit(entry: scheduled, month: october),
+        );
+        recordStates(container, provider);
+        // 목록이 늦게 와서 화면에 매달 25일이 보인다.
+        expect(
+          (await container.read(templatesProvider.future)).single.dueDay,
+          25,
+        );
+
+        // 그사이 상대가 매달 24일로 저장했다.
+        templates.put([rentOn(24)]);
+        entries.putFixed(
+          october,
+          rent.id,
+          rentOn(24).draftFor(october, holidays: const Holidays()),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(container.read(templatesProvider).value?.single.dueDay, 24);
+
+        // 나는 보이던 25일을 다시 누르고 저장한다.
+        final notifier = container.read(provider.notifier)..selectDueDay(25);
+        await notifier.save(amount: '200000', title: '관리비', memo: '');
+
+        expect(templates.templates.single.dueDay, 24);
+        expect(
+          entries.monthOf(october).plannedExpenses.single.dueOn,
+          DateTime(2026, 10, 24),
+        );
+      },
+    );
 
     test('있는 항목의 값으로 시작하고, 종류는 바꿀 수 없다', () async {
       final container = await ready(entries: withRent());
