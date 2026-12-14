@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
+import 'package:shared_ledger/domain/model/name_problem.dart';
 import 'package:shared_ledger/domain/repository/auth_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
 import 'package:shared_ledger/domain/usecase/auth/auth_use_cases.dart';
@@ -227,6 +228,56 @@ void main() {
       );
       expect(auth.deleteCalls, 0);
       expect(await auth.authStateChanges().first, me);
+    });
+  });
+
+  group('닉네임', () {
+    test('앞뒤 공백을 빼고 표시 이름으로 저장하면, 로그인 상태가 새 이름으로 바뀐다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final useCases = AuthUseCases(
+        auth,
+        FakeLedgerRepository(),
+        FakePushRepository(),
+      );
+      final users = <AuthUser?>[];
+      final subscription = useCases.watchAuthUser().listen(users.add);
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+
+      final problem = await useCases.updateDisplayName(' 하늘 ');
+      await pumpEventQueue();
+
+      expect(problem, isNull);
+      expect(auth.displayNames, ['하늘']);
+      expect(users, [me, const AuthUser(uid: 'me', displayName: '하늘')]);
+    });
+
+    test('비었거나 10자를 넘으면 저장하지 않고 문제를 돌려준다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final useCases = AuthUseCases(
+        auth,
+        FakeLedgerRepository(),
+        FakePushRepository(),
+      );
+
+      expect(await useCases.updateDisplayName('  '), NameProblem.missing);
+      expect(await useCases.updateDisplayName('가' * 11), NameProblem.tooLong);
+      expect(await useCases.updateDisplayName('가' * 10), isNull);
+      expect(auth.displayNames, ['가' * 10]);
+    });
+
+    test('저장하지 못하면 저장소의 실패를 그대로 던진다', () async {
+      final auth = FakeAuthRepository(signedIn: me)..failNextDisplayName = true;
+
+      await expectLater(
+        AuthUseCases(
+          auth,
+          FakeLedgerRepository(),
+          FakePushRepository(),
+        ).updateDisplayName('하늘'),
+        throwsA(isA<FakeFailure>()),
+      );
+      expect(auth.displayNames, isEmpty);
     });
   });
 }

@@ -265,6 +265,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final members = ref.watch(membersProvider).value ?? const [];
+    // '누가'는 내 자리를 앞에 둔다(초대로 들어온 사람이면 partner가 먼저).
+    final memberOrder = slotsMineFirst(ref.watch(mySlotProvider));
     // 숨긴 분류·결제수단은 고를 수 없지만, 고치는 항목이 처음부터 쓰던 것은 그대로 보여준다.
     final original = switch (args.entry) {
       final entry? => EntryDraft.of(entry),
@@ -377,7 +379,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         label: '누가',
         errorText: errorOf({EntryProblem.memberInvalid}),
         children: [
-          for (final slot in MemberSlot.values)
+          for (final slot in memberOrder)
             ChoicePill(
               key: Key('entry-member-${slot.name}'),
               label: memberIn(members, slot).name,

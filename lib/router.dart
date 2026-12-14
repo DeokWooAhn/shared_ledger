@@ -15,6 +15,7 @@ import 'feature/months/months_sheet.dart';
 import 'feature/ledger/join_ledger_screen.dart';
 import 'feature/ledger/qr_scan_screen.dart';
 import 'feature/ledger/create_ledger_screen.dart';
+import 'feature/auth/nickname_screen.dart';
 import 'feature/auth/sign_in_screen.dart';
 import 'feature/entries/calendar_screen.dart';
 import 'feature/entries/entries_screen.dart';
@@ -34,6 +35,13 @@ import 'feature/summary/summary_screen.dart';
 abstract final class Routes {
   static const loading = '/loading';
   static const signIn = '/sign-in';
+
+  /// 닉네임 설정. 가계부 없이 들어왔으면 가계부 시작 전에 여기서 내 이름을 정한다.
+  static const nickname = '/nickname';
+
+  /// 닉네임을 정하기 전의 계정 화면(로그인 방법·로그아웃·탈퇴). 닉네임 화면 위로 쌓여 뒤로 가면 닉네임 화면으로 돌아온다.
+  /// 가입을 그만두고 계정만 지우려는 사람이 닉네임을 먼저 쓰지 않게 둔다.
+  static const nicknameAccount = '$nickname/account';
   static const start = '/start';
 
   /// 가계부 시작의 만들기·입장 화면. 시작 화면 위로 쌓여 뒤로 가면 시작 화면으로 돌아온다.
@@ -164,6 +172,9 @@ Future<String?> _openQrScan(BuildContext context) =>
 void _openStartAccount(BuildContext context) =>
     unawaited(context.push<void>(Routes.startAccount));
 
+void _openNicknameAccount(BuildContext context) =>
+    unawaited(context.push<void>(Routes.nicknameAccount));
+
 void _openCalendar(BuildContext context) =>
     unawaited(context.push<void>(Routes.calendar));
 
@@ -180,18 +191,28 @@ void _addEntry(BuildContext context, EntryKind kind, YearMonth month) =>
     );
 
 /// 로그인·가계부 상태에 따라 보여 줄 화면 단계.
-enum AppGate { loading, failed, signedOut, noLedger, ready }
+///
+/// 가계부 없이 들어왔으면 먼저 닉네임을 정하고([needsNickname]) 가계부 시작([noLedger])으로 간다.
+enum AppGate { loading, failed, signedOut, needsNickname, noLedger, ready }
 
+/// [nicknameChosen]은 이번 로그인에서 닉네임을 정했는지, [hadLedger]는 이번 로그인에서 가계부를 가졌던 적이 있는지다
+/// (`nicknameSessionProvider`). 가계부를 가졌다가 모두 나간 사람은 닉네임 화면을 다시 거치지 않는다.
 AppGate appGate({
   required AsyncValue<AuthUser?> user,
   required AsyncValue<List<Ledger>> ledgers,
+  required bool nicknameChosen,
+  required bool hadLedger,
 }) {
   if (!user.hasValue && !user.hasError) return AppGate.loading;
   if (user.value == null) return AppGate.signedOut;
   if (ledgers.hasError) return AppGate.failed;
   final list = ledgers.value;
   if (list == null) return AppGate.loading;
-  return list.isEmpty ? AppGate.noLedger : AppGate.ready;
+  if (list.isNotEmpty) return AppGate.ready;
+  // 로그인 직후에는 새 계정의 목록을 받는 동안 로그아웃 때의 빈 목록이 남아 있다. 그것으로 닉네임·시작 화면을 열지 않는다.
+  // 목록이 비어 있지 않으면 다시 읽는 중이어도 위에서 ready다(보던 화면이 로딩 화면으로 튀지 않게).
+  if (ledgers.isLoading) return AppGate.loading;
+  return nicknameChosen || hadLedger ? AppGate.noLedger : AppGate.needsNickname;
 }
 
 /// [gate]에 맞지 않는 화면이면 옮길 경로를, 맞으면 null을 돌려준다.
@@ -199,28 +220,32 @@ String? redirectFor(AppGate gate, String location) {
   final target = switch (gate) {
     AppGate.loading || AppGate.failed => Routes.loading,
     AppGate.signedOut => Routes.signIn,
+    AppGate.needsNickname => Routes.nickname,
     AppGate.noLedger => Routes.start,
     AppGate.ready => null,
   };
-  // 가계부 시작은 만들기·입장 화면(`/start/…`)까지 한 묶음이다.
-  bool inStart(String location) =>
-      location == Routes.start || location.startsWith('${Routes.start}/');
+  // 가계부 시작은 만들기·입장 화면(`/start/…`)까지, 닉네임은 그 위의 계정 화면(`/nickname/…`)까지 한 묶음이다.
+  bool under(String root, String location) =>
+      location == root || location.startsWith('$root/');
   if (target != null) {
-    final there = target == Routes.start
-        ? inStart(location)
+    final there = target == Routes.start || target == Routes.nickname
+        ? under(target, location)
         : location == target;
     return there ? null : target;
   }
   const entryRoutes = {Routes.loading, Routes.signIn};
-  return entryRoutes.contains(location) || inStart(location)
+  return entryRoutes.contains(location) ||
+          under(Routes.start, location) ||
+          under(Routes.nickname, location)
       ? Routes.home
       : null;
 }
 
 /// 초대 링크와 들고 있던 초대 코드까지 보고 옮길 경로를 정한다.
 ///
-/// 초대 링크에는 화면이 없다. 코드를 들고 입장 화면으로 보내되, 로그인 전이면 로그인부터 거친다.
-/// 로그인을 마치면 시작 화면 대신 입장 화면으로 보내서, 코드를 적지 않고 들어가게 한다.
+/// 초대 링크에는 화면이 없다. 코드를 들고 입장 화면으로 보내되, 로그인 전이면 로그인부터,
+/// 닉네임을 아직 정하지 않았으면 닉네임 화면부터 거친다.
+/// 그것들을 마치면 시작 화면 대신 입장 화면으로 보내서, 코드를 적지 않고 들어가게 한다.
 ///
 /// [onInviteLink]는 코드 모양이 틀려도 참이다. 코드로 거르면 망가진 링크가 그릴 것 없는 경로에 남는다.
 String? inviteRedirect({
@@ -240,6 +265,10 @@ final appGateProvider = Provider<AppGate>(
   (ref) => appGate(
     user: ref.watch(authUserProvider),
     ledgers: ref.watch(myLedgersProvider),
+    nicknameChosen: ref.watch(
+      nicknameSessionProvider.select((s) => s.nickname != null),
+    ),
+    hadLedger: ref.watch(nicknameSessionProvider.select((s) => s.hadLedger)),
   ),
 );
 
@@ -247,11 +276,12 @@ final routerProvider = Provider<GoRouter>((ref) {
   final gate = ValueNotifier(AppGate.loading);
   ref
     ..listen(appGateProvider, (_, next) {
-      // 탈퇴하는 동안에는 가계부에서 모두 나가도 시작 화면으로 옮기지 않는다. 계정이 지워지면 로그인 화면으로 간다.
-      if (next == AppGate.noLedger && ref.read(deletingAccountProvider)) return;
+      // 탈퇴하는 동안에는 가계부에서 모두 나가도 시작 화면(닉네임 화면)으로 옮기지 않는다. 계정이 지워지면 로그인 화면으로 간다.
+      final leftAll = next == AppGate.noLedger || next == AppGate.needsNickname;
+      if (leftAll && ref.read(deletingAccountProvider)) return;
       gate.value = next;
     }, fireImmediately: true)
-    // 탈퇴하지 못하고 끝나면 그사이 미룬 화면 이동을 한다(가계부에서 나간 뒤 실패했으면 시작 화면).
+    // 탈퇴하지 못하고 끝나면 그사이 미룬 화면 이동을 한다(가계부에서 나간 뒤 실패했으면 닉네임·시작 화면).
     ..listen(deletingAccountProvider, (_, deleting) {
       if (!deleting) gate.value = ref.read(appGateProvider);
     });
@@ -281,6 +311,18 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: Routes.loading, builder: (_, _) => const LoadingScreen()),
       GoRoute(path: Routes.signIn, builder: (_, _) => const SignInScreen()),
+      GoRoute(
+        path: Routes.nickname,
+        builder: (_, _) =>
+            const NicknameScreen(openAccount: _openNicknameAccount),
+        routes: [
+          GoRoute(
+            path: _subPath(Routes.nicknameAccount),
+            builder: (_, _) =>
+                const AccountScreen(backTooltip: '닉네임 설정으로 돌아가기'),
+          ),
+        ],
+      ),
       // 초대 링크는 그릴 화면이 없다. 위 redirect가 곧바로 입장 화면으로 보낸다.
       GoRoute(path: Routes.invite, builder: (_, _) => const LoadingScreen()),
       GoRoute(

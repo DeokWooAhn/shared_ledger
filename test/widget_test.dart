@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,7 +55,7 @@ void main() {
       await settle(tester);
 
       expect(auth.appleCalls, 1);
-      expect(findSentence('함께 쓸 가계부를 정해요'), findsOneWidget);
+      expect(find.byKey(const Key('nickname-field')), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('Android에서는 Apple 로그인 버튼을 보여주지 않는다', (tester) async {
@@ -95,7 +97,9 @@ void main() {
       expect(button.style?.foregroundColor?.resolve({}), Colors.black);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets('Google로 로그인하고 가계부가 없으면 가계부 시작 화면으로 간다', (tester) async {
+    testWidgets('Google로 로그인하고 가계부가 없으면 닉네임을 정한 뒤 가계부 시작 화면으로 간다', (
+      tester,
+    ) async {
       final auth = FakeAuthRepository();
       await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
 
@@ -103,7 +107,39 @@ void main() {
       await settle(tester);
 
       expect(auth.googleCalls, 1);
+      expect(find.byKey(const Key('nickname-field')), findsOneWidget);
+      expect(findSentence('함께 쓸 가계부를 정해요'), findsNothing);
+
+      await saveNickname(tester);
+
       expect(findSentence('함께 쓸 가계부를 정해요'), findsOneWidget);
+    });
+
+    // 로그아웃 때의 빈 목록을 새 계정의 목록으로 읽어, 가계부가 있는 사람도 닉네임 화면을 잠깐 봤다(2026-12-11 리뷰).
+    testWidgets('가계부가 있는 계정으로 로그인하면 목록이 늦게 와도 닉네임 화면을 거치지 않고 홈으로 간다', (
+      tester,
+    ) async {
+      final hold = Completer<void>();
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(),
+        ledgers: _SlowLedgers(const [
+          Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me'),
+        ], hold.future),
+      );
+
+      await tester.tap(find.byKey(const Key('sign-in-google')));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(const Key('nickname-field')), findsNothing);
+        expect(findSentence('함께 쓸 가계부를 정해요'), findsNothing);
+      }
+
+      hold.complete();
+      await settle(tester);
+
+      expect(find.byType(HomeShell), findsOneWidget);
+      expect(find.byKey(const Key('nickname-field')), findsNothing);
     });
 
     testWidgets('로그인을 취소하면 로그인 화면에 그대로 있다', (tester) async {
@@ -119,13 +155,14 @@ void main() {
   });
 
   group('가계부 시작', () {
-    testWidgets('새로 만들면 나를 관리자로 저장하고 홈으로 간다', (tester) async {
+    testWidgets('새로 만들면 나를 관리자로, 정한 닉네임을 내 이름표로 저장하고 홈으로 간다', (tester) async {
       final ledgers = FakeLedgerRepository();
       await pumpApp(
         tester,
         auth: FakeAuthRepository(signedIn: me),
         ledgers: ledgers,
       );
+      await saveNickname(tester);
 
       await openStartPath(tester, const Key('start-create'));
       await enterVisible(tester, const Key('ledger-name'), ' 하늘바다 가계부 ');
@@ -135,7 +172,7 @@ void main() {
         (
           name: '하늘바다 가계부',
           ownerUid: 'me',
-          ownerName: '나',
+          ownerName: '하늘',
           firstMonth: const YearMonth(2026, 10),
         ),
       ]);
@@ -151,6 +188,7 @@ void main() {
         auth: FakeAuthRepository(signedIn: me),
         ledgers: FakeLedgerRepository(),
       );
+      await saveNickname(tester);
 
       expect(find.byKey(const Key('start-create')), findsOneWidget);
       expect(find.byKey(const Key('start-join')), findsOneWidget);
@@ -171,6 +209,7 @@ void main() {
         auth: FakeAuthRepository(signedIn: me),
         ledgers: ledgers,
       );
+      await saveNickname(tester);
 
       await openStartPath(tester, const Key('start-create'));
       expect(find.text('2026년 10월'), findsOneWidget);
@@ -196,6 +235,7 @@ void main() {
         auth: FakeAuthRepository(signedIn: me),
         ledgers: ledgers,
       );
+      await saveNickname(tester);
 
       await openStartPath(tester, const Key('start-create'));
       await enterVisible(tester, const Key('ledger-name'), '   ');
@@ -216,6 +256,7 @@ void main() {
         auth: FakeAuthRepository(signedIn: me),
         ledgers: ledgers,
       );
+      await saveNickname(tester);
 
       await openStartPath(tester, const Key('start-join'));
       await enterVisible(tester, const Key('invite-code'), 'abcd-efgh 23');
@@ -236,6 +277,7 @@ void main() {
         auth: FakeAuthRepository(signedIn: me),
         ledgers: ledgers,
       );
+      await saveNickname(tester);
 
       await openStartPath(tester, const Key('start-join'));
       await enterVisible(tester, const Key('invite-code'), 'ABCDEFGH23');
@@ -252,6 +294,7 @@ void main() {
         auth: FakeAuthRepository(signedIn: me),
         ledgers: ledgers,
       );
+      await saveNickname(tester);
 
       await openStartPath(tester, const Key('start-join'));
       await enterVisible(tester, const Key('invite-code'), 'abc');
@@ -274,6 +317,7 @@ void main() {
         auth: FakeAuthRepository(signedIn: me),
         ledgers: ledgers,
       );
+      await saveNickname(tester);
 
       await openStartPath(tester, const Key('start-join'));
       await enterVisible(tester, const Key('invite-code'), 'ABCDEFGH23');
@@ -305,6 +349,7 @@ void main() {
         auth: FakeAuthRepository(signedIn: me),
         ledgers: ledgers,
       );
+      await saveNickname(tester);
 
       await openStartPath(tester, const Key('start-join'));
       await enterVisible(tester, const Key('invite-code'), 'ABCDEFGH23');
@@ -320,6 +365,7 @@ void main() {
     testWidgets('로그아웃에 실패하면 안내하고 화면에 남는다', (tester) async {
       final auth = FakeAuthRepository(signedIn: me)..failNextSignOut = true;
       await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+      await saveNickname(tester);
 
       await tapVisible(tester, const Key('sign-out'));
 
@@ -334,6 +380,7 @@ void main() {
         auth: FakeAuthRepository(signedIn: me),
         ledgers: FakeLedgerRepository(),
       );
+      await saveNickname(tester);
 
       for (final (open, back, key, label) in [
         (
@@ -363,6 +410,7 @@ void main() {
     testWidgets('가계부 시작 화면에서 로그아웃하면 로그인 화면으로 간다', (tester) async {
       final auth = FakeAuthRepository(signedIn: me);
       await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+      await saveNickname(tester);
 
       await tapVisible(tester, const Key('sign-out'));
 
@@ -1159,4 +1207,17 @@ void main() {
       );
     });
   });
+}
+
+/// 내 가계부 목록을 [hold]가 끝난 뒤에야 보내는 가짜. 로그인 직후 새 계정의 목록이 늦게 오는 순서를 흉내 낸다.
+class _SlowLedgers extends FakeLedgerRepository {
+  _SlowLedgers(super.initial, this.hold);
+
+  final Future<void> hold;
+
+  @override
+  Stream<List<Ledger>> watchMyLedgers(String uid) async* {
+    await hold;
+    yield* super.watchMyLedgers(uid);
+  }
 }

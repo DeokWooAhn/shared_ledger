@@ -302,4 +302,18 @@ void main() {
       }
     });
   });
+
+  test('참여한 뒤 닉네임을 넣을 때는 이름표를 마지막으로 고친 사람이 나인지 본다', () {
+    // 상대가 만들어 둔 이름표는 덮고, 내가 먼저 고친 이름표는 건드리지 않는다.
+    expect(
+      memberLastEditedBy(newMemberData('상대', uid: 'owner'), 'me'),
+      isFalse,
+    );
+    expect(
+      memberLastEditedBy(memberRenameUpdate('하늘', uid: 'me'), 'me'),
+      isTrue,
+    );
+    expect(memberLastEditedBy(null, 'me'), isFalse);
+    expect(memberLastEditedBy(const {'name': '옛 이름표'}, 'me'), isFalse);
+  });
 }
