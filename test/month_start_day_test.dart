@@ -40,7 +40,8 @@ const asEditor = Ledger(
   roles: {'me': MemberRole.editor},
 );
 
-final settings = FakeSettingsRepository(
+// 테스트마다 새로 만든다(앞 테스트가 바꾼 설정이 남지 않게).
+FakeSettingsRepository newSettings() => FakeSettingsRepository(
   categories: const [Category(id: 'c-living', name: '소비')],
   paymentMethods: const [
     PaymentMethod(id: 'p-account', name: '공동 통장', kind: PaymentKind.account),
@@ -58,7 +59,7 @@ Future<FakeLedgerRepository> pumpWith(
     tester,
     auth: FakeAuthRepository(signedIn: me),
     ledgers: ledgers,
-    settings: settings,
+    settings: newSettings(),
     entries: entries ?? FakeEntriesRepository(),
     templates: templates,
   );

@@ -1167,6 +1167,9 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
   /// 다음 달만 실패한 경우를 흉내 낸다. 실패한 것은 [redated]에 남지 않는다.
   final offlineRedateMonths = <YearMonth>{};
 
+  /// 값을 넣으면 예정일 다시 정하기([redateFixed])가 이것이 끝날 때까지 기다린다. 저장이 겹치는 경우를 흉내 낸다.
+  Future<void>? holdRedate;
+
   /// true면 연결이 없는 것처럼 고치기·휴지통·꺼내기·완전 삭제가 실패한다. 추가는 되고, 실제처럼 더한 항목은
   /// [reconnect] 전까지 서버에 올라가지 않은 것으로 [MonthLedger.unsentIds]에 든다.
   bool offline = false;
@@ -1513,6 +1516,7 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
     required Map<AutoSettleTarget, DateTime> dueOns,
     required String uid,
   }) async {
+    await holdRedate;
     _checkOnline();
     if (offlineRedateMonths.contains(month)) {
       throw const EntryWriteException(EntryWriteFailure.offline);

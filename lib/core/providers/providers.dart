@@ -347,14 +347,30 @@ final statsPeriodProvider = NotifierProvider<StatsPeriodNotifier, StatsPeriod>(
   StatsPeriodNotifier.new,
 );
 
-/// 통계 기간을 바꾼다.
+/// 통계 기간을 바꾼다. 직접 고르기 전에는 이번 달([thisLedgerMonthProvider])이 바뀌면 새 이번 달로 끝나는 기간으로 따라간다
+/// (한 달 나누기를 바꾸거나 공휴일을 늦게 받은 경우).
 class StatsPeriodNotifier extends Notifier<StatsPeriod> {
+  // 사용자가 기간을 직접 골랐는지. 고른 뒤에는 이번 달이 바뀌어도 따라가지 않는다.
+  var _chosen = false;
+
   @override
-  StatsPeriod build() =>
-      StatsPeriod.recent(StatsRange.month6, ref.read(thisLedgerMonthProvider));
+  StatsPeriod build() {
+    _chosen = false;
+    ref.listen(thisLedgerMonthProvider, (previous, thisMonth) {
+      if (_chosen || previous == thisMonth) return;
+      state = StatsPeriod.recent(StatsRange.month6, thisMonth);
+    });
+    return StatsPeriod.recent(
+      StatsRange.month6,
+      ref.read(thisLedgerMonthProvider),
+    );
+  }
 
   /// [period]로 바꾼다(조회 기간 시트의 '확인').
-  void select(StatsPeriod period) => state = period;
+  void select(StatsPeriod period) {
+    _chosen = true;
+    state = period;
+  }
 }
 
 /// 통계 탭의 값. 통계 기간 안에 가계부가 있는 달의 항목으로 계산한다(`CalculateStatisticsUseCase`).
@@ -436,6 +452,23 @@ final todayHolidaysProvider = Provider.autoDispose<Holidays>((ref) {
   final startDay = ref.watch(monthStartDayProvider);
   final today = ref.watch(clockProvider)();
   return _periodHolidays(ref, startDay, ledgerMonthYears(today));
+});
+
+/// [todayHolidaysProvider]의 해를 모두 받았는지. 달력대로면 공휴일이 필요 없어 늘 true다.
+///
+/// 받기 전에는 이번 달([thisLedgerMonthProvider])이 토요일·일요일만 보고 정한 값이라 하루 어긋날 수 있다.
+/// 그 값으로 항목을 쓰는 일(그달 채우기, 할부 회차, 달 목록 모으기)은 받은 뒤에 한다.
+/// 읽기에 실패한 해는 받은 것으로 본다(그해는 토요일·일요일만 쉬는 날이다). 막아 두면 그 일을 영영 못 한다.
+final todayHolidaysReadyProvider = Provider.autoDispose<bool>((ref) {
+  final startDay = ref.watch(monthStartDayProvider);
+  if (isCalendarStartDay(startDay)) return true;
+  final today = ref.watch(clockProvider)();
+  var ready = true;
+  for (final year in ledgerMonthYears(today)) {
+    final holidays = ref.watch(holidaysOfYearProvider(year));
+    if (!holidays.hasValue && !holidays.hasError) ready = false;
+  }
+  return ready;
 });
 
 /// 오늘이 든 가계부 달([ledgerMonthOf], 2026-12-15). 달력대로면 오늘의 달이고,

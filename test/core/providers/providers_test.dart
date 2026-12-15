@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
+import 'package:shared_ledger/domain/budget/stats_period.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
 import 'package:shared_ledger/domain/model/holidays.dart';
@@ -26,6 +29,63 @@ void main() {
       ..previous()
       ..previous();
     expect(container.read(selectedMonthProvider), const YearMonth(2026, 11));
+  });
+
+  group('통계 기간', () {
+    const december = YearMonth(2026, 12);
+    const january = YearMonth(2027, 1);
+
+    // 12/24에 연 월급날(25일) 기준 가계부. 12/25 공휴일을 [arrive] 뒤에 받으면 이번 달이 12월에서 1월로 바뀐다.
+    Future<ProviderContainer> paydayReady(Future<void> arrive) async {
+      final container = createContainer(
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([
+          const Ledger(
+            id: 'l1',
+            name: '우리 가계부',
+            ownerUid: 'me',
+            monthStartDay: 25,
+          ),
+        ]),
+        holidays: FakeHolidaysRepository({
+          2026: const Holidays({'2026-12-25': '테스트 휴일'}),
+        })..holdWatch = arrive,
+        now: DateTime(2026, 12, 24, 9),
+      );
+      await loadSignedInUser(container);
+      container
+        ..listen(myLedgersProvider, (_, _) {})
+        ..listen(statsPeriodProvider, (_, _) {});
+      await container.read(myLedgersProvider.future);
+      return container;
+    }
+
+    test('직접 고르기 전에는 이번 달이 바뀌면 새 이번 달로 끝나는 기간으로 따라간다', () async {
+      final arrive = Completer<void>();
+      final container = await paydayReady(arrive.future);
+      expect(container.read(statsPeriodProvider).to, december);
+
+      arrive.complete();
+      await pumpEventQueue();
+
+      expect(
+        container.read(statsPeriodProvider),
+        StatsPeriod.recent(StatsRange.month6, january),
+      );
+    });
+
+    test('직접 고른 기간은 이번 달이 바뀌어도 그대로다', () async {
+      final arrive = Completer<void>();
+      final container = await paydayReady(arrive.future);
+      final chosen = StatsPeriod.recent(StatsRange.month3, december);
+      container.read(statsPeriodProvider.notifier).select(chosen);
+
+      arrive.complete();
+      await pumpEventQueue();
+
+      expect(container.read(thisLedgerMonthProvider), january);
+      expect(container.read(statsPeriodProvider), chosen);
+    });
   });
 
   group('홈·내역 탭이 오가는 달', () {

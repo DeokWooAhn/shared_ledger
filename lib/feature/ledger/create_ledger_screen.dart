@@ -62,7 +62,18 @@ class _CreateLedgerScreenState extends ConsumerState<CreateLedgerScreen> {
     super.dispose();
   }
 
+  // 첫 달을 정할 수 있는지. 월급날부터인데 첫 달을 직접 고르지 않았으면, 오늘 앞뒤 해의 공휴일을 받은 뒤에야
+  // 첫 달이 정해진다(받기 전 값은 하루 어긋날 수 있다). 읽기에 실패한 해는 받은 것으로 본다.
+  bool get _firstMonthReady {
+    if (isCalendarStartDay(_startDay) || _pickedFirstMonth != null) return true;
+    return ledgerMonthYears(ref.read(clockProvider)()).every((year) {
+      final holidays = ref.read(holidaysOfYearProvider(year));
+      return holidays.hasValue || holidays.hasError;
+    });
+  }
+
   void _create() {
+    if (!_firstMonthReady) return;
     // 가계부 이름은 이 입력란 안에서 끝나는 검사라 폼 검사기로 한다.
     if (!(_form.currentState?.validate() ?? false)) return;
     ref
@@ -157,7 +168,9 @@ class _CreateLedgerScreenState extends ConsumerState<CreateLedgerScreen> {
                         const SizedBox(height: 28),
                         FilledButton(
                           key: const Key('create-ledger'),
-                          onPressed: state.busy ? null : _create,
+                          onPressed: state.busy || !_firstMonthReady
+                              ? null
+                              : _create,
                           child: const Text('만들기'),
                         ),
                       ],

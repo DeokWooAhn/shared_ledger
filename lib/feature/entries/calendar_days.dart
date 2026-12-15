@@ -116,14 +116,14 @@ class CalendarMonth {
   int get length => dates.length;
 
   /// 기간의 날짜. 오래된 날부터다.
-  List<DateTime> get dates => [
+  List<DateTime> get dates => List.unmodifiable([
     for (
       var date = period.first;
       !date.isAfter(period.last);
       date = DateTime(date.year, date.month, date.day + 1)
     )
       date,
-  ];
+  ]);
 
   /// [date]가 기간 안인지. 시각은 보지 않는다.
   bool contains(DateTime date) {

@@ -10,15 +10,17 @@ import '../../domain/usecase/month/plan_months_backfill_use_case.dart';
 
 /// 지금 가계부의 항목 있는 달 목록을 모아야 하면 그 범위. 아니면 null. 정하는 규칙은 `PlanMonthsBackfillUseCase`다
 /// (목록이 생기기 전에 만든 가계부이고 쓰기 권한이 있을 때만).
-final monthsBackfillProvider = Provider<MonthsBackfill?>(
-  (ref) => ref
+final monthsBackfillProvider = Provider<MonthsBackfill?>((ref) {
+  // 월급날 기준이면 공휴일을 받기 전의 이번 달은 하루 어긋날 수 있어 받은 뒤에 정한다.
+  if (!ref.watch(todayHolidaysReadyProvider)) return null;
+  return ref
       .watch(monthUseCasesProvider)
       .planMonthsBackfill(
         ledger: ref.watch(currentLedgerProvider),
         canWrite: ref.watch(myRoleProvider)?.canWrite ?? false,
         holidays: ref.watch(todayHolidaysProvider),
-      ),
-);
+      );
+});
 
 /// 목록을 모으는 Notifier. 홈 틀이 떠 있는 동안 살아 있으면서 [monthsBackfillProvider]를 듣는다.
 final monthsBackfillNotifierProvider =

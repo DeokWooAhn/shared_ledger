@@ -73,6 +73,9 @@ class MonthStartDayNotifier extends Notifier<MonthStartDayState> {
     if (state.busy || uid == null || ledger == null) return;
     if (!ledger.canChangeMonthStartDay(uid)) return;
     state = const MonthStartDayState(saving: true);
+    // 저장 중에 시트를 닫아도 이 Notifier를 버리지 않는다. 다시 열면 같은 Notifier라 저장 중으로 보이고 두 번째 저장을
+    // 막는다(두 저장이 겹치면 한쪽 시작일로 정한 예정일과 다른 쪽 시작일이 남을 수 있다). 끝나면 놓아준다.
+    final keepAlive = ref.keepAlive();
     // 아무도 듣지 않는 공급자는 멈춰 있어 값을 기다리면 끝나지 않는다. 받는 동안 직접 듣는다.
     final templates = ref.listen(templatesProvider.future, (_, _) {});
     try {
@@ -106,6 +109,7 @@ class MonthStartDayNotifier extends Notifier<MonthStartDayState> {
       state = const MonthStartDayState(failure: MonthStartDayFailure.save);
     } finally {
       templates.close();
+      keepAlive.close();
     }
   }
 }

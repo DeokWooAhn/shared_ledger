@@ -264,14 +264,16 @@ List<int> dueDateYears(
   int startDay = ledgerCalendarStartDay,
 }) {
   if (!isCalendarStartDay(startDay)) return ledgerPeriodYears(months, startDay);
-  return [
-    ...{
-      for (final month in months) ...[
-        if (month.month == 1) month.year - 1,
-        month.year,
-      ],
-    },
-  ]..sort();
+  return List.unmodifiable(
+    [
+      ...{
+        for (final month in months) ...[
+          if (month.month == 1) month.year - 1,
+          month.year,
+        ],
+      },
+    ]..sort(),
+  );
 }
 
 /// [month]에 넣을 고정 지출·고정 수입 항목. [entry]에 매달 [dueDay]일의 그달 예정일([dueDateIn])을 붙인다.

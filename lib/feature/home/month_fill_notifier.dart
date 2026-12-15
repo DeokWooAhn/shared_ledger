@@ -11,8 +11,10 @@ import '../../domain/usecase/month/plan_month_fill_use_case.dart';
 /// 그달 항목과 고정 지출은 UseCase가 꺼낼 때만 구독한다(보기 전용이거나 채우지 않는 달에는 읽지 않는다).
 /// 달을 옮긴 직후에는 이전 달 항목으로 판단하지 않는다(받은 값만 쓴다).
 /// 값이 바뀔 때만 알리므로, 홈 틀이 듣다가 [MonthFillNotifier.fill]로 넘긴다.
-final plannedFillProvider = Provider<PlannedFill?>(
-  (ref) => ref
+final plannedFillProvider = Provider<PlannedFill?>((ref) {
+  // 월급날 기준이면 공휴일을 받기 전의 이번 달은 하루 어긋날 수 있어 받은 뒤에 정한다.
+  if (!ref.watch(todayHolidaysReadyProvider)) return null;
+  return ref
       .watch(monthUseCasesProvider)
       .planMonthFill(
         ledger: ref.watch(currentLedgerProvider),
@@ -28,8 +30,8 @@ final plannedFillProvider = Provider<PlannedFill?>(
           _ => null,
         },
         holidays: ref.watch(todayHolidaysProvider),
-      ),
-);
+      );
+});
 
 /// 그달 고정 지출을 채우는 Notifier. 홈 틀이 떠 있는 동안 계속 살아 있게 autoDispose를 쓰지 않는다.
 final monthFillNotifierProvider = NotifierProvider<MonthFillNotifier, bool>(

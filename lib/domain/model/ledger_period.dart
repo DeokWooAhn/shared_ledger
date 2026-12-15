@@ -64,27 +64,32 @@ bool inLedgerPeriod(
 /// 그 달의 앞뒤 달 해다. 1월이면 지난해, 12월이면 다음 해를 더한다(다음 달 첫날이 앞당겨져 이 달로 들어올 수 있다).
 List<int> ledgerMonthYears(DateTime date) {
   final month = YearMonth.of(date);
-  return [
-    ...{month.previous.year, month.year, month.next.year},
-  ]..sort();
+  return List.unmodifiable(
+    [
+      ...{month.previous.year, month.year, month.next.year},
+    ]..sort(),
+  );
 }
 
 /// [months] 가계부의 기간([ledgerPeriodOf])과 예정일을 정하는 데 필요한 공휴일의 해. 오래된 해부터다.
 ///
 /// 달력대로면 그 달의 해다. 월급날부터면 기간이 전달에서 시작하고 그 첫날이 다시 앞당겨질 수 있어서
 /// 그 달, 전달, 전전달의 해다(월급날 기준 1월·2월 가계부는 지난해가 들어간다).
-List<int> ledgerPeriodYears(Iterable<YearMonth> months, int startDay) => [
-  ...{
-    for (final month in months)
-      if (isCalendarStartDay(startDay))
-        month.year
-      else ...[
-        month.previous.previous.year,
-        month.previous.year,
-        month.year,
-      ],
-  },
-]..sort();
+List<int> ledgerPeriodYears(Iterable<YearMonth> months, int startDay) =>
+    List.unmodifiable(
+      [
+        ...{
+          for (final month in months)
+            if (isCalendarStartDay(startDay))
+              month.year
+            else ...[
+              month.previous.previous.year,
+              month.previous.year,
+              month.year,
+            ],
+        },
+      ]..sort(),
+    );
 
 // [month] 가계부의 첫날. 달력대로면 1일, 월급날부터면 전달 [startDay]일을 쉬는 날이 아닐 때까지 앞당긴 날.
 DateTime _firstDayOf(YearMonth month, int startDay, Holidays holidays) {

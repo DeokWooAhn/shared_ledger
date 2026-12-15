@@ -119,12 +119,23 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   void _pick(DateTime day) => setState(() => _picked = day);
 
   // 앱을 켜 둔 채 날짜가 바뀌었을 수 있어서, 오늘과 같은 시각으로 이번 달을 다시 정한 뒤 그달로 간다.
-  void _goToday() {
+  // 월급날 기준인데 공휴일을 아직 받지 못했으면 받은 뒤의 이번 달로 간다(받기 전 값은 하루 어긋날 수 있다).
+  // 오래 걸리면 기다리지 않고 지금 값으로 간다.
+  Future<void> _goToday() async {
     ref
       ..invalidate(todayHolidaysProvider)
       ..invalidate(thisLedgerMonthProvider);
     final today = _today;
     _pick(today);
+    if (!ref.read(todayHolidaysReadyProvider)) {
+      final ready = Completer<void>();
+      final listening = ref.listenManual(todayHolidaysReadyProvider, (_, r) {
+        if (r && !ready.isCompleted) ready.complete();
+      });
+      await ready.future.timeout(const Duration(seconds: 3), onTimeout: () {});
+      listening.close();
+      if (!mounted) return;
+    }
     unawaited(_showMonth(ref.read(thisLedgerMonthProvider)));
   }
 

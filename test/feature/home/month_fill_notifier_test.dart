@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
+import 'package:shared_ledger/domain/model/holidays.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
@@ -71,6 +74,48 @@ Future<void> loaded(ProviderContainer container) async {
 }
 
 void main() {
+  group('월급날 기준 가계부의 채울 것', () {
+    const december = YearMonth(2026, 12);
+    const january = YearMonth(2027, 1);
+
+    test('공휴일을 받기 전에는 채울 것을 정하지 않고, 받은 뒤 진짜 이번 달을 채울 것으로 낸다', () async {
+      // 12/25가 공휴일이라 1월 가계부가 12/24(오늘)에 시작한다. 공휴일을 받기 전에는 12월로 보인다.
+      final arrive = Completer<void>();
+      final container = createContainer(
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([
+          Ledger(
+            id: 'l1',
+            name: '우리 가계부',
+            ownerUid: 'me',
+            months: {december, january},
+            monthStartDay: 25,
+          ),
+        ]),
+        templates: FakeTemplatesRepository(const [insurance]),
+        holidays: FakeHolidaysRepository({
+          2026: const Holidays({'2026-12-25': '테스트 휴일'}),
+        })..holdWatch = arrive.future,
+        now: DateTime(2026, 12, 24, 9),
+      );
+      await loadSignedInUser(container);
+      container.listen(myLedgersProvider, (_, _) {});
+      await container.read(myLedgersProvider.future);
+      listenAll(container);
+      await loaded(container);
+
+      expect(container.read(selectedMonthProvider), december);
+      expect(container.read(plannedFillProvider), isNull);
+
+      arrive.complete();
+      await pumpEventQueue();
+      await loaded(container);
+
+      expect(container.read(selectedMonthProvider), january);
+      expect(container.read(plannedFillProvider)?.month, january);
+    });
+  });
+
   group('채울 것(plannedFillProvider)', () {
     test('이번 달에 아직 없는 고정 지출을 채울 것으로 낸다', () async {
       final container = await ready();

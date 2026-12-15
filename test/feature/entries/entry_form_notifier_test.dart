@@ -355,6 +355,9 @@ void main() {
 
       notifier.selectDate(DateTime(2026, 10, 3, 13, 20));
       expect(container.read(provider).date, DateTime(2026, 10, 3));
+      // 그달 가계부의 기간 밖 날은 고르지 않는다(시트를 연 동안 기간이 바뀐 경우). 고른 날은 그대로다.
+      notifier.selectDate(DateTime(2026, 11, 1));
+      expect(container.read(provider).date, DateTime(2026, 10, 3));
       notifier.clearDate();
       expect(container.read(provider).date, isNull);
     });
