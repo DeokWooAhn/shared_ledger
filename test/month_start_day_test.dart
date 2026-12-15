@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_ledger/core/widget/form_parts.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/category.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
@@ -114,6 +115,14 @@ void main() {
       await openStartPath(tester, const Key('start-create'));
 
       await tapVisible(tester, const Key('month-start-payday'));
+      // 고른 칩도 켜진 채라 흐리게 보이지 않는다. 다시 눌러도 월급날은 그대로다.
+      expect(
+        tester
+            .widget<ChoicePill>(find.byKey(const Key('month-start-payday')))
+            .onSelected,
+        isNotNull,
+      );
+      await tapVisible(tester, const Key('month-start-payday'));
       // 처음 월급날은 25일이다. 25일이면 오늘은 아직 10월 가계부다.
       expect(find.text('매달 25일'), findsOneWidget);
       expect(find.text('2026년 10월'), findsOneWidget);
@@ -152,6 +161,12 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('month-start-payday')));
       await settle(tester);
+      expect(
+        tester
+            .widget<ChoicePill>(find.byKey(const Key('month-start-payday')))
+            .onSelected,
+        isNotNull,
+      );
       await tester.tap(find.byKey(const Key('month-start-save')));
       await settle(tester);
 

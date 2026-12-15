@@ -74,8 +74,11 @@ class _MonthStartDaySheetState extends ConsumerState<MonthStartDaySheet> {
               key: const Key('month-start-payday'),
               label: '월급날부터',
               selected: !calendar,
-              onSelected: enabled && calendar
-                  ? () => setState(() => _startDay = _defaultPayday)
+              // 이미 골랐으면 누를 때 바꾸지 않는다. null로 두면 고른 칩이 꺼진 모양으로 흐리게 보인다.
+              onSelected: enabled
+                  ? () {
+                      if (calendar) setState(() => _startDay = _defaultPayday);
+                    }
                   : null,
             ),
           ],
