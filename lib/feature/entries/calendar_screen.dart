@@ -191,6 +191,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   // 판이 밀려 가는 중인 쪽. 멈추면 null이다.
   int? _heading;
 
+  bool get _pagesScrolling =>
+      _pages.hasClients && _pages.position.isScrollingNotifier.value;
+
   // 마지막으로 시작한 이동의 번호. 앞 이동이 뒤 이동에 밀려 끝나도 뒤 이동의 [_heading]을 지우지 않게 한다.
   var _moveId = 0;
 
@@ -237,8 +240,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final month = ref.watch(selectedMonthProvider);
     // 손으로 미는 중에 보는 달이 바뀌면(공휴일을 받아 이번 달을 따라간 경우) 판을 빼앗지 않는다.
     // 놓아서 멈추면 [_settled]가 멈춘 달을 본다.
+    // 미는 도중 화면 폭이 바뀌어 판이 다시 만들어지면 멈춤 알림 없이 끝나서, 판이 실제로 움직이는 중인지도 본다.
     ref.listen(selectedMonthProvider, (_, month) {
-      if (!_dragging) unawaited(_showMonth(month));
+      if (_dragging && _pagesScrolling) return;
+      _dragging = false;
+      unawaited(_showMonth(month));
     });
     ref.listen(entriesNotifierProvider.select((s) => s.failure), (_, failure) {
       if (failure == null) return;

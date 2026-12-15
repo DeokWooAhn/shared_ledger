@@ -720,6 +720,33 @@ void main() {
       expect(calendarTitle(tester), '9월');
     });
 
+    testWidgets('판을 미는 도중 화면 폭이 바뀌어 판이 다시 만들어져도, 그 뒤 바뀐 보는 달을 따라간다', (
+      tester,
+    ) async {
+      final arrive = Completer<void>();
+      await openPaydayCalendar(tester, arrive.future);
+      await tester.tap(find.byKey(const Key('calendar-today')));
+      await settleRoute(tester);
+
+      final grid = find.byKey(const Key('calendar-swipe'));
+      final width = tester.getSize(grid).width;
+      final gesture = await tester.startGesture(tester.getCenter(grid));
+      for (var i = 0; i < 2; i++) {
+        await gesture.moveBy(Offset(width * 0.1, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // 미는 도중 태블릿 폭으로 바뀌어 두 열 배치가 된다.
+      tester.view.physicalSize = tabletSize * tester.view.devicePixelRatio;
+      await settleRoute(tester);
+      await gesture.up();
+      await settleRoute(tester);
+
+      arrive.complete();
+      await settleRoute(tester);
+
+      expect(calendarTitle(tester), '11월');
+    });
+
     testWidgets('오늘을 누른 뒤 판을 손으로 미는 도중에 공휴일을 받아도 미는 대로 간다', (tester) async {
       final arrive = Completer<void>();
       await openPaydayCalendar(tester, arrive.future);
