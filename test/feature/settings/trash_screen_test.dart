@@ -262,7 +262,9 @@ void main() {
       await openTrash(tester);
 
       expect(inTrash(find.text('관리비')), findsOneWidget);
-      expect(inTrash(find.text('금액 미정')), findsOneWidget);
+      // 금액 미정도 0원으로 보인다.
+      expect(inTrash(find.text('0원')), findsOneWidget);
+      expect(inTrash(find.text('금액 미정')), findsNothing);
       expect(
         inTrash(findSentence('매달 만드는 고정 지출이라 지우면 다시 생겨요.\n휴지통에 남겨 둬요.')),
         findsOneWidget,

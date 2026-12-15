@@ -141,7 +141,7 @@ void main() {
       );
     });
 
-    test('신용카드 지출은 제목 없이, 금액 미정 고정 지출은 금액 미정으로 적는다', () {
+    test('신용카드 지출은 제목 없이, 금액 미정 고정 지출은 0원으로 적는다', () {
       String summary(EntryDraft entry) => entryActivity(
         ActivityAction.entryTrash,
         month: october,
@@ -170,7 +170,7 @@ void main() {
             paymentMethodId: 'p1',
           ),
         ),
-        "10월 고정 지출 '관리비' 금액 미정",
+        "10월 고정 지출 '관리비' 0원",
       );
     });
 
@@ -222,7 +222,7 @@ void main() {
           entry: after,
           before: before,
         ).summary,
-        "10월 고정 지출 '관리비' · 금액 미정 → 210,000원",
+        "10월 고정 지출 '관리비' · 금액 0원 → 210,000원",
       );
     });
 

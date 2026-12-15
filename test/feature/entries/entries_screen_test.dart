@@ -132,9 +132,22 @@ Future<void> openAddForm(WidgetTester tester, [EntryKind? kind]) async {
 String? textIn(WidgetTester tester, Key key) =>
     tester.widget<Text>(inList(find.byKey(key))).data;
 
+/// 목록에서 [id] 항목 줄에 보이는 금액.
+String? amountOf(WidgetTester tester, String id) => tester
+    .widget<Text>(
+      inList(
+        find.byWidgetPredicate(
+          (w) => w is Text && w.semanticsIdentifier == 'entry-amount-$id',
+        ),
+      ),
+    )
+    .data;
+
 void main() {
   group('항목 목록', () {
-    testWidgets('고정 지출은 분류마다 묶고 건수·지급 전 건수·합계와 금액 미정을 보여준다', (tester) async {
+    testWidgets('고정 지출은 분류마다 묶고 건수·지급 전 건수·합계를 보여주고, 금액 미정은 0원으로 보인다', (
+      tester,
+    ) async {
       await pumpEntries(
         tester,
         entries: FakeEntriesRepository({october: plannedMonth}),
@@ -151,7 +164,8 @@ void main() {
         find.byKey(const ValueKey('group-planned-c-living')),
         findsOneWidget,
       );
-      expect(find.text('금액 미정'), findsOneWidget);
+      expect(find.text('금액 미정'), findsNothing);
+      expect(amountOf(tester, 'rent'), '0원');
       expect(find.text('자동이체 · 10/25 지급'), findsOneWidget);
       // 카드로 낸 고정 지출은 '결제'라고 적는다.
       expect(find.text('공용 카드 · 10/21 결제'), findsOneWidget);
@@ -360,8 +374,10 @@ void main() {
       expect(findSentence('분류를 골라 주세요.'), findsOneWidget);
       expect(findSentence('결제수단을 골라 주세요.'), findsOneWidget);
       expect(findSentence('매달 예정일을 골라 주세요.'), findsOneWidget);
-      // 고정 지출은 금액을 비워 두면 금액 미정이다.
+      // 고정 지출은 금액을 비워 두면 금액 미정으로 저장되고, 입력란에는 다른 종류처럼 0이 보인다.
       expect(findSentence('금액을 입력해 주세요.'), findsNothing);
+      expect(inForm(find.text('금액 미정')), findsNothing);
+      expect(findSentence('비워 두면 금액 미정으로 저장돼요.'), findsNothing);
 
       await enterInForm(tester, const Key('entry-title'), '관리비');
       await settle(tester);
@@ -711,7 +727,7 @@ void main() {
       await settleRoute(tester);
 
       expect(entries.updated.single.id, 'rent');
-      expect(find.text('금액 미정'), findsNothing);
+      expect(amountOf(tester, 'rent'), '210,000원');
       expect(textIn(tester, const Key('entries-total')), '1,108,000원');
 
       await openTab(tester, HomeTab.stats);
