@@ -137,7 +137,7 @@ void main() {
       expect(templates.added.single.laterMonths, [november]);
       expect(
         entries.monthOf(november).plannedExpenses.single.dueOn,
-        DateTime(2026, 11, 21),
+        DateTime(2026, 11, 20),
       );
       expect(entries.monthOf(september).plannedExpenses, isEmpty);
     });
@@ -222,7 +222,7 @@ void main() {
       expect(template.dueDay, lastDueDay);
       final thisMonth = entries.monthOf(october).plannedExpenses.single;
       expect(thisMonth.amount, 230000);
-      expect(thisMonth.dueOn, DateTime(2026, 10, 31));
+      expect(thisMonth.dueOn, DateTime(2026, 10, 30));
       final later = entries.monthOf(november).plannedExpenses.single;
       expect(later.amount, 200000);
       expect(later.title, '관리비(난방)');
@@ -461,10 +461,10 @@ void main() {
           DateTime(2026, 10, 15),
         );
         expect(templates.templates.single.dueDay, 15);
-        // 11월 15일은 일요일이라 뒤 달 예정일은 14일(토)로 앞당긴다.
+        // 11월 15일은 일요일이고 14일(토)도 쉬는 날이라 뒤 달 예정일은 13일(금)로 앞당긴다.
         expect(
           entries.monthOf(november).plannedExpenses.single.dueOn,
-          DateTime(2026, 11, 14),
+          DateTime(2026, 11, 13),
         );
       });
     });
@@ -518,8 +518,8 @@ void main() {
         return repositories;
       }
 
-      test('화면을 열 때의 그달 예정일이 24일인지 먼저 확인한다', () {
-        expect(rentIn(october).dueOn, DateTime(2026, 10, 24));
+      test('화면을 열 때의 그달 예정일이 23일인지 먼저 확인한다', () {
+        expect(rentIn(october).dueOn, DateTime(2026, 10, 23));
       });
 
       test('상대도 예정일을 바꿨으면 쓰지 않고 예정일 겹침을 알린다', () async {
@@ -533,12 +533,12 @@ void main() {
         );
       });
 
-      test('내 값을 고르면 그달 10/24, 반복 설정 24일, 뒤 달 11/24다', () async {
+      test('내 값을 고르면 그달 10/23, 반복 설정 24일, 뒤 달 11/24다', () async {
         final (:templates, :entries) = await saveWith(EditConflictChoice.mine);
 
         expect(
           entries.monthOf(october).plannedExpenses.single.dueOn,
-          DateTime(2026, 10, 24),
+          DateTime(2026, 10, 23),
         );
         expect(templates.templates.single.dueDay, 24);
         expect(
@@ -572,7 +572,7 @@ void main() {
         expect(templates.templates.single.dueDay, 24);
         expect(
           entries.monthOf(october).plannedExpenses.single.dueOn,
-          DateTime(2026, 10, 24),
+          DateTime(2026, 10, 23),
         );
         expect(
           entries.monthOf(november).plannedExpenses.single.dueOn,
@@ -583,7 +583,7 @@ void main() {
 
     group('서로 다른 매달 예정일이 같은 그달 예정일로 앞당겨지면', () {
       // 매달 27일인 관리비를 두 사람이 10월에 열었다. 상대가 먼저 매달 24일로 저장했다(반복 설정과 10·11월 항목도 24일).
-      // 나는 매달 25일로 바꾼다. 10월 25일은 일요일이라 내 10월 예정일도 24일이다.
+      // 나는 매달 25일로 바꾼다. 10월 25일은 일요일, 24일은 토요일이라 두 10월 예정일 모두 23일(금)이다(토요일도 쉬는 날, 2026-12-15).
       const at27 = ExpenseTemplate(
         id: 'template-rent',
         title: '관리비',
@@ -641,10 +641,10 @@ void main() {
         return repositories;
       }
 
-      test('두 날이 정말 10월 24일로 앞당겨지는지 먼저 확인한다', () {
+      test('두 날이 정말 10월 23일로 앞당겨지는지 먼저 확인한다', () {
         expect(rentIn(october, dueDay: 27).dueOn, DateTime(2026, 10, 27));
-        expect(rentIn(october, dueDay: 25).dueOn, DateTime(2026, 10, 24));
-        expect(rentIn(october, dueDay: 24).dueOn, DateTime(2026, 10, 24));
+        expect(rentIn(october, dueDay: 25).dueOn, DateTime(2026, 10, 23));
+        expect(rentIn(october, dueDay: 24).dueOn, DateTime(2026, 10, 23));
       });
 
       test('그달 예정일이 같아도 쓰지 않고 두 매달 예정일로 겹침을 알린다', () async {
@@ -667,7 +667,7 @@ void main() {
         );
       });
 
-      test('내 값을 고르면 반복 설정 25일, 그달 10/24, 뒤 달 11/25다', () async {
+      test('내 값을 고르면 반복 설정 25일, 그달 10/23, 뒤 달 11/25다', () async {
         final (:templates, :entries) = await saveWith(
           25,
           choice: EditConflictChoice.mine,
@@ -676,7 +676,7 @@ void main() {
         expect(templates.templates.single.dueDay, 25);
         expect(
           entries.monthOf(october).plannedExpenses.single.dueOn,
-          DateTime(2026, 10, 24),
+          DateTime(2026, 10, 23),
         );
         expect(
           entries.monthOf(november).plannedExpenses.single.dueOn,
@@ -684,7 +684,7 @@ void main() {
         );
       });
 
-      test('상대 값을 고르면 반복 설정 24일, 그달 10/24, 뒤 달 11/24다', () async {
+      test('상대 값을 고르면 반복 설정 24일, 그달 10/23, 뒤 달 11/24다', () async {
         final (:templates, :entries) = await saveWith(
           25,
           choice: EditConflictChoice.theirs,
@@ -693,7 +693,7 @@ void main() {
         expect(templates.templates.single.dueDay, 24);
         expect(
           entries.monthOf(october).plannedExpenses.single.dueOn,
-          DateTime(2026, 10, 24),
+          DateTime(2026, 10, 23),
         );
         expect(
           entries.monthOf(november).plannedExpenses.single.dueOn,
@@ -707,7 +707,7 @@ void main() {
         expect(templates.templates.single.dueDay, 24);
         expect(
           entries.monthOf(october).plannedExpenses.single.dueOn,
-          DateTime(2026, 10, 24),
+          DateTime(2026, 10, 23),
         );
         expect(
           entries.monthOf(november).plannedExpenses.single.dueOn,
@@ -876,10 +876,10 @@ void main() {
         final income = entries.monthOf(month).fixedIncomes.single;
         expect(income.id, template.id, reason: '$month');
         expect(income.isReceived, isFalse, reason: '$month');
-        // 10월 25일은 일요일이라 24일(토)로 앞당긴다. 11월 25일은 수요일이다.
+        // 10월 25일은 일요일이고 24일(토)도 쉬는 날이라 23일(금)로 앞당긴다. 11월 25일은 수요일이다.
         expect(
           income.dueOn,
-          month == october ? DateTime(2026, 10, 24) : DateTime(2026, 11, 25),
+          month == october ? DateTime(2026, 10, 23) : DateTime(2026, 11, 25),
           reason: '$month',
         );
         expect(entries.monthOf(month).plannedExpenses, isEmpty);
@@ -990,7 +990,7 @@ void main() {
       expect(templates.added.single.holidays, holidays2026);
       expect(
         entries.monthOf(october).plannedExpenses.single.dueOn,
-        DateTime(2026, 10, 24),
+        DateTime(2026, 10, 23),
       );
       expect(
         entries.monthOf(november).plannedExpenses.single.dueOn,
@@ -1044,7 +1044,7 @@ void main() {
       expect(templates.added, isEmpty);
     });
 
-    test('매달 예정일을 바꾸면 뒤 달 예정일도 앞당긴 날로 바꾸고, 지난달로 넘어가도 앞당긴다', () async {
+    test('매달 예정일을 바꾸면 뒤 달 예정일도 다시 정하고, 1일이 쉬는 날이어도 지난달로 넘어가지 않는다', () async {
       final (:templates, :entries) = fakes(
         months: {
           october: MonthLedger(plannedExpenses: [rentIn(october)]),
@@ -1067,14 +1067,14 @@ void main() {
       );
 
       expect(templates.templates.single.dueDay, 1);
-      // 2026-10-01은 목요일이라 그대로, 11월 1일은 일요일이라 10월 31일(토)이다.
+      // 2026-10-01은 목요일이라 그대로, 11월 1일은 일요일이지만 기간 첫날이라 그대로다(2026-12-15).
       expect(
         entries.monthOf(october).plannedExpenses.single.dueOn,
         DateTime(2026, 10, 1),
       );
       expect(
         entries.monthOf(november).plannedExpenses.single.dueOn,
-        DateTime(2026, 10, 31),
+        DateTime(2026, 11, 1),
       );
     });
 
@@ -1170,10 +1170,10 @@ void main() {
       test('다른 날을 고르면 새 규칙으로 그달·뒤 달 예정일을 정한다', () async {
         final (:templates, :entries, :holidays) = await saveWith(18);
 
-        // 2026-10-18은 일요일이라 17일(토)로 앞당기고, 2026-11-18은 수요일이라 그대로다.
+        // 2026-10-18은 일요일이고 17일(토)도 쉬는 날이라 16일(금)로 앞당기고, 2026-11-18은 수요일이라 그대로다.
         expect(
           entries.monthOf(october).plannedExpenses.single.dueOn,
-          DateTime(2026, 10, 17),
+          DateTime(2026, 10, 16),
         );
         expect(
           entries.monthOf(november).plannedExpenses.single.dueOn,

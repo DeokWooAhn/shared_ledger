@@ -3,6 +3,7 @@ import '../../domain/model/entry_edit.dart';
 import '../../domain/model/activity.dart';
 import '../../domain/model/expense_template.dart';
 import '../../domain/model/holidays.dart';
+import '../../domain/model/ledger.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../domain/model/trashed_entry.dart';
 import '../../domain/model/year_month.dart';
@@ -55,6 +56,7 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+    int startDay = ledgerCalendarStartDay,
   }) async {
     // 새 id라 뒤 달에 같은 id의 항목이 있을 수 없어서 읽지 않고 만든다.
     final doc = _templates(ledgerId).doc();
@@ -68,7 +70,12 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
         transaction.set(
           _entry(ledgerId, later, draft.kind, doc.id),
           newEntryData(
-            laterEntryDraft(draft, later, holidays: holidays),
+            laterEntryDraft(
+              draft,
+              later,
+              holidays: holidays,
+              startDay: startDay,
+            ),
             uid: uid,
           ),
         );
@@ -97,8 +104,11 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
     required String uid,
     int? dueDay,
     int? startDueDay,
+    DueDayOffShift? dayOff,
+    DueDayOffShift? startDayOff,
     bool amountForLater = false,
     EditConflictChoice? choice,
+    int startDay = ledgerCalendarStartDay,
   }) {
     final doc = _templates(ledgerId).doc(id);
     // 반복 설정의 종류는 바꿀 수 없어서(규칙의 keepsKind) 화면이 알던 종류로 항목 문서를 찾는다.
@@ -129,6 +139,9 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
         dueDay: dueDay,
         startDueDay: startDueDay ?? template.dueDay,
         currentDueDay: beforeDraft?.dueDay,
+        dayOff: dayOff,
+        startDayOff: startDayOff ?? template.dayOff,
+        currentDayOff: beforeDraft?.dayOff,
         choice: choice,
       );
       if (conflict != null) throw conflict;
@@ -140,6 +153,7 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
         mine: entry,
         merged: merged,
         dueDay: nextDueDay,
+        dayOff: dayOff,
         amountForLater: amountForLater,
       );
       if (beforeDraft != next) {
@@ -154,6 +168,7 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
           dueDay: nextDueDay,
           holidays: holidays,
           uid: uid,
+          startDay: startDay,
         );
         if (update != null) transaction.update(laterDoc, update);
       }
@@ -337,6 +352,7 @@ class FirestoreTemplatesRepository implements TemplatesRepository {
 ///
 /// 금액이 비어 있으면(금액 미정) 넣지 않는다. 고정 수입만 `kind: 'income'`을 넣고 고정 지출은 넣지 않는다.
 /// 고정 수입이 생기기 전(2026-10-29) 문서가 모두 고정 지출이라 그 모양을 그대로 둔다.
+/// 쉬는 날 처리(`dueDayOff`)도 기본값(그 전 영업일)이면 넣지 않는다(2026-12-15).
 Map<String, Object> newTemplateData(
   TemplateDraft draft, {
   required String uid,
@@ -350,7 +366,7 @@ Map<String, Object> newTemplateData(
   'updatedAt': FieldValue.serverTimestamp(),
 };
 
-/// 반복 설정을 고칠 때 쓰는 값. 모든 칸을 다시 쓰고, 비운 금액은 필드를 지운다. 종류는 바꿀 수 없어서(규칙의 keepsKind)
+/// 반복 설정을 고칠 때 쓰는 값. 모든 칸을 다시 쓰고, 비운 금액과 기본값으로 돌린 쉬는 날 처리는 필드를 지운다. 종류는 바꿀 수 없어서(규칙의 keepsKind)
 /// 쓰지 않는다. 만든 사람·시간은 그대로 두고 고친 사람·시간만 바꾼다(규칙의 updatedNow).
 Map<Object, Object> templateUpdateData(
   TemplateDraft draft, {
@@ -363,11 +379,13 @@ Map<Object, Object> templateUpdateData(
 };
 
 /// 이미 만들어진 뒤 달에 넣을 고정 지출·고정 수입 항목(지급 전·받기 전). 반복 설정 [draft]로 [month]의 예정일을 정한다.
-/// 빨간 날이면 [holidays]를 보고 앞당긴다([dueDateIn]).
+/// 예정일은 [holidays]와 가계부의 한 달의 시작일 [startDay]로 정한 기간 안에서 정하고, 쉬는 날이면 반복 설정의
+/// 쉬는 날 처리대로 옮긴다([dueDateIn]).
 EntryDraft laterEntryDraft(
   TemplateDraft draft,
   YearMonth month, {
   required Holidays holidays,
+  int startDay = ledgerCalendarStartDay,
 }) => EntryDraft(
   kind: draft.kind,
   memberId: draft.memberId,
@@ -376,7 +394,13 @@ EntryDraft laterEntryDraft(
   categoryId: draft.categoryId,
   paymentMethodId: draft.paymentMethodId,
   dueOn: switch (draft.dueDay) {
-    final day? => dueDateIn(month, day, holidays: holidays),
+    final day? => dueDateIn(
+      month,
+      day,
+      holidays: holidays,
+      startDay: startDay,
+      dayOff: draft.dayOff,
+    ),
     null => null,
   },
 );
@@ -386,7 +410,9 @@ EntryDraft laterEntryDraft(
 /// 반복 설정이 [before]에서 바뀐 칸만 바꾸고(뒤 달에서 따로 바뀐 다른 칸은 덮지 않는다) 지급·받음·메모는 그대로 둔다.
 /// 바뀐 칸이 없으면 null이다. [before]가 없으면(문서 모양이 잘못됐었다) 반복 설정이 정하는 칸을 모두 맞춘다.
 /// 다만 예정일은 이번 고치기에서 매달 예정일을 새로 골랐고([dueDay], 고르지 않았으면 null) 그 날이 반복 설정 [next]에 들어가
-/// [before]와 달라졌을 때만 [holidays]를 보고 다시 정한다([dueDateIn]). [before]가 없어도 고르지 않았으면 이미 저장된 예정일을 덮지 않는다.
+/// [before]와 달라졌을 때만 [holidays]와 가계부의 한 달의 시작일 [startDay]로 다시 정한다([dueDateIn]).
+/// 매달 예정일은 쉬는 날 처리와 한 묶음이라 쉬는 날 처리만 달라져도 다시 정한다.
+/// [before]가 없어도 고르지 않았으면 이미 저장된 예정일을 덮지 않는다.
 /// 비운 금액은 필드를 지운다. 고친 사람·시간도 바꾼다(규칙의 updatedNow).
 Map<Object, Object>? laterEntryUpdate(
   TemplateDraft next,
@@ -395,18 +421,30 @@ Map<Object, Object>? laterEntryUpdate(
   required int? dueDay,
   required Holidays holidays,
   required String uid,
+  int startDay = ledgerCalendarStartDay,
 }) {
   bool changed(Object? Function(TemplateDraft draft) of) =>
       before == null || of(before) != of(next);
+  final nextRule = (next.dueDay, next.dayOff);
+  final redates =
+      dueDay != null &&
+      next.dueDay == dueDay &&
+      (before?.dueDay, before?.dayOff) != nextRule;
   final fields = <Object, Object>{
     if (changed((d) => d.title.trim())) 'title': next.title.trim(),
     if (changed((d) => d.memberId)) 'memberId': next.memberId,
     if (changed((d) => d.categoryId)) 'categoryId': ?next.categoryId,
     if (changed((d) => d.paymentMethodId))
       'paymentMethodId': ?next.paymentMethodId,
-    if (dueDay != null && next.dueDay == dueDay && before?.dueDay != dueDay)
+    if (redates)
       'dueOn': entryDateToFirestore(
-        dueDateIn(month, dueDay, holidays: holidays),
+        dueDateIn(
+          month,
+          dueDay,
+          holidays: holidays,
+          startDay: startDay,
+          dayOff: next.dayOff,
+        ),
       ),
     if (changed((d) => d.amount)) 'amount': next.amount ?? FieldValue.delete(),
   };
@@ -426,6 +464,22 @@ Map<String, Object?> _templateFields(TemplateDraft draft) => {
   'paymentMethodId': draft.paymentMethodId,
   'memberId': draft.memberId,
   'dueDay': draft.dueDay,
+  'dueDayOff': dueDayOffToFirestore(draft.dayOff),
+};
+
+/// 쉬는 날 처리를 반복 설정 문서의 `dueDayOff` 값으로 바꾼다. 기본값(그 전 영업일)은 쓰지 않아서 null이다.
+/// `firestore.rules`의 validTemplate이 받는 값(`'after'`·`'none'`)과 같다.
+String? dueDayOffToFirestore(DueDayOffShift dayOff) => switch (dayOff) {
+  DueDayOffShift.before => null,
+  DueDayOffShift.after => 'after',
+  DueDayOffShift.none => 'none',
+};
+
+/// 반복 설정 문서의 `dueDayOff` 값을 쉬는 날 처리로 읽는다. 없거나 모르는 값은 기본값(그 전 영업일)이다.
+DueDayOffShift dueDayOffFromFirestore(Object? value) => switch (value) {
+  'after' => DueDayOffShift.after,
+  'none' => DueDayOffShift.none,
+  _ => DueDayOffShift.before,
 };
 
 /// 반복 설정 문서가 만드는 항목 종류. `kind`가 'income'이면 고정 수입, 없으면 고정 지출이다.
@@ -477,5 +531,6 @@ ExpenseTemplate? templateFromFirestore(String id, Map<String, dynamic> data) {
     paymentMethodId: income ? null : paymentMethodId,
     memberId: memberId,
     dueDay: dueDay,
+    dayOff: dueDayOffFromFirestore(data['dueDayOff']),
   );
 }

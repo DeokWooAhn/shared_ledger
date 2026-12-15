@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
+import 'package:shared_ledger/domain/model/holidays.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
@@ -237,6 +240,99 @@ void main() {
 
       expect(states, [true, false]);
       expect(entries.autoSettled, isEmpty);
+    });
+  });
+  group('월급날 기준에서 공휴일을 늦게 받은 뒤의 이번 달(2026-12-15)', () {
+    // 월급날 25일, 오늘 12/24(목). 성탄절(12/25 금)을 모르면 1월 가계부는 12/25부터라 12월이 이번 달이고,
+    // 성탄절을 받으면 1월 가계부가 12/24부터라 1월이 이번 달이다.
+    const december = YearMonth(2026, 12);
+    const january = YearMonth(2027, 1);
+    final today = DateTime(2026, 12, 24, 9);
+
+    PlannedExpense dueOn(String id, DateTime date) => PlannedExpense(
+      id: id,
+      categoryId: 'c-spending',
+      memberId: 'partner',
+      title: '관리비',
+      paymentMethodId: 'p-account',
+      amount: 150000,
+      dueOn: date,
+    );
+
+    /// 12월·1월에 예정일이 지난 항목이 하나씩 있고, 공휴일은 [arrive]가 끝난 뒤에 오는 컨테이너.
+    Future<(ProviderContainer, FakeEntriesRepository)> paydayReady(
+      Future<void> arrive,
+    ) async {
+      final entries = FakeEntriesRepository({
+        december: MonthLedger(
+          plannedExpenses: [dueOn('december-rent', DateTime(2026, 12, 10))],
+        ),
+        january: MonthLedger(
+          plannedExpenses: [dueOn('january-rent', DateTime(2026, 12, 24))],
+        ),
+      });
+      final container = createContainer(
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([
+          Ledger(
+            id: 'l1',
+            name: '우리 가계부',
+            ownerUid: 'me',
+            months: {december, january},
+            monthStartDay: 25,
+          ),
+        ]),
+        entries: entries,
+        holidays: FakeHolidaysRepository({
+          2026: const Holidays({'2026-12-25': '성탄절'}),
+        })..holdWatch = arrive,
+        now: today,
+      );
+      await loadSignedInUser(container);
+      container.listen(myLedgersProvider, (_, _) {});
+      await container.read(myLedgersProvider.future);
+      container
+        ..listen(monthLedgerProvider, (_, _) {})
+        ..listen(autoSettleProvider, (_, _) {});
+      await selectedMonthLedger(container);
+      return (container, entries);
+    }
+
+    test('공휴일을 받기 전에는 12월을 보다가, 성탄절을 받으면 1월로 옮기고 1월을 자동 완료한다', () async {
+      final arrive = Completer<void>();
+      final (container, _) = await paydayReady(arrive.future);
+
+      expect(container.read(thisLedgerMonthProvider), december);
+      expect(container.read(selectedMonthProvider), december);
+      expect(requestOf(container).month, december);
+
+      arrive.complete();
+      await pumpEventQueue();
+      await selectedMonthLedger(container);
+
+      expect(container.read(thisLedgerMonthProvider), january);
+      expect(container.read(selectedMonthProvider), january);
+      expect(
+        requestOf(container),
+        AutoSettle(
+          ledgerId: 'l1',
+          month: january,
+          targets: const [(kind: EntryKind.planned, id: 'january-rent')],
+        ),
+      );
+    });
+
+    test('사용자가 먼저 달을 골랐으면 이번 달이 바뀌어도 보는 달은 따라가지 않는다', () async {
+      final arrive = Completer<void>();
+      final (container, _) = await paydayReady(arrive.future);
+      container.read(selectedMonthProvider.notifier).select(december);
+
+      arrive.complete();
+      await pumpEventQueue();
+
+      expect(container.read(thisLedgerMonthProvider), january);
+      expect(container.read(selectedMonthProvider), december);
+      expect(requestOf(container).month, december);
     });
   });
 }

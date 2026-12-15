@@ -367,6 +367,13 @@ void main() {
       await openAddForm(tester);
       await chooseEntryKind(tester, EntryKind.planned);
       await tapInForm(tester, const Key('entry-save'));
+      // 고정 지출에는 '쉬는 날이면' 칸이 더해져 화면이 길다. 저장 단추까지 내려간 화면을 첫 칸까지 올린다.
+      await tester.scrollUntilVisible(
+        inForm(find.byKey(const Key('entry-title'))),
+        -200,
+        scrollable: inForm(find.byType(Scrollable)).first,
+      );
+      await settle(tester);
 
       expect(entries.added, isEmpty);
       expect(find.byType(EntryFormScreen), findsOneWidget);
@@ -410,7 +417,8 @@ void main() {
       expect(added.draft.dueDay, lastDueDay);
       expect(added.entry.amount, isNull);
       expect(added.entry.date, DateTime(2026, 10, 15));
-      expect(added.entry.dueOn, DateTime(2026, 10, 31));
+      // 10/31은 토요일이라 쉬는 날이면(처음 값 '그 전 영업일') 금요일로 당긴다.
+      expect(added.entry.dueOn, DateTime(2026, 10, 30));
       expect(find.text('공동 통장 · 10/15 지급'), findsOneWidget);
     });
 
@@ -538,20 +546,22 @@ void main() {
       }
     });
 
-    testWidgets('수입의 받은 날은 전달 날짜도 고를 수 있고, 지출의 날짜는 그달 안에서만 고른다', (
-      tester,
-    ) async {
+    testWidgets('수입의 받은 날도 지출의 날짜처럼 그달 안에서만 고른다', (tester) async {
       await pumpEntries(tester);
       await tester.tap(inList(find.byKey(const Key('entry-tab-income'))));
       await settle(tester);
       await openAddForm(tester, EntryKind.income);
 
+      // 달력대로인 가계부라 10월 가계부의 기간은 10/1~10/31이다. 전달로 넘어갈 수 없다(2026-12-15).
       await tapInForm(tester, const Key('entry-date'));
-      await tester.tap(find.byKey(const Key('date-pick-prev')));
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('date-pick-prev')))
+            .onPressed,
+        isNull,
+      );
+      await tester.tapAt(const Offset(10, 10));
       await settle(tester);
-      await tester.tap(find.byKey(const Key('date-pick-2026-09-25')));
-      await settle(tester);
-      expect(inForm(find.text('2026년 9월 25일')), findsOneWidget);
       await tester.tap(find.byKey(const Key('entry-close')));
       await settleRoute(tester);
 
@@ -920,8 +930,8 @@ void main() {
       final rent = entries.monthOf(october).plannedExpenses.single;
       expect(rent.memo, '난방비 포함');
       expect(rent.title, '관리비');
-      // 저장돼 있던 예정일 그대로다(10월 25일이 일요일이라 반복 설정으로 만들 때 24일이 됐다).
-      expect(rent.dueOn, DateTime(2026, 10, 24));
+      // 저장돼 있던 예정일 그대로다(10월 25일이 일요일, 24일이 토요일이라 반복 설정으로 만들 때 23일이 됐다).
+      expect(rent.dueOn, DateTime(2026, 10, 23));
     });
 
     // 상대 기기에서 그달 관리비를 [amount]·[paidOn]으로 저장했다.
@@ -1428,8 +1438,8 @@ void main() {
       expect(find.byKey(const ValueKey('section-income')), findsOneWidget);
       expect(find.byKey(const Key('entries-unreceived')), findsOneWidget);
       expect(find.text('받기 전 1건'), findsOneWidget);
-      // 10월 25일은 일요일이라 반복 설정으로 만든 예정일이 24일(토)이다.
-      expect(find.text('10/24 예정'), findsOneWidget);
+      // 10월 25일은 일요일, 24일은 토요일이라 반복 설정으로 만든 예정일이 23일(금)이다.
+      expect(find.text('10/23 예정'), findsOneWidget);
       expect(find.text('10/12 입금'), findsOneWidget);
     });
 

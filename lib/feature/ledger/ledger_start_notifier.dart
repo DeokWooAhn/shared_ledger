@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/providers.dart';
 import '../../core/providers/usecases.dart';
 import '../../domain/model/invite.dart';
+import '../../domain/model/ledger.dart';
 import '../../domain/model/year_month.dart';
 
 /// 진행 중인 동작.
@@ -51,10 +52,15 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
   @override
   LedgerStartState build() => const LedgerStartState();
 
-  /// 나를 관리자로 하는 가계부를 처음 쓸 달 [firstMonth]와 함께 만든다. 이름 검사는 화면의 폼이 끝낸 뒤 부른다.
+  /// 나를 관리자로 하는 가계부를 처음 쓸 달 [firstMonth], 한 달의 시작일 [monthStartDay](1이면 달력대로,
+  /// 2~28이면 월급날부터)와 함께 만든다. 이름 검사는 화면의 폼이 끝낸 뒤 부른다.
   /// 이름 정리와 이름표의 내 이름은 `CreateLedgerUseCase`가 정한다.
   /// 입장([join])처럼 이번 로그인에서 정한 닉네임을 먼저 쓰고, 없으면 로그인 계정의 표시 이름을 쓴다.
-  Future<void> create(String name, {required YearMonth firstMonth}) async {
+  Future<void> create(
+    String name, {
+    required YearMonth firstMonth,
+    int monthStartDay = ledgerCalendarStartDay,
+  }) async {
     final user = ref.read(authUserProvider).value;
     if (state.busy || user == null) return;
     state = LedgerStartState(
@@ -69,6 +75,7 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
             owner: user,
             firstMonth: firstMonth,
             memberName: ref.read(nicknameSessionProvider).nickname,
+            monthStartDay: monthStartDay,
           );
       if (!ref.mounted) return;
       state = LedgerStartState(codeProblem: state.codeProblem);

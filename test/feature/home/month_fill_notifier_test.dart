@@ -209,7 +209,8 @@ void main() {
       expect(entries.filled.single.templateIds, ['rent', 'insurance']);
       final planned = entries.monthOf(october).plannedExpenses;
       expect(planned.map((e) => e.id), ['rent', 'insurance']);
-      expect(planned.first.dueOn, DateTime(2026, 10, 31));
+      // 매달 말일(10/31)이 토요일이라 그 전 영업일인 금요일로 당긴다.
+      expect(planned.first.dueOn, DateTime(2026, 10, 30));
       expect(planned.first.isPaid, isFalse);
       expect(container.read(plannedFillProvider), isNull);
     });

@@ -66,6 +66,13 @@ class DueDayField extends StatelessWidget {
   }
 }
 
+/// 예정일이 쉬는 날일 때 옮기는 방향의 이름.
+String dueDayOffLabel(DueDayOffShift shift) => switch (shift) {
+  DueDayOffShift.before => '그 전 영업일',
+  DueDayOffShift.after => '다음 영업일',
+  DueDayOffShift.none => '그대로',
+};
+
 /// 매달 예정일을 고르는 시트를 띄우고 고른 날을 돌려준다. 고르지 않고 닫으면 null.
 Future<int?> showDueDaySheet(BuildContext context, {required int? selected}) =>
     showModalBottomSheet<int>(
@@ -99,7 +106,7 @@ class _DueDaySheet extends StatelessWidget {
             Text(
               keepAll(
                 '그달에 없는 날(2월 30일 같은)은 그달 말일로 만들어져요.\n'
-                '일요일이나 공휴일이면 그 전 날로 당겨져요.',
+                '토요일·일요일·공휴일이면 \'쉬는 날이면\'에서 고른 대로 옮겨져요.',
               ),
               style: theme.textTheme.bodySmall,
             ),

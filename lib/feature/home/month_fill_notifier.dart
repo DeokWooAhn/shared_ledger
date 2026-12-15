@@ -27,6 +27,7 @@ final plannedFillProvider = Provider<PlannedFill?>(
           AsyncData(:final value) => value,
           _ => null,
         },
+        holidays: ref.watch(todayHolidaysProvider),
       ),
 );
 

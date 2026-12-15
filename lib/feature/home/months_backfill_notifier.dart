@@ -16,6 +16,7 @@ final monthsBackfillProvider = Provider<MonthsBackfill?>(
       .planMonthsBackfill(
         ledger: ref.watch(currentLedgerProvider),
         canWrite: ref.watch(myRoleProvider)?.canWrite ?? false,
+        holidays: ref.watch(todayHolidaysProvider),
       ),
 );
 
@@ -47,7 +48,9 @@ class MonthsBackfillNotifier extends Notifier<bool> {
     if (state || !_tried.add(backfill.ledgerId)) return;
     state = true;
     try {
-      await ref.read(monthUseCasesProvider).backfillMonths(backfill);
+      await ref
+          .read(monthUseCasesProvider)
+          .backfillMonths(backfill, holidays: ref.read(todayHolidaysProvider));
     } on EntryWriteException catch (e) {
       debugPrint('항목 있는 달을 모으지 못해 다음에 다시 모음: ${e.reason}');
     } on Exception catch (e) {

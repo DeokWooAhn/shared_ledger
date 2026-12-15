@@ -27,6 +27,7 @@ final installmentFillProvider = Provider<InstallmentFill?>(
           AsyncData(:final value) => value,
           _ => null,
         },
+        holidays: ref.watch(todayHolidaysProvider),
       ),
 );
 

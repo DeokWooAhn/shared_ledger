@@ -213,9 +213,14 @@ class _AutoSettleGateState extends ConsumerState<_AutoSettleGate> {
 
   // 지금 시각으로 다시 계산한 요청으로 한 번 부른다. 공급자 값이 바뀌지 않았어도 부른다.
   // 탭을 밤새 두었다가 옮기거나 앱으로 돌아오면 오늘이 바뀌었을 수 있다.
+  // 이번 달도 오늘로 다시 정해서, 달을 직접 옮기지 않았으면 보는 달이 새 이번 달로 따라간 뒤 판단한다.
   void _settleNow() {
     if (!mounted || !_active) return;
-    ref.invalidate(autoSettleProvider);
+    ref
+      ..invalidate(todayHolidaysProvider)
+      ..invalidate(thisLedgerMonthProvider)
+      ..read(thisLedgerMonthProvider)
+      ..invalidate(autoSettleProvider);
     final request = ref.read(autoSettleProvider);
     if (request == null) return;
     _settle(request);

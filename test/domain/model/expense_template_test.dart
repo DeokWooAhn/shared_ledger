@@ -6,18 +6,23 @@ import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
 
-ExpenseTemplate template({String id = 't1', int dueDay = 25, int? amount}) =>
-    ExpenseTemplate(
-      id: id,
-      title: '관리비',
-      amount: amount,
-      categoryId: 'c-living',
-      paymentMethodId: 'p-account',
-      memberId: 'partner',
-      dueDay: dueDay,
-    );
+ExpenseTemplate template({
+  String id = 't1',
+  int dueDay = 25,
+  int? amount,
+  DueDayOffShift dayOff = DueDayOffShift.before,
+}) => ExpenseTemplate(
+  id: id,
+  title: '관리비',
+  amount: amount,
+  categoryId: 'c-living',
+  paymentMethodId: 'p-account',
+  memberId: 'partner',
+  dueDay: dueDay,
+  dayOff: dayOff,
+);
 
-// 공휴일을 받지 못한 해. 일요일만 빨간 날이다.
+// 공휴일을 받지 못한 해. 일요일만 빨간 날이고, 토요일·일요일만 쉬는 날이다.
 const noHolidays = Holidays();
 
 void main() {
@@ -39,7 +44,8 @@ void main() {
     });
 
     test('말일(31)은 달마다 그달 마지막 날이다', () {
-      final lastDay = template(dueDay: lastDueDay);
+      // 2026-10-31은 토요일이라 쉬는 날 처리를 '그대로'로 두고 말일 규칙만 본다(토요일도 쉬는 날, 2026-12-15).
+      final lastDay = template(dueDay: lastDueDay, dayOff: DueDayOffShift.none);
       DateTime dueOn(YearMonth month) =>
           lastDay.dueOn(month, holidays: noHolidays);
 
@@ -51,15 +57,18 @@ void main() {
     });
 
     test('그달에 없는 날(2월 30일)은 그달 말일로 당긴다', () {
+      // 2026-02-28은 토요일이라 쉬는 날 처리를 '그대로'로 두고 말일 규칙만 본다(토요일도 쉬는 날, 2026-12-15).
       expect(
         template(
           dueDay: 30,
+          dayOff: DueDayOffShift.none,
         ).dueOn(const YearMonth(2026, 2), holidays: noHolidays),
         DateTime(2026, 2, 28),
       );
       expect(
         template(
           dueDay: 30,
+          dayOff: DueDayOffShift.none,
         ).dueOn(const YearMonth(2026, 4), holidays: noHolidays),
         DateTime(2026, 4, 30),
       );
@@ -67,11 +76,11 @@ void main() {
   });
 
   group('빨간 날 앞당기기', () {
-    test('일요일이면 토요일로 당긴다', () {
-      // 2026-10-25는 일요일이다.
+    test('일요일이면 토요일도 건너 금요일로 당긴다', () {
+      // 2026-10-25는 일요일이다. 토요일도 쉬는 날이라(2026-12-15) 10-23(금)이다.
       expect(
         dueDateIn(const YearMonth(2026, 10), 25, holidays: noHolidays),
-        DateTime(2026, 10, 24),
+        DateTime(2026, 10, 23),
       );
     });
 
@@ -95,54 +104,53 @@ void main() {
       );
     });
 
-    test('말일 규칙을 먼저 적용하고 그날이 빨간 날이면 당긴다', () {
-      // 2028년 4월의 말일 30일은 일요일이다.
+    test('말일 규칙을 먼저 적용하고 그날이 쉬는 날이면 당긴다', () {
+      // 2028년 4월의 말일 30일은 일요일이다. 29일(토)도 쉬는 날이라 28일(금)이다.
       expect(
         dueDateIn(const YearMonth(2028, 4), lastDueDay, holidays: noHolidays),
-        DateTime(2028, 4, 29),
+        DateTime(2028, 4, 28),
       );
-      // 2027-02-28은 일요일이라 2월 30일·말일 모두 27일(토)이다.
+      // 2027-02-28은 일요일이라 2월 30일·말일 모두 27일(토)을 건너 26일(금)이다.
       expect(
         dueDateIn(const YearMonth(2027, 2), 30, holidays: noHolidays),
-        DateTime(2027, 2, 27),
+        DateTime(2027, 2, 26),
       );
     });
 
-    test('1일이 빨간 날이면 지난달로 넘어가서 당긴다', () {
-      // 2026-02-01은 일요일이다. 항목은 2월 것이고 예정일만 1월 31일(토)이다.
+    test('1일이 쉬는 날이어도 지난달로 넘어가지 않고 1일에 둔다', () {
+      // 2026-02-01은 일요일이다. 예정일은 그 달 기간 안이라(2026-12-15) 1일에서 멈춘다.
       expect(
         dueDateIn(const YearMonth(2026, 2), 1, holidays: noHolidays),
-        DateTime(2026, 1, 31),
+        DateTime(2026, 2, 1),
       );
     });
 
-    test('1월 1일이 빨간 날이면 지난해로 넘어가고, 지난해 공휴일도 본다', () {
+    test('1월 1일이 공휴일이어도 지난해로 넘어가지 않고 1월 1일에 둔다', () {
       final holidays = Holidays.merge([
         const Holidays({'2025-12-31': '임시공휴일'}),
         const Holidays({'2026-01-01': '신정'}),
       ]);
 
-      // 2026-01-01(목) 신정 → 2025-12-31(수) 임시공휴일 → 2025-12-30(화).
+      // 2026-01-01(목) 신정이어도 기간 첫날이라 그대로다(2026-12-15 전에는 2025-12-30으로 넘어갔다).
       expect(
         dueDateIn(const YearMonth(2026, 1), 1, holidays: holidays),
-        DateTime(2025, 12, 30),
+        DateTime(2026, 1, 1),
       );
-      // 지난해 공휴일을 모르면 12월 31일에서 멈춘다.
       expect(
         dueDateIn(
           const YearMonth(2026, 1),
           1,
           holidays: const Holidays({'2026-01-01': '신정'}),
         ),
-        DateTime(2025, 12, 31),
+        DateTime(2026, 1, 1),
       );
     });
 
-    test('토요일은 빨간 날이 아니라 그대로다', () {
-      // 2026-10-31은 토요일이다.
+    test('토요일도 쉬는 날이라 앞당긴다', () {
+      // 2026-10-31은 토요일이다. 2026-12-15부터 토요일도 쉬는 날이라 10-30(금)이다.
       expect(
         dueDateIn(const YearMonth(2026, 10), lastDueDay, holidays: noHolidays),
-        DateTime(2026, 10, 31),
+        DateTime(2026, 10, 30),
       );
     });
 
@@ -426,8 +434,8 @@ void main() {
       );
     });
 
-    test('그달 항목의 예정일도 빨간 날이면 앞당긴다', () {
-      // 2026-10-25는 일요일이다.
+    test('그달 항목의 예정일도 쉬는 날이면 앞당긴다', () {
+      // 2026-10-25는 일요일이다. 토요일도 쉬는 날이라 10-23(금)이다.
       expect(
         fixedEntryIn(
           entry,
@@ -435,7 +443,7 @@ void main() {
           25,
           holidays: noHolidays,
         ).dueOn,
-        DateTime(2026, 10, 24),
+        DateTime(2026, 10, 23),
       );
     });
 
@@ -712,7 +720,7 @@ void main() {
 
   group('서로 다른 매달 예정일이 같은 그달 예정일로 앞당겨지면', () {
     // 매달 27일인 10월 관리비를 열었다(10월 27일은 화요일이라 그대로다). 나는 매달 25일, 상대는 매달 24일로 바꿨다.
-    // 10월 25일은 일요일이라 둘 다 그달 예정일은 10월 24일이다.
+    // 10월 25일은 일요일, 24일은 토요일이라 둘 다 그달 예정일은 10월 23일(금)이다(토요일도 쉬는 날, 2026-12-15).
     final base = EntryDraft(
       kind: EntryKind.planned,
       memberId: 'owner',
@@ -723,8 +731,8 @@ void main() {
       dueOn: DateTime(2026, 10, 27),
     );
     EntryDraft dueOn(DateTime day) => fixedEntryDueOn(base, day);
-    final mine = dueOn(DateTime(2026, 10, 24));
-    final theirs = dueOn(DateTime(2026, 10, 24));
+    final mine = dueOn(DateTime(2026, 10, 23));
+    final theirs = dueOn(DateTime(2026, 10, 23));
 
     test('두 날이 정말 같은 그달 예정일로 앞당겨지는지 먼저 확인한다', () {
       const october = YearMonth(2026, 10);
@@ -768,7 +776,7 @@ void main() {
         );
 
         expect(conflict, isNull, reason: '$choice');
-        expect(merged.dueOn, DateTime(2026, 10, 24), reason: '$choice');
+        expect(merged.dueOn, DateTime(2026, 10, 23), reason: '$choice');
         expect(dueDay, expected, reason: '$choice');
       }
     });
@@ -802,7 +810,143 @@ void main() {
 
       expect(conflict, isNull);
       expect(dueDay, 24);
-      expect(merged.dueOn, DateTime(2026, 10, 24));
+      expect(merged.dueOn, DateTime(2026, 10, 23));
+    });
+  });
+
+  group('월급날 기준 예정일과 쉬는 날 처리', () {
+    // 2026-12-25(금) 성탄절.
+    const christmas = Holidays({'2026-12-25': '기독탄신일'});
+    const december = YearMonth(2026, 12);
+
+    test('매달 예정일이 시작일 이상이면 전달 날짜, 시작일보다 작으면 그달 날짜다', () {
+      // 월급날 25일인 12월 가계부(11/25~12/24). 11/27(금), 12/10(목).
+      expect(
+        dueDateIn(december, 27, holidays: noHolidays, startDay: 25),
+        DateTime(2026, 11, 27),
+      );
+      expect(
+        dueDateIn(december, 10, holidays: noHolidays, startDay: 25),
+        DateTime(2026, 12, 10),
+      );
+      expect(
+        template(
+          dueDay: 10,
+        ).dueOn(december, holidays: noHolidays, startDay: 25),
+        DateTime(2026, 12, 10),
+      );
+    });
+
+    test('매달 예정일이 시작일과 같으면 기간 첫날이다', () {
+      // 11/25(수).
+      expect(
+        dueDateIn(december, 25, holidays: noHolidays, startDay: 25),
+        DateTime(2026, 11, 25),
+      );
+    });
+
+    test('그달에 없는 날은 그 달 말일이다', () {
+      // 매달 31일은 11월에 없어 11/30(월)이다.
+      expect(
+        dueDateIn(december, 31, holidays: noHolidays, startDay: 25),
+        DateTime(2026, 11, 30),
+      );
+    });
+
+    test('토요일이면 처음 값(그 전 영업일)으로 금요일에 둔다', () {
+      // 달력대로 10/24(토).
+      expect(
+        dueDateIn(const YearMonth(2026, 10), 24, holidays: noHolidays),
+        DateTime(2026, 10, 23),
+      );
+      expect(template(dueDay: 24).dayOff, DueDayOffShift.before);
+    });
+
+    test('쉬는 날이면 그 전 영업일·다음 영업일·그대로 가운데 고른 대로 옮긴다', () {
+      const october = YearMonth(2026, 10);
+      // 10/24(토)·10/25(일).
+      expect(
+        dueDateIn(
+          october,
+          24,
+          holidays: noHolidays,
+          dayOff: DueDayOffShift.before,
+        ),
+        DateTime(2026, 10, 23),
+      );
+      expect(
+        dueDateIn(
+          october,
+          24,
+          holidays: noHolidays,
+          dayOff: DueDayOffShift.after,
+        ),
+        DateTime(2026, 10, 26),
+      );
+      expect(
+        dueDateIn(
+          october,
+          24,
+          holidays: noHolidays,
+          dayOff: DueDayOffShift.none,
+        ),
+        DateTime(2026, 10, 24),
+      );
+      expect(
+        template(
+          dueDay: 24,
+          dayOff: DueDayOffShift.after,
+        ).dueOn(october, holidays: noHolidays),
+        DateTime(2026, 10, 26),
+      );
+    });
+
+    test('기간 마지막 날 뒤로 넘어가면 마지막 날에, 첫날 앞으로 넘어가면 첫날에 멈춘다', () {
+      // 성탄절 때문에 12월 가계부는 11/25~12/23이다. 매달 24일은 기간 밖이라 마지막 날 12/23(수)이다.
+      expect(
+        dueDateIn(december, 24, holidays: christmas, startDay: 25),
+        DateTime(2026, 12, 23),
+      );
+      // 달력대로 10월의 말일 10/31(토)은 다음 영업일이 기간 밖이라 그대로 둔다.
+      expect(
+        dueDateIn(
+          const YearMonth(2026, 10),
+          31,
+          holidays: noHolidays,
+          dayOff: DueDayOffShift.after,
+        ),
+        DateTime(2026, 10, 31),
+      );
+      // 달력대로 11월 1일(일)은 그 전 영업일이 기간 밖이라 그대로 둔다.
+      expect(
+        dueDateIn(const YearMonth(2026, 11), 1, holidays: noHolidays),
+        DateTime(2026, 11, 1),
+      );
+      // 시작일이 앞당겨진 기간의 첫날(10/23, 금)에서 더 앞당기지 않는다. 11월 가계부의 매달 25일(일) → 10/23.
+      expect(
+        dueDateIn(
+          const YearMonth(2026, 11),
+          25,
+          holidays: noHolidays,
+          startDay: 25,
+        ),
+        DateTime(2026, 10, 23),
+      );
+    });
+
+    test('달력대로 1월 1일 공휴일은 지난해로 넘기지 않는다', () {
+      const newYear = Holidays({'2027-01-01': '1월 1일'});
+      expect(
+        dueDateIn(const YearMonth(2027, 1), 1, holidays: newYear),
+        DateTime(2027, 1, 1),
+      );
+    });
+
+    test('달력대로(1)면 예전처럼 그달 안에서 정한다', () {
+      expect(
+        template(dueDay: 25).dueOn(december, holidays: christmas),
+        DateTime(2026, 12, 24),
+      );
     });
   });
 }

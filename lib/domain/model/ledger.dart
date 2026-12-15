@@ -8,6 +8,26 @@ const ledgerMaxMembers = 2;
 /// 가계부 이름 길이 제한. `firestore.rules`의 validName과 같다.
 const ledgerNameMaxLength = 40;
 
+/// 한 달의 시작일([Ledger.monthStartDay])이 달력대로(1일~말일)인 값. Firestore에는 쓰지 않는다(없으면 이것).
+const ledgerCalendarStartDay = 1;
+
+/// 월급날 기준 한 달의 시작일 최댓값. 모든 달에 그날이 있어서 기간이 늘 정해진다(2026-12-15).
+/// `firestore.rules`의 validMonthStartDay와 같다.
+const ledgerMonthStartDayMax = 28;
+
+/// 한 달의 시작일 입력의 문제.
+enum MonthStartDayProblem {
+  /// 1~[ledgerMonthStartDayMax] 밖이다.
+  outOfRange,
+}
+
+/// 한 달의 시작일 [day]를 검사한다. 1(달력대로)이나 2~[ledgerMonthStartDayMax](월급날부터)면 null.
+/// Notifier가 먼저 부르고 `SetMonthStartDayUseCase`·`CreateLedgerUseCase`도 다시 부른다.
+MonthStartDayProblem? monthStartDayProblemOf(int day) =>
+    day < ledgerCalendarStartDay || day > ledgerMonthStartDayMax
+    ? MonthStartDayProblem.outOfRange
+    : null;
+
 /// 가계부 안에서의 역할. `firestore.rules`와 같은 권한을 앱에서도 판단하는 데 쓴다.
 enum MemberRole {
   /// 관리자: 가계부를 만든 사람(관리자가 나가며 넘겼으면 넘겨받은 사람). 이름 변경, 구성원 관리, 초대.
@@ -49,6 +69,7 @@ class Ledger {
     this.ownerSlot = MemberSlot.owner,
     this.createdAt,
     this.months,
+    this.monthStartDay = ledgerCalendarStartDay,
   });
 
   final String id;
@@ -73,6 +94,10 @@ class Ledger {
   /// 쓰기 권한이 있는 사람이 앱을 열면 그때 한 번 모은다.
   final Set<YearMonth>? months;
 
+  /// 한 달의 시작일(Firestore `monthStartDay`, 없으면 1). 1이면 달력대로(1일~말일)이고,
+  /// 2~[ledgerMonthStartDayMax]면 월급날부터다. M월 가계부는 (M-1)월 그날 ~ M월 그 전날이다(`ledgerPeriodOf`, 2026-12-15).
+  final int monthStartDay;
+
   /// [month]에 항목을 넣을 때 [months]에 그달을 더해야 하는지. 목록을 아직 모으지 않았으면 더하지 않는다
   /// (모을 때 같이 찾는다).
   bool needsToRecord(YearMonth month) => switch (months) {
@@ -92,6 +117,11 @@ class Ledger {
 
   /// [uid]가 가계부 이름을 바꿀 수 있는지. 관리자만 된다(규칙의 ownerManages).
   bool canRename(String uid) => roleOf(uid)?.canManageMembers ?? false;
+
+  /// [uid]가 한 달의 시작일([monthStartDay])을 바꿀 수 있는지. 관리자만 된다(규칙의 ownerManages).
+  /// 다른 구성원은 값을 보기만 한다.
+  bool canChangeMonthStartDay(String uid) =>
+      roleOf(uid)?.canManageMembers ?? false;
 
   /// [uid]가 초대 코드를 만들 수 있는지. 관리자이고 자리가 남아 있어야 한다.
   bool canInvite(String uid) =>

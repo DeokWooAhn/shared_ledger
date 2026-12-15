@@ -451,9 +451,10 @@ void main() {
         await notifier.save(amount: '200000', title: '관리비', memo: '');
 
         expect(templates.templates.single.dueDay, 24);
+        // 상대가 저장한 그달 예정일 그대로다. 10/24는 토요일이라 그 전 영업일인 10/23이다.
         expect(
           entries.monthOf(october).plannedExpenses.single.dueOn,
-          DateTime(2026, 10, 24),
+          DateTime(2026, 10, 23),
         );
       },
     );

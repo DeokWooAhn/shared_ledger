@@ -11,6 +11,7 @@ import '../../domain/model/expense_template.dart';
 import '../../domain/model/installment.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/ledger_entries.dart';
+import '../../domain/model/ledger_period.dart';
 import '../../domain/model/member.dart';
 import '../../domain/model/payment_method.dart';
 import '../../domain/model/year_month.dart';
@@ -125,6 +126,7 @@ class EntryFormState {
     this.cardId,
     this.date,
     this.dueDay,
+    this.dayOff,
     this.amountForLater = false,
     this.installment = false,
     this.problems = const {},
@@ -149,6 +151,10 @@ class EntryFormState {
   /// 고정 지출·고정 수입의 매달 예정일(1~31, 31은 말일). 고치는 항목에서 아직 고르지 않았으면 null이고,
   /// 그때는 반복 설정의 예정일을 보여 주며([EntryFormNotifier.templateOf]) 저장해도 예정일을 바꾸지 않는다.
   final int? dueDay;
+
+  /// 고정 지출·고정 수입의 예정일이 쉬는 날일 때 옮기는 방향. 고치는 항목에서 아직 고르지 않았으면 null이고,
+  /// 그때는 반복 설정의 값을 보여 주며 저장해도 바꾸지 않는다. 새 항목은 null이면 그 전 영업일([DueDayOffShift.before])이다.
+  final DueDayOffShift? dayOff;
 
   /// 고치는 고정 지출·고정 수입의 금액을 다음 달부터도 쓸지('다음 달부터도 이 금액으로'). 끄면 그달만 바뀐다.
   final bool amountForLater;
@@ -188,6 +194,7 @@ class EntryFormState {
     String? paymentMethodId,
     String? cardId,
     int? dueDay,
+    DueDayOffShift? dayOff,
     bool? amountForLater,
     bool? installment,
     Set<EntryProblem>? problems,
@@ -200,6 +207,7 @@ class EntryFormState {
     cardId: cardId ?? this.cardId,
     date: date,
     dueDay: dueDay ?? this.dueDay,
+    dayOff: dayOff ?? this.dayOff,
     amountForLater: amountForLater ?? this.amountForLater,
     installment: installment ?? this.installment,
     problems: problems ?? this.problems,
@@ -219,6 +227,7 @@ class EntryFormState {
     cardId: cardId,
     date: date,
     dueDay: dueDay,
+    dayOff: dayOff,
     amountForLater: amountForLater,
     installment: installment,
     problems: problems,
@@ -243,6 +252,7 @@ class EntryFormState {
     cardId: cardId,
     date: date,
     dueDay: dueDay,
+    dayOff: dayOff,
     amountForLater: amountForLater,
     installment: installment,
     problems: problems,
@@ -263,6 +273,7 @@ class EntryFormState {
       other.cardId == cardId &&
       other.date == date &&
       other.dueDay == dueDay &&
+      other.dayOff == dayOff &&
       other.amountForLater == amountForLater &&
       other.installment == installment &&
       setEquals(other.problems, problems) &&
@@ -281,6 +292,7 @@ class EntryFormState {
     cardId,
     date,
     dueDay,
+    dayOff,
     amountForLater,
     installment,
     Object.hashAllUnordered(problems),
@@ -318,16 +330,23 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
   // 매달 예정일. 저장할 때 그사이 상대가 매달 예정일을 바꿨는지 견주는 데 쓴다.
   int? _startDueDay;
 
+  // 같은 때의 쉬는 날 처리. 그사이 상대가 바꿨는지 견주는 데 쓴다.
+  DueDayOffShift? _startDayOff;
+
   @override
   EntryFormState build() {
     _ledgerId = ref.read(currentLedgerProvider)?.id;
     final entry = args.entry;
     _startDueDay = _templateDueDay();
+    _startDayOff = _templateDayOff();
     // 목록을 아직 못 받았으면 처음 받은 값으로 정해 두고 바꾸지 않는다. 예정일을 고를 때 정하면 그사이 상대가 바꾼 값이
     // 기준이 돼, 화면에 보이던 날을 다시 누르기만 해도 상대의 매달 예정일을 되돌린다.
     if (_startDueDay == null && entry != null && entry.kind.isFixed) {
       ref.listen(templatesProvider, (_, next) {
-        _startDueDay ??= templateOf(next.value)?.dueDay;
+        final template = templateOf(next.value);
+        if (_startDueDay != null || template == null) return;
+        _startDueDay = template.dueDay;
+        _startDayOff = template.dayOff;
       });
     }
     if (entry != null) {
@@ -370,7 +389,15 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
     final picked = args.date;
     if (picked != null) return DateTime(picked.year, picked.month, picked.day);
     final today = _today;
-    return YearMonth.of(today) == args.month ? today : null;
+    return _inPeriod(today) ? today : null;
+  }
+
+  // 그달 가계부의 기간(달력대로면 그달 1일~말일, 월급날 기준이면 전달 25일~그달 24일 같은 날들).
+  LedgerPeriod get _period => ref.read(ledgerPeriodProvider(args.month));
+
+  bool _inPeriod(DateTime day) {
+    final (:first, :last) = _period;
+    return !day.isBefore(first) && !day.isAfter(last);
   }
 
   /// 종류를 바꾼다. 새 항목에서만 된다. 누가·결제수단은 남기고, 분류·카드·날짜는 그 종류의 처음 값으로 돌린다.
@@ -448,6 +475,19 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
     return templateOf(ref.read(templatesProvider).value)?.dueDay;
   }
 
+  // 같은 반복 설정의 쉬는 날 처리. 없으면 null이다.
+  DueDayOffShift? _templateDayOff() {
+    final entry = args.entry;
+    if (entry == null || !entry.kind.isFixed) return null;
+    return templateOf(ref.read(templatesProvider).value)?.dayOff;
+  }
+
+  /// 고정 지출·고정 수입의 예정일이 쉬는 날일 때 옮길 방향을 고른다(그 전 영업일·다음 영업일·그대로).
+  void selectDayOff(DueDayOffShift dayOff) {
+    if (state.busy) return;
+    state = state.copyWith(dayOff: dayOff);
+  }
+
   /// 고정 지출·고정 수입의 매달 예정일을 고른다.
   void selectDueDay(int day) {
     if (state.busy) return;
@@ -510,16 +550,14 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
   }
 
   /// 고정 지출의 지급 완료·고정 수입의 받음 완료 스위치. 켜면 지급한 날·받은 날을 오늘로 채우고
-  /// (그달 밖이면 그달 첫날·말일), 끄면 비운다.
+  /// (그달 가계부의 기간 밖이면 기간의 첫날·마지막 날), 끄면 비운다.
   void setPaid(bool paid) {
     if (state.busy) return;
-    state = state.withDate(paid ? _clampToMonth(_today) : null);
+    state = state.withDate(paid ? _clampToPeriod(_today) : null);
   }
 
-  DateTime _clampToMonth(DateTime day) {
-    final month = args.month;
-    final first = DateTime(month.year, month.month);
-    final last = DateTime(month.year, month.month + 1, 0);
+  DateTime _clampToPeriod(DateTime day) {
+    final (:first, :last) = _period;
     if (day.isBefore(first)) return first;
     if (day.isAfter(last)) return last;
     return day;
@@ -637,6 +675,9 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
             // 고치기에는 새로 고른 예정일만 넘긴다. 고르지 않았으면 반복 설정과 그달 예정일을 그대로 둔다.
             dueDay: state.dueDay,
             startDueDay: _startDueDay,
+            // 쉬는 날 처리도 새로 고른 것만 넘긴다.
+            dayOff: state.dayOff,
+            startDayOff: _startDayOff,
             amountForLater: state.amountForLater,
             uid: uid,
             choice: choice,
@@ -646,6 +687,7 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
           month: args.month,
           entry: draft,
           dueDay: dueDay,
+          dayOff: state.dayOff ?? DueDayOffShift.before,
           uid: uid,
         ),
         (false, _, _) =>
@@ -793,6 +835,8 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
             entry: entry,
             templateIds: {for (final template in templates) template.id},
             uid: uid,
+            startDay: ref.read(monthStartDayProvider),
+            holidays: ref.read(todayHolidaysProvider),
           );
       if (!ref.mounted) return;
       state = state.withStatus(outcome: EntryFormOutcome.trashed);

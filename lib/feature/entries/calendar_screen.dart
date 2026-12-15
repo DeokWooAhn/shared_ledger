@@ -104,29 +104,35 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return DateTime(now.year, now.month, now.day);
   }
 
-  // 이번 달이면 오늘, 다른 달이면 1일이 처음 고른 날이다.
+  // 이번 달이면 오늘, 다른 달이면 그달 기간의 첫날(달력대로면 1일)이 처음 고른 날이다.
+  // 고른 날이 그달 기간 안이면 그날이다.
   DateTime _selectedDay(YearMonth month) {
+    final period = ref.read(ledgerPeriodProvider(month));
+    bool inPeriod(DateTime day) =>
+        !day.isBefore(period.first) && !day.isAfter(period.last);
     final picked = _picked;
-    if (picked != null && YearMonth.of(picked) == month) return picked;
+    if (picked != null && inPeriod(picked)) return picked;
     final today = _today;
-    return YearMonth.of(today) == month
-        ? today
-        : DateTime(month.year, month.month);
+    return inPeriod(today) ? today : period.first;
   }
 
   void _pick(DateTime day) => setState(() => _picked = day);
 
+  // 앱을 켜 둔 채 날짜가 바뀌었을 수 있어서, 오늘과 같은 시각으로 이번 달을 다시 정한 뒤 그달로 간다.
   void _goToday() {
+    ref
+      ..invalidate(todayHolidaysProvider)
+      ..invalidate(thisLedgerMonthProvider);
     final today = _today;
     _pick(today);
-    unawaited(_showMonth(YearMonth.of(today)));
+    unawaited(_showMonth(ref.read(thisLedgerMonthProvider)));
   }
 
   Future<void> _pickMonth() async {
     final picked = await showMonthPicker(
       context,
       selected: _shownMonth.value,
-      current: YearMonth.of(_today),
+      current: ref.read(thisLedgerMonthProvider),
     );
     if (picked != null && mounted) unawaited(_showMonth(picked));
   }
@@ -196,7 +202,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ),
       _ => null,
     };
-    final calendar = CalendarMonth.of(loaded?.$1 ?? const MonthLedger(), month);
+    final calendar = CalendarMonth.of(
+      loaded?.$1 ?? const MonthLedger(),
+      month,
+      period: ref.watch(ledgerPeriodProvider(month)),
+    );
+    final current = ref.watch(thisLedgerMonthProvider);
     final selected = _selectedDay(month);
     final Widget body = ledger.hasError || paymentMethods.hasError
         ? const _CalendarFailed()
@@ -215,8 +226,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             panel: loaded == null
                 ? const _CalendarLoading()
                 : _DayPanel(
-                    key: ValueKey('calendar-panel-${selected.day}'),
-                    day: calendar.dayOf(selected.day),
+                    key: ValueKey(
+                      'calendar-panel-${selected.month}-${selected.day}',
+                    ),
+                    day: calendar.dayOn(selected),
                     month: month,
                     methods: {
                       for (final method in loaded.$2) method.id: method,
@@ -237,7 +250,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 valueListenable: _shownMonth,
                 builder: (context, shown, _) => _CalendarTopBar(
                   month: shown,
-                  current: YearMonth.of(_today),
+                  current: current,
                   onPrevious: () => unawaited(_showMonth(shown.previous)),
                   onNext: () => unawaited(_showMonth(shown.next)),
                   onPickMonth: _pickMonth,
@@ -498,6 +511,8 @@ class _CalendarCard extends StatelessWidget {
 
 /// 한 달의 날짜 칸. 쪽마다 그달 항목과 그해 공휴일을 따로 읽어서, 판을 미는 동안 옆 달도 금액·공휴일이 보인다.
 /// 아직 받지 못했으면 날짜만(공휴일은 일요일만 빨갛게) 그린다.
+///
+/// 칸은 그달 가계부의 기간이다([ledgerPeriodProvider]). 월급날 기준이라 두 달에 걸치면 달이 바뀌는 날에 `12/1`처럼 달을 적는다.
 class _MonthGrid extends ConsumerWidget {
   const _MonthGrid({
     required this.month,
@@ -515,14 +530,18 @@ class _MonthGrid extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ledger =
         ref.watch(monthLedgerOfProvider(month)).value ?? const MonthLedger();
-    final holidays =
-        ref.watch(holidaysOfYearProvider(month.year)).value ?? const Holidays();
-    final calendar = CalendarMonth.of(ledger, month);
+    final period = ref.watch(ledgerPeriodProvider(month));
+    final holidays = Holidays.merge([
+      for (final year in {period.first.year, period.last.year})
+        ref.watch(holidaysOfYearProvider(year)).value ?? const Holidays(),
+    ]);
+    final calendar = CalendarMonth.of(ledger, month, period: period);
+    final dates = calendar.dates;
     // 일요일이 첫 칸이다. DateTime.weekday는 월요일이 1, 일요일이 7이다.
-    final leading = DateTime(month.year, month.month).weekday % 7;
-    final weeks = (leading + calendar.length + 6) ~/ 7;
-    final isSelectedMonth = YearMonth.of(selected) == month;
-    final isTodayMonth = YearMonth.of(today) == month;
+    final leading = period.first.weekday % 7;
+    final weeks = (leading + dates.length + 6) ~/ 7;
+    // 두 달에 걸친 기간(월급날 기준)이면 달이 바뀌는 날에 달을 적는다.
+    final spansMonths = period.first.month != period.last.month;
     return Column(
       children: [
         for (var week = 0; week < weeks; week++)
@@ -532,15 +551,16 @@ class _MonthGrid extends ConsumerWidget {
               children: [
                 for (var column = 0; column < 7; column++)
                   Expanded(
-                    child: switch (week * 7 + column - leading + 1) {
-                      final day when day >= 1 && day <= calendar.length =>
+                    child: switch (week * 7 + column - leading) {
+                      final index when index >= 0 && index < dates.length =>
                         _DayCell(
-                          key: ValueKey('calendar-day-$day'),
-                          day: calendar.dayOf(day),
-                          holiday: holidays.nameOf(calendar.dayOf(day).date),
-                          selected: isSelectedMonth && selected.day == day,
-                          today: isTodayMonth && today.day == day,
-                          onTap: () => onPick(calendar.dayOf(day).date),
+                          key: ValueKey(_dayKey(dates[index], month)),
+                          day: calendar.dayOn(dates[index]),
+                          holiday: holidays.nameOf(dates[index]),
+                          selected: selected == dates[index],
+                          today: today == dates[index],
+                          showMonth: spansMonths && dates[index].day == 1,
+                          onTap: () => onPick(dates[index]),
                         ),
                       _ => const SizedBox.shrink(),
                     },
@@ -553,6 +573,12 @@ class _MonthGrid extends ConsumerWidget {
   }
 }
 
+// 날짜 칸의 키. 그달 날은 'calendar-day-25'이고, 기간이 전달에 걸친 날은 'calendar-day-11-25'다.
+String _dayKey(DateTime date, YearMonth month) =>
+    date.year == month.year && date.month == month.month
+    ? 'calendar-day-${date.day}'
+    : 'calendar-day-${date.month}-${date.day}';
+
 /// 날짜 한 칸: 날짜 숫자, 들어온 돈·나간 돈, 예정 표시. 공휴일은 일요일처럼 빨간 숫자다.
 ///
 /// 칸은 주 높이를 다 채우고, 내용이 칸보다 크면(6주인 달에 금액·예정이 다 있는 날) 통째로 줄여 다 보여준다.
@@ -563,10 +589,14 @@ class _DayCell extends StatelessWidget {
     required this.selected,
     required this.today,
     required this.onTap,
+    this.showMonth = false,
     super.key,
   });
 
   final CalendarDay day;
+
+  /// 숫자에 달도 적는다(`12/1`). 두 달에 걸친 기간에서 달이 바뀌는 날이다.
+  final bool showMonth;
 
   /// 그날이 공휴일이면 그 이름.
   final String? holiday;
@@ -637,15 +667,20 @@ class _DayCell extends StatelessWidget {
                             ? Border.all(color: scheme.primary, width: 1.5)
                             : null,
                       ),
-                      child: Text(
-                        '${date.day}',
-                        textScaler: TextScaler.noScaling,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: selected || today
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: numberColor,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          showMonth
+                              ? '${date.month}/${date.day}'
+                              : '${date.day}',
+                          textScaler: TextScaler.noScaling,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: selected || today
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: numberColor,
+                          ),
                         ),
                       ),
                     ),
@@ -770,9 +805,11 @@ class _DayPanel extends ConsumerWidget {
     final months = ref.watch(ledgerMonthsProvider);
     final hasLedger = months == null || months.contains(month);
     // 지난 달 가계부를 만들 때는 고정 지출을 채우지 않아서 알리지도 않는다.
-    final today = ref.watch(clockProvider)();
     final templateCount =
-        fillsTemplatesOnAdd(month, thisMonth: YearMonth.of(today))
+        fillsTemplatesOnAdd(
+          month,
+          thisMonth: ref.watch(thisLedgerMonthProvider),
+        )
         ? ref.watch(templatesProvider).value?.length ?? 0
         : 0;
     final date = day.date;

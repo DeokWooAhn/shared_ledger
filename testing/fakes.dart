@@ -207,6 +207,9 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
       <
         ({String name, String ownerUid, String ownerName, YearMonth firstMonth})
       >[];
+
+  /// 만들 때 넘겨받은 한 달의 시작일. [created]와 같은 순서다.
+  final createdStartDays = <int>[];
   final invites = <({String ledgerId, MemberRole role, String createdBy})>[];
   final joins = <({String code, String uid})>[];
 
@@ -246,6 +249,9 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
   /// 가계부에서 나간 기록.
   final leaves = <({String ledgerId, String uid})>[];
 
+  /// 한 달의 시작일을 바꾼 기록([setMonthStartDay]).
+  final monthStartDays = <({String ledgerId, int startDay, String uid})>[];
+
   /// true면 다음 나가기가 [SettingsWriteException]이 아닌 오류로 실패한다.
   bool failNextLeave = false;
 
@@ -267,6 +273,7 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     Map<String, MemberRole>? roles,
     MemberSlot? ownerSlot,
     Set<YearMonth>? months,
+    int? monthStartDay,
   }) => Ledger(
     id: ledger.id,
     name: name ?? ledger.name,
@@ -275,6 +282,7 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     ownerSlot: ownerSlot ?? ledger.ownerSlot,
     createdAt: ledger.createdAt,
     months: months ?? ledger.months,
+    monthStartDay: monthStartDay ?? ledger.monthStartDay,
   );
 
   /// 처음 모아 적은 항목 있는 달([recordMonths] 호출).
@@ -314,6 +322,7 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     required String ownerUid,
     required String ownerName,
     required YearMonth firstMonth,
+    int monthStartDay = ledgerCalendarStartDay,
   }) async {
     if (failNextCreate) {
       failNextCreate = false;
@@ -325,9 +334,16 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
       ownerName: ownerName,
       firstMonth: firstMonth,
     ));
+    createdStartDays.add(monthStartDay);
     final id = 'ledger-${created.length}';
     _ledgers.add(
-      Ledger(id: id, name: name, ownerUid: ownerUid, months: {firstMonth}),
+      Ledger(
+        id: id,
+        name: name,
+        ownerUid: ownerUid,
+        months: {firstMonth},
+        monthStartDay: monthStartDay,
+      ),
     );
     _changes.add(null);
     return id;
@@ -429,6 +445,31 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     _ledgers[index] = _copy(_ledgers[index], name: name.trim());
     _changes.add(null);
     logActivity(ledgerRenameActivity(from: before, to: name), uid);
+  }
+
+  /// 실제 저장소처럼 관리자만 바꾼다. 관리자가 아니면 규칙이 거부한 것처럼 [FakeFailure]로 실패한다.
+  /// 1(달력대로)은 실제처럼 필드를 지워서 다시 읽으면 1이다. 변경 기록은 남기지 않는다.
+  @override
+  Future<void> setMonthStartDay({
+    required String ledgerId,
+    required int startDay,
+    required String uid,
+  }) async {
+    if (offline) {
+      throw const SettingsWriteException(SettingsWriteFailure.offline);
+    }
+    final index = _ledgers.indexWhere((l) => l.id == ledgerId);
+    if (index < 0) {
+      throw const SettingsWriteException(SettingsWriteFailure.notFound);
+    }
+    final ledger = _ledgers[index];
+    if (!ledger.canChangeMonthStartDay(uid) ||
+        monthStartDayProblemOf(startDay) != null) {
+      throw FakeFailure('setMonthStartDay permission-denied');
+    }
+    monthStartDays.add((ledgerId: ledgerId, startDay: startDay, uid: uid));
+    _ledgers[index] = _copy(ledger, monthStartDay: startDay);
+    _changes.add(null);
   }
 
   /// 실제 저장소처럼 초대로 들어온 사람은 빠지고, 관리자는 남은 사람에게 관리자를 넘기며(이름표 자리는 그대로),
@@ -1085,6 +1126,21 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
         })
       >[];
 
+  /// 한 달의 시작일을 바꿔 예정일을 다시 정한 기록([redateFixed]). 넘겨받은 예정일과 실제로 바꾼 개수를 남긴다.
+  final redated =
+      <
+        ({
+          String ledgerId,
+          YearMonth month,
+          Map<AutoSettleTarget, DateTime> dueOns,
+          int changed,
+          String uid,
+        })
+      >[];
+
+  /// 채울 때 넘겨받은 한 달의 시작일. [filled]와 같은 순서다.
+  final filledStartDays = <int>[];
+
   /// 예정일 자동 완료를 부른 횟수. 오프라인으로 실패한 것도 센다.
   int autoSettleCalls = 0;
 
@@ -1106,6 +1162,10 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
 
   /// true면 다음 구독이 권한 오류처럼 실패한다.
   bool failNextWatch = false;
+
+  /// 이 달들의 예정일 다시 정하기([redateFixed])는 연결이 없는 것처럼 실패한다. 한 달 나누기를 바꾸다
+  /// 다음 달만 실패한 경우를 흉내 낸다. 실패한 것은 [redated]에 남지 않는다.
+  final offlineRedateMonths = <YearMonth>{};
 
   /// true면 연결이 없는 것처럼 고치기·휴지통·꺼내기·완전 삭제가 실패한다. 추가는 되고, 실제처럼 더한 항목은
   /// [reconnect] 전까지 서버에 올라가지 않은 것으로 [MonthLedger.unsentIds]에 든다.
@@ -1408,8 +1468,10 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+    int startDay = ledgerCalendarStartDay,
   }) async {
     _checkOnline();
+    filledStartDays.add(startDay);
     // 실제처럼 넘겨받은 목록 대신 잇는 가짜 반복 설정 저장소([templateSource])의 지금 값으로 채운다.
     // 그사이 그만한(지운) 반복 설정은 건너뛴다.
     final source = templateSource;
@@ -1434,12 +1496,43 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
       putFixed(
         month,
         template.id,
-        template.draftFor(month, holidays: holidays),
+        template.draftFor(month, holidays: holidays, startDay: startDay),
       );
     }
     // 실제처럼 반복 설정이 없거나 다 있어도 그달을 달 목록에 더한다.
     if (recordMonth) _recordMonth(ledgerId, month);
     return missing.length;
+  }
+
+  /// 실제처럼 지금 항목으로 다시 보고, 휴지통에 있거나 지급·받음 완료했거나 자동 완료된 적이 있거나 예정일이 같으면
+  /// 건너뛴다([redatesFixed]). 예정일만 바꾸고 변경 기록은 남기지 않는다.
+  @override
+  Future<int> redateFixed({
+    required String ledgerId,
+    required YearMonth month,
+    required Map<AutoSettleTarget, DateTime> dueOns,
+    required String uid,
+  }) async {
+    _checkOnline();
+    if (offlineRedateMonths.contains(month)) {
+      throw const EntryWriteException(EntryWriteFailure.offline);
+    }
+    var changed = 0;
+    for (final MapEntry(key: target, value: dueOn) in dueOns.entries) {
+      final entry = liveFixed(month, target.kind, target.id);
+      if (entry == null || !redatesFixed(entry, dueOn)) continue;
+      final current = EntryDraft.of(entry);
+      putFixed(month, target.id, fixedEntryDueOn(current, dueOn));
+      changed++;
+    }
+    redated.add((
+      ledgerId: ledgerId,
+      month: month,
+      dueOns: dueOns,
+      changed: changed,
+      uid: uid,
+    ));
+    return changed;
   }
 
   @override
@@ -1725,6 +1818,10 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
   final resumed =
       <({String ledgerId, String id, List<YearMonth> months, String uid})>[];
 
+  /// 더하기·고치기에서 넘겨받은 한 달의 시작일. [added]·[updated]와 같은 순서다.
+  final addedStartDays = <int>[];
+  final updatedStartDays = <int>[];
+
   /// 구독한 가계부 id.
   final watched = <String>[];
 
@@ -1766,8 +1863,10 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+    int startDay = ledgerCalendarStartDay,
   }) async {
     _checkOnline();
+    addedStartDays.add(startDay);
     added.add((
       ledgerId: ledgerId,
       month: month,
@@ -1784,7 +1883,7 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       entries?.putFixed(
         later,
         id,
-        laterEntryOf(draft, later, holidays: holidays),
+        laterEntryOf(draft, later, holidays: holidays, startDay: startDay),
       );
     }
     if (recordMonth) entries?.recordMonth(ledgerId, month);
@@ -1805,8 +1904,11 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
     required String uid,
     int? dueDay,
     int? startDueDay,
+    DueDayOffShift? dayOff,
+    DueDayOffShift? startDayOff,
     bool amountForLater = false,
     EditConflictChoice? choice,
+    int startDay = ledgerCalendarStartDay,
   }) async {
     _checkOnline();
     final before = _existing(id);
@@ -1825,6 +1927,9 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       dueDay: dueDay,
       startDueDay: startDueDay ?? template.dueDay,
       currentDueDay: before.dueDay,
+      dayOff: dayOff,
+      startDayOff: startDayOff ?? template.dayOff,
+      currentDayOff: before.dayOff,
       choice: choice,
     );
     if (conflict != null) throw conflict;
@@ -1835,9 +1940,11 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       mine: entry,
       merged: mergedEntry,
       dueDay: nextDueDay,
+      dayOff: dayOff,
       amountForLater: amountForLater,
     );
     entry = mergedEntry;
+    updatedStartDays.add(startDay);
     updated.add((
       ledgerId: ledgerId,
       id: id,
@@ -1862,7 +1969,12 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       final current = entries?.liveFixed(later, kind, id);
       if (current == null || fixedEntrySettled(current)) continue;
       final now = EntryDraft.of(current);
-      final next = laterEntryOf(draft, later, holidays: holidays);
+      final next = laterEntryOf(
+        draft,
+        later,
+        holidays: holidays,
+        startDay: startDay,
+      );
       T follow<T>(
         Object? Function(TemplateDraft d) field,
         T Function(EntryDraft d) of,
@@ -1880,7 +1992,8 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
             (d) => d.paymentMethodId,
             (d) => d.paymentMethodId,
           ),
-          dueOn: follow((d) => d.dueDay, (d) => d.dueOn),
+          // 매달 예정일과 쉬는 날 처리는 한 묶음이다. 둘 중 하나만 바뀌어도 예정일을 다시 정한다.
+          dueOn: follow((d) => (d.dueDay, d.dayOff), (d) => d.dueOn),
           memo: now.memo,
         ),
       );
@@ -2011,15 +2124,21 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       paymentMethodId: income ? null : draft.paymentMethodId ?? '',
       memberId: draft.memberId,
       dueDay: draft.dueDay ?? lastDueDay,
+      dayOff: draft.dayOff,
     );
   }
 
-  /// 뒤 달에 넣는 항목. 실제 저장소의 `laterEntryDraft`와 같다(빨간 날이면 [holidays]를 보고 예정일을 앞당긴다).
+  /// 뒤 달에 넣는 항목. 실제 저장소의 `laterEntryDraft`와 같다(예정일은 [holidays]와 한 달의 시작일 [startDay]로 정한
+  /// 기간 안에서 정하고, 쉬는 날이면 반복 설정대로 옮긴다).
   static EntryDraft laterEntryOf(
     TemplateDraft draft,
     YearMonth month, {
     required Holidays holidays,
-  }) => _templateOf('', draft).draftFor(month, holidays: holidays);
+    int startDay = ledgerCalendarStartDay,
+  }) => _templateOf(
+    '',
+    draft,
+  ).draftFor(month, holidays: holidays, startDay: startDay);
 }
 
 /// 화면 테스트용 가짜 할부 저장소.
@@ -2398,11 +2517,17 @@ class FakeHolidaysRepository implements HolidaysRepository {
   /// true면 연결이 없는 것처럼 서버 읽기가 [HolidaysReadFailure.offline]으로 실패한다. 구독은 기기에 받아 둔 값을 낸다.
   bool offline = false;
 
+  /// 값을 넣으면 구독이 이것이 끝난 뒤에 공휴일을 낸다. 공휴일을 늦게 받는 경우를 흉내 낸다.
+  Future<void>? holdWatch;
+
   @override
   Stream<Holidays> watchYear(int year) {
     watched.add(year);
     if (failing) return Stream.error(const FakeFailure('holidays failed'));
-    return Stream.value(_years[year] ?? const Holidays());
+    final holidays = _years[year] ?? const Holidays();
+    final hold = holdWatch;
+    if (hold != null) return Stream.fromFuture(hold.then((_) => holidays));
+    return Stream.value(holidays);
   }
 
   @override

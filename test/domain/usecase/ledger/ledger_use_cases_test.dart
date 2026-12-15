@@ -63,6 +63,35 @@ void main() {
       ]);
     });
 
+    test('한 달의 시작일은 처음에 달력대로(1)이고, 월급날을 고르면 그 날로 만든다', () async {
+      final ledgers = FakeLedgerRepository();
+      final useCases = LedgerUseCases(ledgers, FakeSettingsRepository());
+
+      await useCases.createLedger(
+        name: '우리 가계부',
+        owner: const AuthUser(uid: 'me'),
+        firstMonth: const YearMonth(2026, 12),
+      );
+      await useCases.createLedger(
+        name: '우리 가계부',
+        owner: const AuthUser(uid: 'me'),
+        firstMonth: const YearMonth(2026, 12),
+        monthStartDay: 25,
+      );
+
+      expect(ledgers.createdStartDays, [1, 25]);
+      expect(
+        () => useCases.createLedger(
+          name: '우리 가계부',
+          owner: const AuthUser(uid: 'me'),
+          firstMonth: const YearMonth(2026, 12),
+          monthStartDay: 29,
+        ),
+        throwsArgumentError,
+      );
+      expect(ledgers.createdStartDays, [1, 25]);
+    });
+
     test('로그인 이름이 없으면 이름표의 내 이름은 나다', () async {
       final ledgers = FakeLedgerRepository();
 

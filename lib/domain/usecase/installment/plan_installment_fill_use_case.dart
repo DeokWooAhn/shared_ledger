@@ -1,6 +1,8 @@
 import '../../model/expense_template.dart';
+import '../../model/holidays.dart';
 import '../../model/installment.dart';
 import '../../model/ledger.dart';
+import '../../model/ledger_period.dart';
 import '../../model/month_ledger.dart';
 import '../../model/year_month.dart';
 
@@ -51,6 +53,7 @@ class InstallmentFill {
 /// ([fillsFromTemplates]), 홈·내역 탭이 오가지 않는 달이면, 그달 항목이나 할부를 아직 받지 못했으면 null이다.
 ///
 /// 그달 항목([entries])과 할부([installments])는 앞의 조건을 지난 뒤에만 꺼낸다. 공급자가 그때만 구독하게 하려는 것이다.
+/// 이번 달은 오늘이 든 가계부 달이다([ledgerMonthOf]). 월급날 기준이면 [holidays]를 보고 정한다.
 class PlanInstallmentFillUseCase {
   const PlanInstallmentFillUseCase(this._now);
 
@@ -63,11 +66,15 @@ class PlanInstallmentFillUseCase {
     required List<YearMonth>? ledgerMonths,
     required MonthLedger? Function() entries,
     required List<Installment>? Function() installments,
+    Holidays holidays = const Holidays(),
   }) {
     if (!canWrite || ledger == null) return null;
-    if (!fillsFromTemplates(month, thisMonth: YearMonth.of(_now()))) {
-      return null;
-    }
+    final thisMonth = ledgerMonthOf(
+      _now(),
+      ledger.monthStartDay,
+      holidays: holidays,
+    );
+    if (!fillsFromTemplates(month, thisMonth: thisMonth)) return null;
     // 보기만 해서 그달이 생기지 않게 한다. 목록을 아직 모으지 않은 가계부(null)는 예전처럼 채운다.
     if (ledgerMonths != null && !ledgerMonths.contains(month)) return null;
     // 둘 다 꺼내야 둘 다 구독한다.

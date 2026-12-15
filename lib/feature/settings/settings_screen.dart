@@ -12,6 +12,7 @@ import '../../core/widget/tab_page.dart';
 import 'invite_sheet.dart';
 import 'leave_ledger_notifier.dart';
 import 'member_photo_notifier.dart';
+import 'month_start_day_sheet.dart';
 import 'profile_sheet.dart';
 import 'member_role_label.dart';
 import 'setting_list.dart';
@@ -20,7 +21,7 @@ import 'setting_sheet.dart';
 /// 설정 탭 안의 화면(분류, 결제수단·카드, 휴지통, 변경 기록, 계정)을 연다. 화면 이동은 router.dart가 정해서 넘겨준다.
 typedef OpenSettingPage = void Function(BuildContext context);
 
-/// 설정 탭(design/app/07). 내 프로필, 함께 쓰는 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단),
+/// 설정 탭(design/app/07). 내 프로필, 함께 쓰는 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단·한 달 나누기),
 /// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 가계부 나가기, 맨 아래에 계정 화면으로 가는 '계정 · 로그아웃'.
 ///
 /// 묶음 제목은 카드 밖에 굵게 두고, 다른 화면으로 가는 줄은 이름 아래에 작은 설명을 단다([SettingLinkRow]).
@@ -70,6 +71,7 @@ class SettingsScreen extends ConsumerWidget {
               title: '결제수단',
               onTap: () => openPaymentMethods(context),
             ),
+            _MonthStartRow(ledger: ledger, uid: user.uid),
           ],
         ),
         const SizedBox(height: 24),
@@ -99,6 +101,76 @@ class SettingsScreen extends ConsumerWidget {
         const SizedBox(height: 12),
         _AccountLink(onTap: () => openAccount(context)),
       ],
+    );
+  }
+}
+
+/// '한 달 나누기' 줄. 지금 나누기(달력대로·월급날 N일부터)를 보여 준다(2026-12-15).
+///
+/// 관리자는 눌러서 시트([MonthStartDaySheet])에서 바꾸고, 다른 사람은 보기만 한다(화살표 없음).
+class _MonthStartRow extends StatelessWidget {
+  const _MonthStartRow({required this.ledger, required this.uid});
+
+  final Ledger ledger;
+  final String uid;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = monthStartDayLabel(ledger.monthStartDay);
+    if (ledger.canChangeMonthStartDay(uid)) {
+      return SettingLinkRow(
+        key: const Key('open-month-start'),
+        icon: Icons.date_range_outlined,
+        title: '한 달 나누기',
+        subtitle: label,
+        onTap: () => showSettingSheet<void>(
+          context,
+          (_) => MonthStartDaySheet(startDay: ledger.monthStartDay),
+        ),
+      );
+    }
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // 보기만 하는 줄. 이름과 지금 값을 한 줄로 읽게 한다.
+    return MergeSemantics(
+      child: ConstrainedBox(
+        key: const Key('month-start-view'),
+        constraints: const BoxConstraints(minHeight: 60),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            spacing: 14,
+            children: [
+              Icon(
+                Icons.date_range_outlined,
+                size: 22,
+                color: scheme.onSurfaceVariant,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      '한 달 나누기',
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      keepAll('$label · 관리자만 바꿀 수 있어요'),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

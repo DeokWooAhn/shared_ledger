@@ -58,7 +58,7 @@ class _StatsPeriodSheetState extends ConsumerState<StatsPeriodSheet> {
   late var _period = ref.read(statsPeriodProvider);
   var _editing = _PeriodEnd.from;
 
-  YearMonth get _thisMonth => YearMonth.of(ref.read(clockProvider)());
+  YearMonth get _thisMonth => ref.read(thisLedgerMonthProvider);
 
   void _choose(StatsRange range) => setState(() {
     _period = range == StatsRange.custom

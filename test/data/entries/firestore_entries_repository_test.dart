@@ -397,11 +397,12 @@ void main() {
         'createdAt',
         'updatedAt',
       });
-      expect(data['dueOn'], '2026-02-28');
+      // 2026-02-28은 토요일이라 쉬는 날을 피해 27일(금)이다(토요일도 쉬는 날, 2026-12-15).
+      expect(data['dueOn'], '2026-02-27');
       expect(data['memberId'], 'partner');
     });
 
-    test('반복 설정으로 만든 고정 지출의 예정일이 빨간 날이면 앞당긴 날을 쓴다', () {
+    test('반복 설정으로 만든 고정 지출의 예정일이 쉬는 날이면 앞당긴 날을 쓴다', () {
       const template = ExpenseTemplate(
         id: 't-rent',
         title: '관리비',
@@ -411,7 +412,7 @@ void main() {
         dueDay: 25,
       );
 
-      // 2026-12-25(금)는 성탄절, 2026-10-25는 일요일이다.
+      // 2026-12-25(금)는 성탄절, 2026-10-25는 일요일이고 24일(토)도 쉬는 날이다.
       expect(
         newEntryData(
           template.draftFor(
@@ -430,7 +431,7 @@ void main() {
           ),
           uid: 'me',
         )['dueOn'],
-        '2026-10-24',
+        '2026-10-23',
       );
     });
 

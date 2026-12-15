@@ -63,6 +63,7 @@ class MonthsNotifier extends Notifier<MonthsState> {
             month: month,
             uid: uid,
             templates: templates.read,
+            startDay: ref.read(monthStartDayProvider),
           );
       if (ref.mounted) state = const MonthsState();
       return true;

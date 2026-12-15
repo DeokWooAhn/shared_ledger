@@ -75,7 +75,11 @@ ActivityDraft templateActivity(
       if (before.memberId != template.memberId) '누가',
       if (before.categoryId != template.categoryId) '분류',
       if (before.paymentMethodId != template.paymentMethodId) '결제수단',
-      if (before.dueDay != template.dueDay) '예정일',
+      // 매달 예정일은 쉬는 날 처리와 한 묶음이라 쉬는 날 처리만 바뀌어도 예정일이 바뀐 것이다(2026-12-15).
+      // 매달 예정일이 없으면 쉬는 날 처리는 쓰이지 않는다.
+      if (before.dueDay != template.dueDay ||
+          (template.dueDay != null && before.dayOff != template.dayOff))
+        '예정일',
     ],
   ];
   final summary = [

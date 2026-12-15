@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/providers.dart';
 import '../../domain/model/ledger_entries.dart';
+import '../../domain/model/ledger_period.dart';
 import '../../domain/model/member.dart';
 import '../../domain/model/month_ledger.dart';
 import '../../domain/model/payment_method.dart';
@@ -29,9 +31,16 @@ typedef OpenEntryForm =
 String entryShortDate(DateTime date) => '${date.month}/${date.day}';
 
 /// 지급 전 고정 지출(받기 전 고정 수입)의 예정일. 항목의 달 [month]의 마지막 날이면 '말일', 아니면 짧은 날짜다.
-/// 빨간 날이라 지난달로 앞당겨진 예정일은 그 달의 말일이어도 날짜로 보인다. 예: '말일', '10/25', '12/31'
-String entryDueDate(DateTime dueOn, {required YearMonth month}) =>
-    YearMonth.of(dueOn) == month &&
+/// 쉬는 날이라 지난달로 앞당겨진 예정일은 그 달의 말일이어도 날짜로 보인다. 예: '말일', '10/25', '12/31'
+///
+/// 가계부의 기간이 두 달에 걸치면(월급날 기준, [spansMonths]) 어느 달의 말일인지 헷갈려서 늘 날짜로 보인다(2026-12-15).
+String entryDueDate(
+  DateTime dueOn, {
+  required YearMonth month,
+  bool spansMonths = false,
+}) =>
+    !spansMonths &&
+        YearMonth.of(dueOn) == month &&
         DateTime(dueOn.year, dueOn.month, dueOn.day + 1).month != dueOn.month
     ? '말일'
     : entryShortDate(dueOn);
@@ -110,7 +119,7 @@ Future<void> editEntryWithUndo(
 /// 항목 한 줄: 누구 몫인지, 제목과 결제수단·날짜, 금액과 지급 전·받기 전·전송 대기 표시.
 ///
 /// [showKind]면 제목 아래 줄 앞에 종류를 붙인다(종류가 섞인 달력의 날 목록).
-class EntryRow extends StatelessWidget {
+class EntryRow extends ConsumerWidget {
   const EntryRow({
     required this.entry,
     required this.month,
@@ -147,7 +156,8 @@ class EntryRow extends StatelessWidget {
   };
 
   // 제목 아래 한 줄: (종류,) 결제수단, 날짜(지급 전·받기 전이면 고정 지출·고정 수입의 예정일), 메모.
-  String get _meta {
+  // [spansMonths]면 가계부의 기간이 두 달에 걸친다(월급날 기준).
+  String _meta({required bool spansMonths}) {
     final entry = this.entry;
     final date = entry.date;
     final day = date == null ? null : entryShortDate(date);
@@ -157,7 +167,7 @@ class EntryRow extends StatelessWidget {
         if (day != null)
           '$day 입금'
         else if (dueOn != null)
-          '${entryDueDate(dueOn, month: month)} 예정',
+          '${entryDueDate(dueOn, month: month, spansMonths: spansMonths)} 예정',
       ],
       PlannedExpense(:final paymentMethodId, :final dueOn) => [
         _methodName(paymentMethodId),
@@ -166,7 +176,7 @@ class EntryRow extends StatelessWidget {
               ? '$day 결제'
               : '$day 지급'
         else if (dueOn != null)
-          '${entryDueDate(dueOn, month: month)} 예정',
+          '${entryDueDate(dueOn, month: month, spansMonths: spansMonths)} 예정',
       ],
       ExtraExpense(:final paymentMethodId) => [
         _methodName(paymentMethodId),
@@ -182,11 +192,13 @@ class EntryRow extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.appColors;
     final amount = entry.amount;
-    final meta = _meta;
+    final meta = _meta(
+      spansMonths: !isCalendarStartDay(ref.watch(monthStartDayProvider)),
+    );
     final pending = switch (entry) {
       PlannedExpense(isPaid: false) => '지급 전',
       FixedIncome(isReceived: false) => '받기 전',

@@ -102,3 +102,25 @@ List<LedgerEntry> autoSettleTargets(MonthLedger month, DateTime today) => [
   for (final expense in month.plannedExpenses)
     if (autoSettlesOn(expense, today)) expense,
 ];
+
+/// 한 달의 시작일을 바꿀 때 [entry]의 예정일을 [dueOn]으로 다시 정하는지(2026-12-15).
+///
+/// 고정 지출·고정 수입 가운데 아직 지급 전·받기 전이고, 한 번도 자동 완료한 적이 없고([PlannedExpense.autoSettled]),
+/// 예정일이 [dueOn]과 다른 항목이다. 날짜만 견주고 시각은 보지 않는다. 휴지통에 있는지는 보지 않는다(부르는 쪽이 거른다).
+bool redatesFixed(LedgerEntry entry, DateTime dueOn) {
+  final (bool open, DateTime? current) = switch (entry) {
+    PlannedExpense(:final isPaid, :final autoSettled, :final dueOn) => (
+      !isPaid && !autoSettled,
+      dueOn,
+    ),
+    FixedIncome(:final isReceived, :final autoSettled, :final dueOn) => (
+      !isReceived && !autoSettled,
+      dueOn,
+    ),
+    Income() || ExtraExpense() || CardBill() => (false, null),
+  };
+  if (!open) return false;
+  final day = DateTime(dueOn.year, dueOn.month, dueOn.day);
+  return current == null ||
+      DateTime(current.year, current.month, current.day) != day;
+}

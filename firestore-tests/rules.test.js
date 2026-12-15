@@ -224,6 +224,21 @@ describe('가계부 만들기와 읽기', () => {
     );
   });
 
+  test('한 달의 시작일(monthStartDay)은 없거나 2~28 정수로만 만든다', async () => {
+    // 앱의 newLedgerData는 달력대로(1)면 쓰지 않고, 월급날부터면 2~28을 쓴다(2026-12-15).
+    const db = firestoreAs(NEWCOMER);
+    await assertSucceeds(setDoc(ledgerRef(db, ownLedgerId(NEWCOMER, 'payday2')), newLedger(NEWCOMER, { monthStartDay: 2 })));
+    await assertSucceeds(setDoc(ledgerRef(db, ownLedgerId(NEWCOMER, 'payday28')), newLedger(NEWCOMER, { monthStartDay: 28 })));
+    for (const [tag, monthStartDay] of [
+      ['zero', 0],
+      ['over', 29],
+      ['text', '25'],
+      ['half', 25.5],
+    ]) {
+      await assertFails(setDoc(ledgerRef(db, ownLedgerId(NEWCOMER, tag)), newLedger(NEWCOMER, { monthStartDay })));
+    }
+  });
+
   test('로그인하지 않으면 가계부를 만들 수 없다', async () => {
     await assertFails(setDoc(ledgerRef(firestoreAs(null), 'anon_ledger'), newLedger('anon')));
   });
@@ -441,6 +456,49 @@ describe('구성원 관리', () => {
       updatedAt: serverTimestamp(),
     });
     await assertSucceeds(batch.commit());
+  });
+});
+
+describe('한 달 나누기 (monthStartDay)', () => {
+  // 앱의 ledgerMonthStartDayUpdate(lib/data/ledger/firestore_ledger_repository.dart)와 같은 필드다.
+  function setStartDay(value) {
+    return { monthStartDay: value, updatedAt: serverTimestamp() };
+  }
+
+  test('관리자는 2~28로 바꾸고, 1로 쓰거나 필드를 지워 달력대로로 돌린다', async () => {
+    const db = firestoreAs(OWNER);
+    await assertSucceeds(updateDoc(ledgerRef(db), setStartDay(25)));
+    await assertSucceeds(updateDoc(ledgerRef(db), setStartDay(28)));
+    await assertSucceeds(updateDoc(ledgerRef(db), setStartDay(deleteField())));
+    await assertSucceeds(updateDoc(ledgerRef(db), setStartDay(2)));
+    await assertSucceeds(updateDoc(ledgerRef(db), setStartDay(1)));
+  });
+
+  test('관리자도 1~28 밖의 값이나 숫자가 아닌 값으로는 바꿀 수 없다', async () => {
+    const db = firestoreAs(OWNER);
+    for (const value of [0, 29, '25', 25.5, null]) {
+      await assertFails(updateDoc(ledgerRef(db), setStartDay(value)));
+    }
+  });
+
+  test('편집자와 보기 전용은 한 달 나누기를 바꿀 수 없다', async () => {
+    await assertFails(updateDoc(ledgerRef(firestoreAs(EDITOR)), setStartDay(25)));
+    await assertFails(updateDoc(ledgerRef(firestoreAs(VIEWER), VIEWER_LEDGER), setStartDay(25)));
+    await assertFails(updateDoc(ledgerRef(firestoreAs(OUTSIDER)), setStartDay(25)));
+  });
+
+  test('월급날 기준 가계부도 관리자가 이름을 바꿀 수 있고, 편집자는 스스로 나갈 수 있다', async () => {
+    await seed((db) => setDoc(ledgerRef(db), { ...ledgerData(OWNER, { [EDITOR]: 'editor' }), monthStartDay: 25 }));
+    await assertSucceeds(
+      updateDoc(ledgerRef(firestoreAs(OWNER)), { name: '새 이름', updatedAt: serverTimestamp() }),
+    );
+    await assertSucceeds(
+      updateDoc(ledgerRef(firestoreAs(EDITOR)), {
+        [`roles.${EDITOR}`]: deleteField(),
+        memberUids: arrayRemove(EDITOR),
+        updatedAt: serverTimestamp(),
+      }),
+    );
   });
 });
 
@@ -953,6 +1011,42 @@ describe('고정 지출 템플릿', () => {
     await assertFails(setDoc(templateRef(db, { id: 'salary-3' }), income({ categoryId: 'c1' })));
     // 모르는 종류는 고정 지출로 보고, 고정 지출에는 kind를 넣을 수 없다.
     await assertFails(setDoc(templateRef(db, { id: 'salary-4' }), newTemplate(EDITOR, { kind: 'expense' })));
+  });
+
+  test('쉬는 날 처리(dueDayOff)는 없거나 after·none만 받는다 (고정 지출·고정 수입)', async () => {
+    // 앱은 처음 값(그 전 영업일)이면 쓰지 않는다(2026-12-15).
+    const income = (fields = {}) => {
+      const { categoryId, paymentMethodId, ...rest } = newTemplate(EDITOR, { kind: 'income', title: '월급', amount: 3000000 });
+      return { ...rest, ...fields };
+    };
+    const db = firestoreAs(EDITOR);
+    for (const value of ['after', 'none']) {
+      await assertSucceeds(setDoc(templateRef(db, { id: `planned-${value}` }), newTemplate(EDITOR, { dueDayOff: value })));
+      await assertSucceeds(setDoc(templateRef(db, { id: `income-${value}` }), income({ dueDayOff: value })));
+    }
+    for (const [id, value] of [
+      ['before', 'before'],
+      ['other', 'sideways'],
+      ['number', 1],
+      ['null', null],
+    ]) {
+      await assertFails(setDoc(templateRef(db, { id: `planned-${id}` }), newTemplate(EDITOR, { dueDayOff: value })));
+      await assertFails(setDoc(templateRef(db, { id: `income-${id}` }), income({ dueDayOff: value })));
+    }
+  });
+
+  test('고칠 때 쉬는 날 처리를 바꾸거나 지울 수 있다', async () => {
+    await seedTemplate({ dueDayOff: 'after' });
+    const db = firestoreAs(EDITOR);
+    await assertSucceeds(
+      updateDoc(templateRef(db), { dueDayOff: 'none', updatedBy: EDITOR, updatedAt: serverTimestamp() }),
+    );
+    await assertSucceeds(
+      updateDoc(templateRef(db), { dueDayOff: deleteField(), updatedBy: EDITOR, updatedAt: serverTimestamp() }),
+    );
+    await assertFails(
+      updateDoc(templateRef(db), { dueDayOff: 'later', updatedBy: EDITOR, updatedAt: serverTimestamp() }),
+    );
   });
 
   test('금액을 비우면 금액 미정 고정 지출이 된다', async () => {

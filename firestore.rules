@@ -71,6 +71,13 @@ service cloud.firestore {
       return name is string && name.size() >= 1 && name.size() <= 40;
     }
 
+    // 한 달의 시작일: 없거나(달력대로) 1~28 정수(2026-12-15). 앱은 달력대로(1)면 쓰지 않거나 지우고, 월급날부터면 2~28을 쓴다.
+    // 앱 쪽 같은 검사는 lib/domain/model/ledger.dart의 monthStartDayProblemOf다.
+    function validMonthStartDay(data) {
+      return !('monthStartDay' in data)
+        || (data.monthStartDay is int && data.monthStartDay >= 1 && data.monthStartDay <= 28);
+    }
+
     // memberUids = 관리자 + roles의 키. roles 값은 편집자·보기 전용만. 두 명까지.
     function consistentMembers(data) {
       return data.ownerUid is string
@@ -99,8 +106,9 @@ service cloud.firestore {
       allow list: if signedIn() && uid() in resource.data.memberUids;
 
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'roles', 'memberUids', 'months', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'roles', 'memberUids', 'months', 'monthStartDay', 'createdAt', 'updatedAt'])
         && createsMonths(request.resource.data.get('months', []))
+        && validMonthStartDay(request.resource.data)
         && validName(request.resource.data.name)
         && request.resource.data.ownerUid == uid()
         && request.resource.data.roles == {}
@@ -112,7 +120,7 @@ service cloud.firestore {
         // 가계부 문서는 지울 수 없으니 내 ID를 다시 만들 일도 없다. 하위 문서가 남았는지는 규칙이 알 길이 없어 ID로 막는다.
         && isOwnLedgerId(ledgerId);
 
-      // 관리자: 이름 변경, 역할 변경, 내보내기. 구성원을 직접 추가할 수는 없다(초대로만).
+      // 관리자: 이름 변경, 역할 변경, 내보내기, 한 달 나누기(monthStartDay) 변경. 구성원을 직접 추가할 수는 없다(초대로만).
       // 구성원이 빈 가계부의 옛 관리자가 자기를 다시 넣지 못하게 지금 구성원인지도 본다.
       function ownerManages() {
         let before = resource.data;
@@ -120,8 +128,9 @@ service cloud.firestore {
         return signedIn()
           && before.ownerUid == uid()
           && uid() in before.memberUids
-          && after.diff(before).affectedKeys().hasOnly(['name', 'roles', 'memberUids', 'updatedAt'])
+          && after.diff(before).affectedKeys().hasOnly(['name', 'roles', 'memberUids', 'monthStartDay', 'updatedAt'])
           && validName(after.name)
+          && validMonthStartDay(after)
           && consistentMembers(after)
           && after.roles.diff(before.roles).addedKeys().size() == 0
           && after.updatedAt == request.time;
@@ -298,6 +307,7 @@ service cloud.firestore {
         // 반복 설정(템플릿): 앱의 newTemplateData(lib/data/templates/firestore_templates_repository.dart)와 같은 필드만 받는다.
         // kind가 없으면 고정 지출, 'income'이면 고정 수입(2026-10-29)이다. 예정일은 1~31일(31은 말일)이다.
         // 고정 지출의 금액은 0 이상의 정수이거나 비어 있다(금액 미정). 고정 수입은 분류·결제수단이 없고 금액을 꼭 적는다.
+        // 예정일이 쉬는 날일 때의 처리(dueDayOff)는 없거나(그 전 영업일) 'after'(다음 영업일)·'none'(그대로)이다(2026-12-15).
         function validTemplate() {
           let data = request.resource.data;
           let amount = data.get('amount', null);
@@ -305,17 +315,18 @@ service cloud.firestore {
           let income = data.get('kind', null) == 'income';
           return settings != 'templates'
             || ((income
-                  ? data.keys().hasOnly(['kind', 'title', 'amount', 'memberId', 'dueDay',
+                  ? data.keys().hasOnly(['kind', 'title', 'amount', 'memberId', 'dueDay', 'dueDayOff',
                       'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
                     && amount is int && amount >= 0
-                  : data.keys().hasOnly(['title', 'amount', 'categoryId', 'paymentMethodId', 'memberId', 'dueDay',
+                  : data.keys().hasOnly(['title', 'amount', 'categoryId', 'paymentMethodId', 'memberId', 'dueDay', 'dueDayOff',
                       'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
                     && (amount == null || (amount is int && amount >= 0))
                     && settingText('categoryId', 100)
                     && settingText('paymentMethodId', 100))
               && settingText('title', 40)
               && data.get('memberId', null) in ['owner', 'partner']
-              && dueDay is int && dueDay >= 1 && dueDay <= 31);
+              && dueDay is int && dueDay >= 1 && dueDay <= 31
+              && (!('dueDayOff' in data) || data.dueDayOff in ['after', 'none']));
         }
 
         // 신용카드 할부: 앱의 newInstallmentData(lib/data/installments/firestore_installments_repository.dart)와

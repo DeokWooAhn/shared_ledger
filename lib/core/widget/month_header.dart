@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/providers.dart';
+import '../../domain/model/ledger_period.dart';
 import '../../domain/model/year_month.dart';
 
 /// 연도까지 붙인 달 이름. 예: '2026년 10월'
@@ -11,11 +12,17 @@ String yearMonthLabel(YearMonth month) => '${month.year}년 ${month.month}월';
 String monthLabel(YearMonth month, {required YearMonth current}) =>
     month.year == current.year ? '${month.month}월' : yearMonthLabel(month);
 
+/// 가계부 기간을 짧게 적은 것. 예: '11/25~12/24'
+String ledgerPeriodLabel(LedgerPeriod period) =>
+    '${period.first.month}/${period.first.day}~'
+    '${period.last.month}/${period.last.day}';
+
 /// 홈·내역 탭(과 휴지통) 맨 위의 머리말. 달 이름(`11월 ▾`)을 누르면 달 고르기를 열고([openMonths]),
 /// 달 이름을 좌우로 밀어 옆 달로 옮긴다. [trailing]은 오른쪽 끝에 둔다(내역 탭의 달력 단추).
 ///
 /// 보고 있는 달은 [selectedMonthProvider]라서 탭들이 같은 달을 본다. 옮기는 달은 [ledgerMonthsProvider]의 달(추가한 달)이라
 /// 사이의 빈 달은 건너뛰고, 끝 달에서는 그쪽으로 밀어도 옮기지 않는다.
+/// 월급날 기준 가계부면 달 이름 밑에 그달 기간([ledgerPeriodLabel])을 적는다.
 class MonthHeader extends ConsumerWidget {
   const MonthHeader({this.openMonths, this.trailing, super.key});
 
@@ -29,7 +36,10 @@ class MonthHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final month = ref.watch(selectedMonthProvider);
-    final current = YearMonth.of(ref.watch(clockProvider)());
+    final current = ref.watch(thisLedgerMonthProvider);
+    final period = isCalendarStartDay(ref.watch(monthStartDayProvider))
+        ? null
+        : ref.watch(ledgerPeriodProvider(month));
     final selectedMonth = ref.read(selectedMonthProvider.notifier);
     // 목록을 아직 모으지 않은 가계부면 바로 앞뒤 달로 간다.
     final months = ref.watch(ledgerMonthsProvider);
@@ -42,24 +52,39 @@ class MonthHeader extends ConsumerWidget {
       children: [
         // 달 이름은 남는 폭을 다 쓰고, 그 폭 어디를 밀어도 달을 옮긴다.
         Expanded(
-          child: MonthSwipeTitle(
-            month: month,
-            label: monthLabel(month, current: current),
-            onNext: next == null ? null : () => selectedMonth.select(next),
-            onPrevious: previous == null
-                ? null
-                : () => selectedMonth.select(previous),
-            onTap: switch (openMonths) {
-              final open? => () => open(context),
-              null => null,
-            },
-            tapHint: '월별 가계부 열기',
-            tapIcon: Icons.keyboard_arrow_down,
-            titleKey: const Key('month-title'),
-            tapKey: const Key('open-months'),
-            identifier: 'month-title',
-            alignment: AlignmentDirectional.centerStart,
-            style: theme.textTheme.headlineSmall?.copyWith(fontSize: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            // 달 이름이 남는 폭을 다 써야 그 폭 어디를 밀어도 달을 옮긴다.
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MonthSwipeTitle(
+                month: month,
+                label: monthLabel(month, current: current),
+                onNext: next == null ? null : () => selectedMonth.select(next),
+                onPrevious: previous == null
+                    ? null
+                    : () => selectedMonth.select(previous),
+                onTap: switch (openMonths) {
+                  final open? => () => open(context),
+                  null => null,
+                },
+                tapHint: '월별 가계부 열기',
+                tapIcon: Icons.keyboard_arrow_down,
+                titleKey: const Key('month-title'),
+                tapKey: const Key('open-months'),
+                identifier: 'month-title',
+                alignment: AlignmentDirectional.centerStart,
+                style: theme.textTheme.headlineSmall?.copyWith(fontSize: 24),
+              ),
+              if (period != null)
+                Text(
+                  ledgerPeriodLabel(period),
+                  key: const Key('month-period'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
           ),
         ),
         ?trailing,

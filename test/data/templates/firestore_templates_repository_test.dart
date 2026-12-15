@@ -19,6 +19,31 @@ void main() {
     dueDay: lastDueDay,
   );
 
+  group('쉬는 날 처리 쓰기', () {
+    test('기본값(그 전 영업일)은 새 문서에 쓰지 않고, 다른 값은 after·none으로 쓴다', () {
+      expect(
+        newTemplateData(draft, uid: 'me').containsKey('dueDayOff'),
+        isFalse,
+      );
+      const after = TemplateDraft(
+        memberId: 'partner',
+        title: '관리비',
+        amount: 200000,
+        categoryId: 'c1',
+        paymentMethodId: 'p1',
+        dueDay: 25,
+        dayOff: DueDayOffShift.after,
+      );
+      expect(newTemplateData(after, uid: 'me')['dueDayOff'], 'after');
+      expect(dueDayOffToFirestore(DueDayOffShift.none), 'none');
+      expect(dueDayOffToFirestore(DueDayOffShift.before), isNull);
+    });
+
+    test('고칠 때 기본값으로 돌리면 필드를 지운다', () {
+      expect(templateUpdateData(draft, uid: 'me')['dueDayOff'], delete);
+    });
+  });
+
   group('고정 지출 쓰기 데이터', () {
     test('새 문서는 보안 규칙(validTemplate·createdNow)이 받는 필드만 담는다', () {
       final data = newTemplateData(draft, uid: 'me');
@@ -110,10 +135,13 @@ void main() {
         'paymentMethodId',
         'memberId',
         'dueDay',
+        'dueDayOff',
         'updatedBy',
         'updatedAt',
       });
       expect(data['amount'], delete);
+      // 쉬는 날 처리가 기본값(그 전 영업일)이면 필드를 지운다(2026-12-15).
+      expect(data['dueDayOff'], delete);
       expect(data['dueDay'], 25);
       expect(data['updatedBy'], 'partner-uid');
       expect(data['updatedAt'], serverTime);
@@ -131,7 +159,7 @@ void main() {
     );
 
     test('반복 설정으로 지급 전 항목을 만들고, 그달에 없는 예정일은 말일로 맞춘다', () {
-      // 2026-02-28은 토요일이다.
+      // 2026-02-28은 토요일이라 쉬는 날을 피해 27일(금)이다(토요일도 쉬는 날, 2026-12-15).
       final entry = laterEntryDraft(
         draft,
         const YearMonth(2026, 2),
@@ -142,27 +170,27 @@ void main() {
       expect(entry.title, '관리비');
       expect(entry.amount, 200000);
       expect(entry.date, isNull);
-      expect(entry.dueOn, DateTime(2026, 2, 28));
+      expect(entry.dueOn, DateTime(2026, 2, 27));
     });
 
-    test('뒤 달 예정일이 빨간 날이면 앞당긴다', () {
-      // 2027-02-28은 일요일이다.
+    test('뒤 달 예정일이 쉬는 날이면 앞당긴다', () {
+      // 2027-02-28은 일요일이고 27일(토)도 쉬는 날이라 26일(금)이다.
       expect(
         laterEntryDraft(
           draft,
           const YearMonth(2027, 2),
           holidays: const Holidays(),
         ).dueOn,
-        DateTime(2027, 2, 27),
+        DateTime(2027, 2, 26),
       );
-      // 2026-11-30(월)이 공휴일이면 29일(일)도 건너뛰어 28일(토)이다.
+      // 2026-11-30(월)이 공휴일이면 29일(일)·28일(토)도 건너뛰어 27일(금)이다.
       expect(
         laterEntryDraft(
           draft,
           const YearMonth(2026, 11),
           holidays: const Holidays({'2026-11-30': '임시공휴일'}),
         ).dueOn,
-        DateTime(2026, 11, 28),
+        DateTime(2026, 11, 27),
       );
     });
 
@@ -257,7 +285,7 @@ void main() {
         paymentMethodId: 'p-account',
         dueDay: 25,
       );
-      // 2026-11-25(수)는 가상의 임시공휴일, 2026-11-01은 일요일이다.
+      // 2026-11-25(수)는 가상의 임시공휴일, 2026-11-01은 일요일이다(기간 첫날이라 지난달로 넘어가지 않는다, 2026-12-15).
       const holidays = Holidays({'2026-11-25': '임시공휴일'});
 
       final moved = laterEntryUpdate(
@@ -275,7 +303,7 @@ void main() {
         holidays: holidays,
         uid: 'me',
       );
-      expect(moved?['dueOn'], '2026-10-31');
+      expect(moved?['dueOn'], '2026-11-01');
 
       final retitled = laterEntryUpdate(
         const TemplateDraft(
@@ -333,7 +361,7 @@ void main() {
         'updatedAt': serverTime,
       });
 
-      // 2026-11-30은 월요일이고, 가상의 임시공휴일이면 전날(일요일)을 건너 11월 28일(토)로 앞당긴다.
+      // 2026-11-30은 월요일이고, 가상의 임시공휴일이면 전날(일요일)과 토요일을 건너 11월 27일(금)로 앞당긴다.
       final picked = laterEntryUpdate(
         draft,
         const YearMonth(2026, 11),
@@ -342,7 +370,7 @@ void main() {
         holidays: const Holidays({'2026-11-30': '임시공휴일'}),
         uid: 'me',
       );
-      expect(picked?['dueOn'], '2026-11-28');
+      expect(picked?['dueOn'], '2026-11-27');
     });
   });
 
@@ -391,6 +419,18 @@ void main() {
       ]) {
         expect(templateFromFirestore('t', broken), isNull, reason: '$broken');
       }
+    });
+
+    test('쉬는 날 처리(dueDayOff)를 읽고, 없거나 모르는 값이면 그 전 영업일이다', () {
+      DueDayOffShift? read(Object? value) =>
+          templateFromFirestore('t', {...valid, 'dueDayOff': value})?.dayOff;
+
+      expect(templateFromFirestore('t', valid)?.dayOff, DueDayOffShift.before);
+      expect(read('after'), DueDayOffShift.after);
+      expect(read('none'), DueDayOffShift.none);
+      expect(read('before'), DueDayOffShift.before);
+      expect(read('sideways'), DueDayOffShift.before);
+      expect(read(1), DueDayOffShift.before);
     });
 
     test('제목이 없거나 잘못돼도 빈 제목으로 살린다', () {

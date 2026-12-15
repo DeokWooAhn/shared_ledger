@@ -5,6 +5,7 @@ import '../../domain/model/activity.dart';
 import '../../domain/model/entry_edit.dart';
 import '../../domain/model/expense_template.dart';
 import '../../domain/model/holidays.dart';
+import '../../domain/model/ledger.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../domain/model/month_ledger.dart';
 import '../../domain/model/trashed_entry.dart';
@@ -325,6 +326,7 @@ class FirestoreEntriesRepository implements EntriesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+    int startDay = ledgerCalendarStartDay,
   }) async {
     if (templates.isEmpty && !recordMonth) return 0;
     try {
@@ -354,7 +356,7 @@ class FirestoreEntriesRepository implements EntriesRepository {
           transaction.set(
             doc,
             newEntryData(
-              template.draftFor(month, holidays: holidays),
+              template.draftFor(month, holidays: holidays, startDay: startDay),
               uid: uid,
             ),
           );
@@ -409,6 +411,45 @@ class FirestoreEntriesRepository implements EntriesRepository {
           transaction.update(doc, autoSettleUpdate(kind, dueOn, uid: uid));
         }
         return due.length;
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw const EntryWriteException(EntryWriteFailure.offline);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<int> redateFixed({
+    required String ledgerId,
+    required YearMonth month,
+    required Map<AutoSettleTarget, DateTime> dueOns,
+    required String uid,
+  }) async {
+    if (dueOns.isEmpty) return 0;
+    try {
+      return await _firestore.runTransaction(timeout: _onlineTimeout, (
+        transaction,
+      ) async {
+        // 트랜잭션은 읽기를 모두 마친 뒤에 써야 한다.
+        final changed = <(DateTime, DocumentReference<Map<String, dynamic>>)>[];
+        for (final MapEntry(key: target, value: dueOn) in dueOns.entries) {
+          final doc = _entries(ledgerId, month, target.kind).doc(target.id);
+          // 그달에 없는 반복 설정이거나 그사이 상대가 완료·휴지통에 넣었으면 서버의 지금 값으로 건너뛴다.
+          final data = (await transaction.get(doc)).data();
+          if (data == null || entryIsTrashed(data, hasPendingWrites: false)) {
+            continue;
+          }
+          if (entryFromFirestore(target.kind, target.id, data) case final entry?
+              when redatesFixed(entry, dueOn)) {
+            changed.add((dueOn, doc));
+          }
+        }
+        for (final (dueOn, doc) in changed) {
+          transaction.update(doc, redateFixedUpdate(dueOn, uid: uid));
+        }
+        return changed.length;
       });
     } on FirebaseException catch (e) {
       if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
@@ -566,6 +607,15 @@ Map<Object, Object> autoSettleUpdate(
   'updatedBy': uid,
   'updatedAt': FieldValue.serverTimestamp(),
 };
+
+/// 한 달의 시작일을 바꿔 고정 지출·고정 수입의 예정일을 [dueOn]으로 다시 정할 때 쓰는 값(2026-12-15).
+/// 예정일과 고친 사람·시간만 바꾼다(규칙의 updatedNow). 변경 기록은 남기지 않는다.
+Map<Object, Object> redateFixedUpdate(DateTime dueOn, {required String uid}) =>
+    {
+      'dueOn': entryDateToFirestore(dueOn),
+      'updatedBy': uid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
 
 /// 휴지통에서 꺼낼 때 쓰는 값. `deletedAt`을 null로 쓰지 않고 필드를 지운다. 자동으로 지울 때(`purgeAt`)도 지운다.
 Map<Object, Object> restoreEntryUpdate({required String uid}) => {
