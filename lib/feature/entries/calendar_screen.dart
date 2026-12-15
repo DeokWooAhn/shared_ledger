@@ -161,15 +161,22 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (page != null) _shownMonth.value = _monthOfPage(page);
   }
 
+  // 손가락으로 판을 미는 중인지(놓은 뒤 미끄러지는 동안도 든다). 그동안은 보는 달이 바뀌어도 판을 옮기지 않는다.
+  var _dragging = false;
+
   // 손가락으로 판을 밀기 시작하면 '오늘'의 공휴일 대기를 끊는다(사용자가 직접 옮기는 중이다).
   // 판이 멈추면(손으로 밀었든 달 이름·오늘로 넘겼든) 그 달을 본다.
   bool _settled(ScrollNotification notification) {
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification) {
-      if (notification.dragDetails != null) _stopWaitingToday();
+      if (notification.dragDetails != null) {
+        _dragging = true;
+        _stopWaitingToday();
+      }
       return false;
     }
     if (notification is! ScrollEndNotification) return false;
+    _dragging = false;
     final page = _pages.page?.round();
     if (_jumping || page == null) return false;
     final month = _monthOfPage(page);
@@ -183,6 +190,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   // 판이 밀려 가는 중인 쪽. 멈추면 null이다.
   int? _heading;
+
+  // 마지막으로 시작한 이동의 번호. 앞 이동이 뒤 이동에 밀려 끝나도 뒤 이동의 [_heading]을 지우지 않게 한다.
+  var _moveId = 0;
 
   // 판을 [month]로 밀어 넘긴다. 보는 달은 판이 멈춘 뒤에 바뀐다([_settled]). 먼 달은 바로 옆 쪽으로 건너뛴 뒤
   // 한 쪽만 밀어서, 사이의 달을 지나며 그달 항목을 읽지 않는다. 움직임 줄이기를 켰으면 바로 간다.
@@ -203,6 +213,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       _pages.jumpToPage(target > current ? target - 1 : target + 1);
       _jumping = false;
     }
+    final id = ++_moveId;
     _heading = target;
     try {
       await _pages.animateToPage(
@@ -211,7 +222,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         curve: Curves.easeOutCubic,
       );
     } finally {
-      if (_heading == target) _heading = null;
+      if (id == _moveId) _heading = null;
     }
   }
 
@@ -224,10 +235,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   @override
   Widget build(BuildContext context) {
     final month = ref.watch(selectedMonthProvider);
-    ref.listen(
-      selectedMonthProvider,
-      (_, month) => unawaited(_showMonth(month)),
-    );
+    // 손으로 미는 중에 보는 달이 바뀌면(공휴일을 받아 이번 달을 따라간 경우) 판을 빼앗지 않는다.
+    // 놓아서 멈추면 [_settled]가 멈춘 달을 본다.
+    ref.listen(selectedMonthProvider, (_, month) {
+      if (!_dragging) unawaited(_showMonth(month));
+    });
     ref.listen(entriesNotifierProvider.select((s) => s.failure), (_, failure) {
       if (failure == null) return;
       ScaffoldMessenger.of(context).showSnackBar(

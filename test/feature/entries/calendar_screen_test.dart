@@ -672,6 +672,54 @@ void main() {
       expect(dayTitle(tester), '10월 15일 목요일');
     });
 
+    testWidgets('오늘을 두 번 눌러 이동이 겹친 도중에 공휴일을 받아도 바뀐 이번 달로 간다', (tester) async {
+      final arrive = Completer<void>();
+      await openPaydayCalendar(tester, arrive.future);
+      await flingTo(tester, -300);
+      await flingTo(tester, -300);
+
+      await tester.tap(find.byKey(const Key('calendar-today')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // 앞 이동이 아직 11월 쪽에 있을 때 다시 눌러 같은 10월로 가는 이동이 겹친다.
+      await tester.tap(find.byKey(const Key('calendar-today')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      arrive.complete();
+      await settleRoute(tester);
+
+      expect(calendarTitle(tester), '11월');
+      expect(dayTitle(tester), '10월 15일 목요일');
+    });
+
+    testWidgets('달을 옮긴 적 없이 오늘을 누르고 판을 미는 도중에 공휴일을 받아도 미는 대로 간다', (
+      tester,
+    ) async {
+      final arrive = Completer<void>();
+      await openPaydayCalendar(tester, arrive.future);
+      await tester.tap(find.byKey(const Key('calendar-today')));
+      await settleRoute(tester);
+      expect(calendarTitle(tester), '10월');
+
+      final grid = find.byKey(const Key('calendar-swipe'));
+      final width = tester.getSize(grid).width;
+      final gesture = await tester.startGesture(tester.getCenter(grid));
+      for (var i = 0; i < 3; i++) {
+        await gesture.moveBy(Offset(width * 0.1, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      arrive.complete();
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await gesture.moveBy(Offset(width * 0.1, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await settleRoute(tester);
+
+      expect(calendarTitle(tester), '9월');
+    });
+
     testWidgets('오늘을 누른 뒤 판을 손으로 미는 도중에 공휴일을 받아도 미는 대로 간다', (tester) async {
       final arrive = Completer<void>();
       await openPaydayCalendar(tester, arrive.future);
