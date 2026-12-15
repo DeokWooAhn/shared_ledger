@@ -655,6 +655,50 @@ void main() {
       expect(dayTitle(tester), '10월 15일 목요일');
     });
 
+    testWidgets('오늘로 밀려 가는 도중에 공휴일을 받으면 바뀐 이번 달로 바꿔 간다', (tester) async {
+      final arrive = Completer<void>();
+      await openPaydayCalendar(tester, arrive.future);
+      await flingTo(tester, -300);
+      await flingTo(tester, -300);
+
+      // 12월에서 11월 쪽으로 건너뛴 뒤 10월로 밀리기 시작한 때(아직 11월 쪽에 가깝다)에 공휴일이 온다.
+      await tester.tap(find.byKey(const Key('calendar-today')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      arrive.complete();
+      await settleRoute(tester);
+
+      expect(calendarTitle(tester), '11월');
+      expect(dayTitle(tester), '10월 15일 목요일');
+    });
+
+    testWidgets('오늘을 누른 뒤 판을 손으로 미는 도중에 공휴일을 받아도 미는 대로 간다', (tester) async {
+      final arrive = Completer<void>();
+      await openPaydayCalendar(tester, arrive.future);
+      await flingTo(tester, -300);
+      await flingTo(tester, -300);
+      await tester.tap(find.byKey(const Key('calendar-today')));
+      await settleRoute(tester);
+
+      final grid = find.byKey(const Key('calendar-swipe'));
+      final width = tester.getSize(grid).width;
+      final gesture = await tester.startGesture(tester.getCenter(grid));
+      for (var i = 0; i < 3; i++) {
+        await gesture.moveBy(Offset(width * 0.1, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      arrive.complete();
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await gesture.moveBy(Offset(width * 0.1, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await settleRoute(tester);
+
+      expect(calendarTitle(tester), '9월');
+    });
+
     testWidgets('오늘을 누른 뒤 공휴일을 기다리는 사이 달을 직접 옮기면, 받은 뒤에도 그 달에 둔다', (
       tester,
     ) async {

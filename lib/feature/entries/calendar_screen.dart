@@ -161,10 +161,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (page != null) _shownMonth.value = _monthOfPage(page);
   }
 
+  // 손가락으로 판을 밀기 시작하면 '오늘'의 공휴일 대기를 끊는다(사용자가 직접 옮기는 중이다).
   // 판이 멈추면(손으로 밀었든 달 이름·오늘로 넘겼든) 그 달을 본다.
-  bool _settled(ScrollEndNotification notification) {
+  bool _settled(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (notification is ScrollStartNotification) {
+      if (notification.dragDetails != null) _stopWaitingToday();
+      return false;
+    }
+    if (notification is! ScrollEndNotification) return false;
     final page = _pages.page?.round();
-    if (_jumping || notification.depth != 0 || page == null) return false;
+    if (_jumping || page == null) return false;
     final month = _monthOfPage(page);
     // '오늘'로 간 달이 아닌 곳에 멈췄으면 사용자가 직접 옮긴 것이라 공휴일을 받아도 따라가지 않는다.
     if (month != ref.read(thisLedgerMonthProvider)) _stopWaitingToday();
@@ -174,12 +181,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return false;
   }
 
+  // 판이 밀려 가는 중인 쪽. 멈추면 null이다.
+  int? _heading;
+
   // 판을 [month]로 밀어 넘긴다. 보는 달은 판이 멈춘 뒤에 바뀐다([_settled]). 먼 달은 바로 옆 쪽으로 건너뛴 뒤
   // 한 쪽만 밀어서, 사이의 달을 지나며 그달 항목을 읽지 않는다. 움직임 줄이기를 켰으면 바로 간다.
+  // 다른 쪽으로 밀려 가는 중이면 그 이동을 이 이동으로 바꾼다(지나는 쪽이 [month]여도 멈추지 않고 간다).
   Future<void> _showMonth(YearMonth month) async {
     final current = _pages.hasClients ? _pages.page?.round() : null;
     final target = _pageOf(month);
-    if (current == null || current == target) return;
+    final heading = _heading;
+    if (current == null) return;
+    if (current == target && (heading == null || heading == target)) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       _pages.jumpToPage(target);
       return;
@@ -190,11 +203,22 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       _pages.jumpToPage(target > current ? target - 1 : target + 1);
       _jumping = false;
     }
-    await _pages.animateToPage(
-      target,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
+    _heading = target;
+    try {
+      await _pages.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    } finally {
+      if (_heading == target) _heading = null;
+    }
+  }
+
+  // 달 이름 옆 이전·다음 단추. 사용자가 직접 옮기는 것이라 '오늘'의 공휴일 대기를 끊는다.
+  void _step(YearMonth month) {
+    _stopWaitingToday();
+    unawaited(_showMonth(month));
   }
 
   @override
@@ -271,8 +295,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 builder: (context, shown, _) => _CalendarTopBar(
                   month: shown,
                   current: current,
-                  onPrevious: () => unawaited(_showMonth(shown.previous)),
-                  onNext: () => unawaited(_showMonth(shown.next)),
+                  onPrevious: () => _step(shown.previous),
+                  onNext: () => _step(shown.next),
                   onPickMonth: _pickMonth,
                   today: _today,
                   onToday: _goToday,
@@ -452,8 +476,8 @@ class _CalendarCard extends StatelessWidget {
 
   final PageController pages;
 
-  /// 판이 멈췄을 때. 멈춘 달을 보게 한다.
-  final NotificationListenerCallback<ScrollEndNotification> onSettled;
+  /// 판이 움직이기 시작하거나 멈췄을 때. 멈추면 멈춘 달을 보게 한다.
+  final NotificationListenerCallback<ScrollNotification> onSettled;
 
   /// 보고 있는 달의 날짜 없는 항목 수.
   final int undated;
@@ -494,7 +518,7 @@ class _CalendarCard extends StatelessWidget {
             // 판은 카드 폭 끝까지 밀리고, 날짜 칸의 여백은 쪽마다 둔다.
             SizedBox(
               height: calendarWeekMinHeight * 6,
-              child: NotificationListener<ScrollEndNotification>(
+              child: NotificationListener<ScrollNotification>(
                 onNotification: onSettled,
                 // 앞뒤 달 쪽을 미리 만들어 두어(그달 항목 구독도 같이) 미는 동안 옆 달 금액이 바로 보인다.
                 child: PageView.builder(
