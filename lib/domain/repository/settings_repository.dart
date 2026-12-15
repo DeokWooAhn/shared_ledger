@@ -120,6 +120,5 @@ const defaultCategories = <CategoryDraft>[
 
 /// 새 가계부에 넣는 결제수단. 카드는 사람마다 달라서 직접 추가한다.
 const defaultPaymentMethods = <PaymentMethodDraft>[
-  (name: '공동 통장', kind: PaymentKind.account),
-  (name: '자동이체', kind: PaymentKind.autoTransfer),
+  (name: '현금·계좌이체', kind: PaymentKind.account),
 ];

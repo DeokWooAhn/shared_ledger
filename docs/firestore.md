@@ -227,11 +227,11 @@ users/{uid}
 | 필드 | 타입 | 설명 |
 |---|---|---|
 | `name` | string (1~20자) | 결제수단 이름. 같은 가계부 안에서 겹치지 않는다(앱이 막음) |
-| `kind` | `'account'` \| `'autoTransfer'` \| `'card'` | 계산에서는 카드인지만 본다. 만든 뒤에는 바꿀 수 없다(규칙의 `keepsKind`) |
+| `kind` | `'account'` \| `'autoTransfer'` \| `'card'` | 계산에서는 카드인지만 본다. 만든 뒤에는 바꿀 수 없다(규칙의 `keepsKind`). 앱은 새로 만들 때 `account`(현금·계좌이체)와 `card`만 고르게 한다(2026-12-15). `autoTransfer`는 예전 기본값으로 만든 문서에만 있다 |
 | `order` | int (0 이상) | 보여줄 순서 |
 | `hidden` | bool (선택) | 숨긴 결제수단. 새 항목·고정 지출에서 고를 수 없지만, 그 결제수단으로 쓴 돈은 그대로 계산한다(숨긴 카드도 카드 사용분) |
 
-기본값은 공동 통장(`account`)과 자동이체(`autoTransfer`)다. 카드는 사람마다 달라 설정 탭에서 카드마다 하나씩 추가한다.
+기본값은 현금·계좌이체(`account`) 하나다(2026-12-15. 그전에는 공동 통장·자동이체). 카드는 사람마다 달라 설정 탭에서 카드마다 하나씩 추가한다.
 앱의 쓰기 데이터는 `newPaymentMethodData`, `paymentMethodRenameUpdate`(이름만), `settingHiddenUpdate`다.
 
 **`templates/{id}`**: 고정 지출·고정 수입의 반복 설정. 매달 나가거나 들어오는 돈이고, 이것으로 달마다 그 항목
