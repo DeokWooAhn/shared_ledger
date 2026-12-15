@@ -229,22 +229,14 @@ class EntryRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               spacing: 4,
               children: [
-                if (amount == null)
-                  Text(
-                    '금액 미정',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      color: colors.textMuted,
-                    ),
-                  )
-                else
-                  Text(
-                    won(amount),
-                    semanticsIdentifier: 'entry-amount-${entry.id}',
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)
-                        .tabularFigures,
-                  ),
+                // 금액 미정(null)도 0원으로 보인다(2026-12-15).
+                Text(
+                  won(amount ?? 0),
+                  semanticsIdentifier: 'entry-amount-${entry.id}',
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w700)
+                      .tabularFigures,
+                ),
                 if (pending != null) StatusPill(pending),
                 if (unsent) UnsentPill(key: ValueKey('unsent-${entry.id}')),
               ],

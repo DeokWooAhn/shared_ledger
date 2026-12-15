@@ -80,7 +80,7 @@ class DismissKeyboardOnBack extends StatelessWidget {
 }
 
 /// 큰 글자의 금액 입력란. 숫자만 받고 세 자리마다 쉼표를 넣는다.
-/// [optional]이면 비워 둘 수 있다(금액 미정).
+/// [optional]이면 비워 둘 수 있다(금액 미정으로 저장되고 화면에는 0원으로 보인다).
 ///
 /// 디자인처럼 '원'을 숫자 바로 뒤에 붙이려고 입력란은 글자 폭만큼만 두고 밑줄은 줄 전체에 직접 그린다.
 /// (InputDecoration의 suffix는 초점이 있을 때만 나타나는데, LabeledField 안에서 나타났다 사라지면
@@ -158,7 +158,6 @@ class _WonAmountFieldState extends State<WonAmountField> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final errorText = widget.errorText;
-    final helper = widget.optional ? '비워 두면 금액 미정으로 저장돼요.' : null;
     final number = theme.textTheme.headlineMedium?.copyWith(fontSize: 36);
     final (lineColor, lineWidth) = errorText != null
         ? (scheme.error, _focus.hasFocus ? 2.0 : 1.0)
@@ -218,7 +217,7 @@ class _WonAmountFieldState extends State<WonAmountField> {
                             disabledBorder: InputBorder.none,
                             errorBorder: InputBorder.none,
                             focusedErrorBorder: InputBorder.none,
-                            hintText: widget.optional ? '금액 미정' : '0',
+                            hintText: '0',
                             hintStyle: number?.copyWith(
                               color: context.appColors.textMuted,
                             ),
@@ -247,9 +246,7 @@ class _WonAmountFieldState extends State<WonAmountField> {
             Text(
               errorText,
               style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
-            )
-          else if (helper != null)
-            Text(keepAll(helper), style: theme.textTheme.bodySmall),
+            ),
         ],
       ),
     );

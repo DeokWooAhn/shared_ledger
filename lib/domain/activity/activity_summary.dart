@@ -223,11 +223,12 @@ String _methodLabel(PaymentKind? kind) =>
 
 String _quoted(String text) => "'${text.trim()}'";
 
-String _amount(int? amount) => amount == null ? '금액 미정' : won(amount);
+// 금액 미정(null)은 0원으로 적는다(2026-12-15).
+String _amount(int? amount) => won(amount ?? 0);
 
-// 예: '금액 12,000원 → 15,000원', '금액 미정 → 210,000원'
+// 예: '금액 12,000원 → 15,000원', '금액 0원 → 210,000원'
 String _amountChange(int? from, int? to) =>
-    '금액 ${from == null ? '미정' : won(from)} → ${to == null ? '미정' : won(to)}';
+    '금액 ${_amount(from)} → ${_amount(to)}';
 
 String _renamed(String? from, String to) =>
     from == null || from.trim() == to.trim()

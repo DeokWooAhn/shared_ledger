@@ -69,10 +69,7 @@ class EditConflictDialog extends ConsumerWidget {
         final slot? => memberIn(members, slot).name,
         null => draft.memberId,
       },
-      EntryField.amount => switch (draft.amount) {
-        final amount? => won(amount),
-        null => '금액 미정',
-      },
+      EntryField.amount => won(draft.amount ?? 0),
       EntryField.title => draft.title.isEmpty ? '없음' : draft.title,
       EntryField.category =>
         categories.where((c) => c.id == draft.categoryId).firstOrNull?.name ??

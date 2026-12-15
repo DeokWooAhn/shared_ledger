@@ -275,14 +275,9 @@ class _TrashRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  amount == null ? '금액 미정' : won(amount),
+                  won(amount ?? 0),
                   style: theme.textTheme.bodyMedium
-                      ?.copyWith(
-                        fontWeight: amount == null
-                            ? FontWeight.w500
-                            : FontWeight.w700,
-                        color: amount == null ? colors.textMuted : null,
-                      )
+                      ?.copyWith(fontWeight: FontWeight.w700)
                       .tabularFigures,
                 ),
               ],
@@ -338,7 +333,7 @@ class _PurgeDialog extends StatelessWidget {
         spacing: 8,
         children: [
           Text(
-            [title, amount == null ? '금액 미정' : won(amount)].join(' · '),
+            [title, won(amount ?? 0)].join(' · '),
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),
