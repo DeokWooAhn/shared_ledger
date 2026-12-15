@@ -11,6 +11,7 @@ import 'calendar_colors.dart';
 /// 날짜를 고르는 시트를 띄우고 고른 날을 돌려준다. 고르지 않고 닫으면 null.
 ///
 /// [initial]이 고른 날로 보이는 달에서 열고, [first]부터 [last]까지의 날만 누를 수 있다(시각은 보지 않는다).
+/// [ledgerMonth]를 주면 [first]·[last] 대신 그달 가계부의 기간을 지켜봐서, 연 동안 한 달 나누기가 바뀌면 고를 수 있는 날도 바뀐다.
 /// [today]는 오늘 표시, [title]은 시트 제목(예: '받은 날')이다. 일요일·공휴일은 내역 달력처럼 빨갛다.
 /// 공휴일 이름은 화면에 적지 않고 화면 읽기 도구만 칸마다 읽는다(2026-12-14).
 Future<DateTime?> showDatePickSheet(
@@ -20,6 +21,7 @@ Future<DateTime?> showDatePickSheet(
   required DateTime last,
   required DateTime today,
   required String title,
+  YearMonth? ledgerMonth,
 }) => showModalBottomSheet<DateTime>(
   context: context,
   showDragHandle: true,
@@ -31,6 +33,7 @@ Future<DateTime?> showDatePickSheet(
     last: _dateOnly(last),
     today: _dateOnly(today),
     title: title,
+    ledgerMonth: ledgerMonth,
   ),
 );
 
@@ -46,6 +49,7 @@ class _DatePickSheet extends ConsumerStatefulWidget {
     required this.last,
     required this.today,
     required this.title,
+    required this.ledgerMonth,
   });
 
   final DateTime initial;
@@ -53,6 +57,7 @@ class _DatePickSheet extends ConsumerStatefulWidget {
   final DateTime last;
   final DateTime today;
   final String title;
+  final YearMonth? ledgerMonth;
 
   @override
   ConsumerState<_DatePickSheet> createState() => _DatePickSheetState();
@@ -61,17 +66,19 @@ class _DatePickSheet extends ConsumerStatefulWidget {
 class _DatePickSheetState extends ConsumerState<_DatePickSheet> {
   late YearMonth _month = YearMonth.of(widget.initial);
 
-  bool _inRange(DateTime date) =>
-      !date.isBefore(widget.first) && !date.isAfter(widget.last);
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final month = _month;
     final holidays =
         ref.watch(holidaysOfYearProvider(month.year)).value ?? const Holidays();
-    final canGoBack = month.compareTo(YearMonth.of(widget.first)) > 0;
-    final canGoForward = month.compareTo(YearMonth.of(widget.last)) < 0;
+    final (:first, :last) = switch (widget.ledgerMonth) {
+      final ledgerMonth? => ref.watch(ledgerPeriodProvider(ledgerMonth)),
+      null => (first: widget.first, last: widget.last),
+    };
+    bool inRange(DateTime date) => !date.isBefore(first) && !date.isAfter(last);
+    final canGoBack = month.compareTo(YearMonth.of(first)) > 0;
+    final canGoForward = month.compareTo(YearMonth.of(last)) < 0;
     // 일요일이 첫 칸이다. DateTime.weekday는 월요일이 1, 일요일이 7이다.
     final leading = DateTime(month.year, month.month).weekday % 7;
     final length = DateTime(month.year, month.month + 1, 0).day;
@@ -161,7 +168,7 @@ class _DatePickSheetState extends ConsumerState<_DatePickSheet> {
                                 today:
                                     widget.today ==
                                     DateTime(month.year, month.month, day),
-                                enabled: _inRange(
+                                enabled: inRange(
                                   DateTime(month.year, month.month, day),
                                 ),
                               ),

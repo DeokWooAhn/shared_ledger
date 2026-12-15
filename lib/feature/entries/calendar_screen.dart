@@ -94,6 +94,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   @override
   void dispose() {
+    _stopWaitingToday();
     _pages.dispose();
     _shownMonth.dispose();
     super.dispose();
@@ -118,28 +119,34 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   void _pick(DateTime day) => setState(() => _picked = day);
 
+  // '오늘'을 누른 뒤 공휴일을 기다리는 중이면 그 구독. 사용자가 그사이 달을 직접 옮기면 끊는다.
+  ProviderSubscription<bool>? _waitingToday;
+
+  void _stopWaitingToday() {
+    _waitingToday?.close();
+    _waitingToday = null;
+  }
+
   // 앱을 켜 둔 채 날짜가 바뀌었을 수 있어서, 오늘과 같은 시각으로 이번 달을 다시 정한 뒤 그달로 간다.
-  // 월급날 기준인데 공휴일을 아직 받지 못했으면 받은 뒤의 이번 달로 간다(받기 전 값은 하루 어긋날 수 있다).
-  // 오래 걸리면 기다리지 않고 지금 값으로 간다.
-  Future<void> _goToday() async {
+  // 월급날 기준인데 공휴일을 아직 받지 못했으면 지금 값으로 먼저 가고, 받은 뒤 이번 달이 달라졌으면 그달로 한 번 더 간다
+  // (받기 전 값은 하루 어긋날 수 있다). 그사이 달을 직접 옮겼으면 그 달에 둔다.
+  void _goToday() {
     ref
       ..invalidate(todayHolidaysProvider)
       ..invalidate(thisLedgerMonthProvider);
-    final today = _today;
-    _pick(today);
-    if (!ref.read(todayHolidaysReadyProvider)) {
-      final ready = Completer<void>();
-      final listening = ref.listenManual(todayHolidaysReadyProvider, (_, r) {
-        if (r && !ready.isCompleted) ready.complete();
-      });
-      await ready.future.timeout(const Duration(seconds: 3), onTimeout: () {});
-      listening.close();
-      if (!mounted) return;
-    }
+    _pick(_today);
+    _stopWaitingToday();
     unawaited(_showMonth(ref.read(thisLedgerMonthProvider)));
+    if (ref.read(todayHolidaysReadyProvider)) return;
+    _waitingToday = ref.listenManual(todayHolidaysReadyProvider, (_, ready) {
+      if (!ready) return;
+      _stopWaitingToday();
+      if (mounted) unawaited(_showMonth(ref.read(thisLedgerMonthProvider)));
+    });
   }
 
   Future<void> _pickMonth() async {
+    _stopWaitingToday();
     final picked = await showMonthPicker(
       context,
       selected: _shownMonth.value,
@@ -159,6 +166,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final page = _pages.page?.round();
     if (_jumping || notification.depth != 0 || page == null) return false;
     final month = _monthOfPage(page);
+    // '오늘'로 간 달이 아닌 곳에 멈췄으면 사용자가 직접 옮긴 것이라 공휴일을 받아도 따라가지 않는다.
+    if (month != ref.read(thisLedgerMonthProvider)) _stopWaitingToday();
     if (month != ref.read(selectedMonthProvider)) {
       ref.read(selectedMonthProvider.notifier).select(month);
     }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -602,6 +604,75 @@ void main() {
   });
 
   group('달 옮기기', () {
+    // 시작일 16일 가계부. 오늘(10/15)은 공휴일을 받기 전에는 10월이고, 10/16 테스트 휴일을 받으면 11월 기간이
+    // 10/15로 앞당겨져 11월이다. [arrive]가 끝나야 공휴일을 받는다.
+    Future<void> openPaydayCalendar(WidgetTester tester, Future<void> arrive) =>
+        openCalendar(
+          tester,
+          // 달 목록이 있는 가계부다(없으면 공휴일을 받은 뒤 목록을 모으며 보던 달이 바뀔 수 있다).
+          ledger: Ledger(
+            id: 'l1',
+            name: '우리 가계부',
+            ownerUid: 'me',
+            monthStartDay: 16,
+            months: {
+              const YearMonth(2026, 9),
+              october,
+              const YearMonth(2026, 11),
+              const YearMonth(2026, 12),
+            },
+          ),
+          holidays: FakeHolidaysRepository({
+            2026: const Holidays({'2026-10-16': '테스트 휴일'}),
+          })..holdWatch = arrive,
+        );
+
+    Future<void> flingTo(WidgetTester tester, double dx) async {
+      await tester.fling(
+        find.byKey(const Key('calendar-swipe')),
+        Offset(dx, 0),
+        800,
+      );
+      await settleRoute(tester);
+    }
+
+    testWidgets('공휴일을 받기 전에 오늘을 누르면 지금 이번 달로 갔다가, 받은 뒤 바뀐 이번 달로 다시 간다', (
+      tester,
+    ) async {
+      final arrive = Completer<void>();
+      await openPaydayCalendar(tester, arrive.future);
+      await flingTo(tester, -300);
+      await flingTo(tester, -300);
+      expect(calendarTitle(tester), '12월');
+
+      await tester.tap(find.byKey(const Key('calendar-today')));
+      await settleRoute(tester);
+      expect(calendarTitle(tester), '10월');
+
+      arrive.complete();
+      await settleRoute(tester);
+      expect(calendarTitle(tester), '11월');
+      expect(dayTitle(tester), '10월 15일 목요일');
+    });
+
+    testWidgets('오늘을 누른 뒤 공휴일을 기다리는 사이 달을 직접 옮기면, 받은 뒤에도 그 달에 둔다', (
+      tester,
+    ) async {
+      final arrive = Completer<void>();
+      await openPaydayCalendar(tester, arrive.future);
+      await flingTo(tester, -300);
+      await flingTo(tester, -300);
+
+      await tester.tap(find.byKey(const Key('calendar-today')));
+      await settleRoute(tester);
+      await flingTo(tester, 300);
+      expect(calendarTitle(tester), '9월');
+
+      arrive.complete();
+      await settleRoute(tester);
+      expect(calendarTitle(tester), '9월');
+    });
+
     testWidgets('달력을 왼쪽으로 밀면 다음 달 1일을 고르고, 오늘을 누르면 이번 달 오늘로 돌아온다', (
       tester,
     ) async {

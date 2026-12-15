@@ -219,6 +219,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       last: last,
       today: today,
       title: entryDateLabel(state.kind),
+      // 연 동안 다른 기기에서 한 달 나누기를 바꾸면 고를 수 있는 날도 그 기간으로 바뀐다.
+      ledgerMonth: widget.args.month,
     );
     if (picked == null || !mounted) return;
     ref

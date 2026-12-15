@@ -312,6 +312,35 @@ void main() {
       expect(inForm(find.text('2026년 9월 25일')), findsOneWidget);
     });
 
+    testWidgets('날짜 시트를 연 동안 한 달 나누기가 바뀌면 고를 수 있는 날도 새 기간으로 바뀐다', (
+      tester,
+    ) async {
+      final ledgers = await pumpWith(tester, paydayLedger);
+      await openTab(tester, HomeTab.entries);
+      await tester.tap(find.byKey(const Key('add-entry')));
+      await settleRoute(tester);
+      await chooseEntryKind(tester, EntryKind.extra);
+      final date = inForm(find.byKey(const Key('entry-date')));
+      await tester.scrollUntilVisible(
+        date,
+        200,
+        scrollable: inForm(find.byType(Scrollable)).first,
+      );
+      await tester.ensureVisible(date);
+      await settle(tester);
+      await tester.tap(date);
+      await settle(tester);
+      expect(canPick(tester, 'date-pick-2026-10-22'), isTrue);
+
+      // 다른 기기에서 시작일을 20일로 바꿨다. 10월 가계부는 10/19(월)에 끝난다.
+      await ledgers.setMonthStartDay(ledgerId: 'l1', startDay: 20, uid: 'me');
+      await settle(tester);
+
+      expect(canPick(tester, 'date-pick-2026-10-19'), isTrue);
+      expect(canPick(tester, 'date-pick-2026-10-20'), isFalse);
+      expect(canPick(tester, 'date-pick-2026-10-22'), isFalse);
+    });
+
     testWidgets('달력은 그달 기간의 날을 그리고, 달이 바뀌는 날에 달을 적는다', (tester) async {
       final entries = FakeEntriesRepository({
         october: MonthLedger(
