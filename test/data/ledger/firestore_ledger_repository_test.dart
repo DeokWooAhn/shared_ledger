@@ -177,6 +177,55 @@ void main() {
     );
   });
 
+  group('한 달의 시작일(monthStartDay)', () {
+    test('달력대로(1)면 새 문서에 쓰지 않고, 월급날부터(2~28)면 그 날을 쓴다', () {
+      final calendar = newLedgerData(
+        name: '우리 가계부',
+        ownerUid: 'me',
+        firstMonth: const YearMonth(2026, 12),
+      );
+      expect(calendar.containsKey('monthStartDay'), isFalse);
+
+      final payday = newLedgerData(
+        name: '우리 가계부',
+        ownerUid: 'me',
+        firstMonth: const YearMonth(2026, 12),
+        monthStartDay: 25,
+      );
+      expect(payday['monthStartDay'], 25);
+    });
+
+    test('없거나 1~28 밖이거나 숫자가 아니면 달력대로(1)로 읽는다', () {
+      int read(Object? value) => ledgerFromFirestore('l1', {
+        'name': '우리 가계부',
+        'ownerUid': 'me',
+        'monthStartDay': value,
+      }).monthStartDay;
+
+      expect(read(25), 25);
+      expect(read(2), 2);
+      expect(read(28), 28);
+      expect(read(null), 1);
+      expect(read(0), 1);
+      expect(read(29), 1);
+      expect(read('25'), 1);
+      expect(read(25.5), 1);
+      expect(ledgerFromFirestore('l2', {'name': '우리 가계부'}).monthStartDay, 1);
+    });
+
+    test('바꿀 때는 규칙(ownerManages)이 받는 시작일과 고친 시간만 쓰고, 달력대로로 돌리면 필드를 지운다', () {
+      final payday = ledgerMonthStartDayUpdate(25);
+      expect(payday.keys.toSet(), {'monthStartDay', 'updatedAt'});
+      expect(payday['monthStartDay'], 25);
+      expect(payday['updatedAt'], FieldValue.serverTimestamp());
+
+      expect(
+        ledgerMonthStartDayUpdate(1)['monthStartDay'],
+        FieldValue.delete(),
+      );
+    });
+  });
+
   test('가계부 이름을 바꿀 때는 규칙(ownerManages)이 받는 이름과 고친 시간만 쓴다', () {
     final update = ledgerRenameUpdate(' 하늘바다 가계부 ');
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import '../model/entry_edit.dart';
 import '../model/expense_template.dart';
 import '../model/holidays.dart';
+import '../model/ledger.dart';
 import '../model/ledger_entries.dart';
 import '../model/month_ledger.dart';
 import '../model/trashed_entry.dart';
@@ -25,6 +26,17 @@ class EntryWriteException implements Exception {
   String toString() => 'EntryWriteException($reason)';
 }
 
+/// 반복 설정으로 채우는 사이 관리자가 가계부의 한 달의 시작일을 바꿨다([EntriesRepository.fillPlanned]).
+/// 아무것도 쓰지 않았다. [startDay]는 채우기 트랜잭션이 읽은 서버의 지금 시작일이다.
+class MonthStartDayChangedException implements Exception {
+  const MonthStartDayChangedException(this.startDay);
+
+  final int startDay;
+
+  @override
+  String toString() => 'MonthStartDayChangedException($startDay)';
+}
+
 /// 서버가 받지 않은 새 항목. 기다리지 않고 기기 캐시에 넣었던 것이라 목록에서 다시 빠진다.
 /// 어느 항목인지 알릴 수 있게 [title](카드 지출은 빈 문자열)과 [amount]를 같이 담는다.
 typedef RejectedEntry = ({
@@ -40,7 +52,7 @@ typedef RejectedEntry = ({
 /// 오프라인에서는 보기와 새 항목 추가만 된다(docs/plan.md). 고치기·휴지통은 서버에 바로 닿아야 해서,
 /// 연결이 없으면 [EntryWriteException]([EntryWriteFailure.offline])으로 실패한다.
 ///
-/// 쓸 때마다 변경 기록(`activity`)을 같은 일괄 쓰기·트랜잭션으로 남긴다. 반복 설정으로 채우기([fillPlanned])와
+/// 쓸 때마다 변경 기록(`activity`)을 같은 일괄 쓰기·트랜잭션으로 남긴다. 반복 설정으로 채우기([fillPlanned]),
 /// 예정일 자동 완료([autoSettle])는 남기지 않는다.
 abstract interface class EntriesRepository {
   /// [month] 한 달의 항목. 휴지통에 넣은 항목은 목록에서 빼고 [MonthLedger.trashed]에 따로 모은다.
@@ -126,7 +138,10 @@ abstract interface class EntriesRepository {
   /// 온라인에서만 되고, 연결이 없으면 [EntryWriteException]([EntryWriteFailure.offline])으로 실패한다.
   /// [recordMonth]면 가계부의 항목 있는 달 목록에 그달을 같은 트랜잭션으로 더한다. 반복 설정이 없거나 다 있어도 더해서,
   /// 달력에서 그달 가계부를 새로 만들 때도 쓴다.
-  /// 그달 예정일은 [holidays]를 보고 정한다(빨간 날이면 앞당긴다, [dueDateIn]).
+  /// 그달 예정일은 [holidays]와 가계부의 한 달의 시작일 [startDay]로 정한 기간 안에서 정한다(쉬는 날이면 반복 설정의
+  /// 쉬는 날 처리대로 옮긴다, [dueDateIn]). 같은 트랜잭션에서 가계부를 읽어, 그사이 관리자가 시작일을 바꿔 [startDay]와
+  /// 다르면 아무것도 쓰지 않고 [MonthStartDayChangedException](서버의 지금 시작일)을 던진다. 옛 기준 예정일로 새 항목을
+  /// 만들지 않게 하려는 것이다(시작일 바꾸기는 이미 끝나 다시 정해 주지 않는다).
   Future<int> fillPlanned({
     required String ledgerId,
     required YearMonth month,
@@ -134,6 +149,7 @@ abstract interface class EntriesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+    int startDay = ledgerCalendarStartDay,
   });
 
   /// [month]의 [targets](고정 지출·고정 수입)를 예정일이 되어 저절로 완료하고, 완료한 개수를 돌려준다(2026-12-11).

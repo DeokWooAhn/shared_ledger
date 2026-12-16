@@ -5,6 +5,7 @@ import '../../domain/model/activity.dart';
 import '../../domain/model/entry_edit.dart';
 import '../../domain/model/expense_template.dart';
 import '../../domain/model/holidays.dart';
+import '../../domain/model/ledger.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../domain/model/month_ledger.dart';
 import '../../domain/model/trashed_entry.dart';
@@ -99,20 +100,11 @@ class FirestoreEntriesRepository implements EntriesRepository {
   DocumentReference<Map<String, dynamic>> _ledger(String ledgerId) =>
       _firestore.collection('ledgers').doc(ledgerId);
 
-  DocumentReference<Map<String, dynamic>> _month(
-    String ledgerId,
-    YearMonth month,
-  ) => _firestore
-      .collection('ledgers')
-      .doc(ledgerId)
-      .collection('months')
-      .doc(month.id);
-
   CollectionReference<Map<String, dynamic>> _entries(
     String ledgerId,
     YearMonth month,
     EntryKind kind,
-  ) => _month(ledgerId, month).collection(entryCollection(kind));
+  ) => entriesCollectionOf(_ledger(ledgerId), month, kind);
 
   @override
   Stream<MonthLedger> watchMonth(String ledgerId, YearMonth month) {
@@ -325,6 +317,7 @@ class FirestoreEntriesRepository implements EntriesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+    int startDay = ledgerCalendarStartDay,
   }) async {
     if (templates.isEmpty && !recordMonth) return 0;
     try {
@@ -332,6 +325,13 @@ class FirestoreEntriesRepository implements EntriesRepository {
         transaction,
       ) async {
         // 트랜잭션은 읽기를 모두 마친 뒤에 써야 한다.
+        // 그사이 관리자가 시작일을 바꿨으면 옛 기준 예정일로 만들지 않게 쓰지 않고 알린다(시작일 바꾸기는 이미 끝나
+        // 이 항목들을 다시 정해 주지 않는다). 가계부가 없으면 지금처럼 둔다(쓰기는 규칙이 막는다).
+        final ledger = (await transaction.get(_ledger(ledgerId))).data();
+        if (ledger != null) {
+          final current = ledgerFromFirestore(ledgerId, ledger).monthStartDay;
+          if (current != startDay) throw MonthStartDayChangedException(current);
+        }
         final missing =
             <(ExpenseTemplate, DocumentReference<Map<String, dynamic>>)>[];
         for (final template in templates) {
@@ -354,7 +354,7 @@ class FirestoreEntriesRepository implements EntriesRepository {
           transaction.set(
             doc,
             newEntryData(
-              template.draftFor(month, holidays: holidays),
+              template.draftFor(month, holidays: holidays, startDay: startDay),
               uid: uid,
             ),
           );
@@ -501,6 +501,15 @@ class FirestoreEntriesRepository implements EntriesRepository {
   static const _onlineTimeout = Duration(seconds: 10);
 }
 
+/// [ledger] 가계부 문서 아래 [month]의 [kind] 항목 컬렉션(`ledgers/{id}/months/{달}/{종류}`).
+/// 가계부 시작일을 바꾸며 예정일을 같은 트랜잭션에서 다시 정하는 가계부 저장소도 쓴다.
+CollectionReference<Map<String, dynamic>> entriesCollectionOf(
+  DocumentReference<Map<String, dynamic>> ledger,
+  YearMonth month,
+  EntryKind kind,
+) =>
+    ledger.collection('months').doc(month.id).collection(entryCollection(kind));
+
 /// [kind] 항목의 Firestore 컬렉션 이름.
 String entryCollection(EntryKind kind) => switch (kind) {
   EntryKind.income => 'incomes',
@@ -566,6 +575,15 @@ Map<Object, Object> autoSettleUpdate(
   'updatedBy': uid,
   'updatedAt': FieldValue.serverTimestamp(),
 };
+
+/// 한 달의 시작일을 바꿔 고정 지출·고정 수입의 예정일을 [dueOn]으로 다시 정할 때 쓰는 값(2026-12-15).
+/// 예정일과 고친 사람·시간만 바꾼다(규칙의 updatedNow). 변경 기록은 남기지 않는다.
+Map<Object, Object> redateFixedUpdate(DateTime dueOn, {required String uid}) =>
+    {
+      'dueOn': entryDateToFirestore(dueOn),
+      'updatedBy': uid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
 
 /// 휴지통에서 꺼낼 때 쓰는 값. `deletedAt`을 null로 쓰지 않고 필드를 지운다. 자동으로 지울 때(`purgeAt`)도 지운다.
 Map<Object, Object> restoreEntryUpdate({required String uid}) => {

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
+import 'package:shared_ledger/domain/model/holidays.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
@@ -71,6 +74,48 @@ Future<void> loaded(ProviderContainer container) async {
 }
 
 void main() {
+  group('월급날 기준 가계부의 채울 것', () {
+    const december = YearMonth(2026, 12);
+    const january = YearMonth(2027, 1);
+
+    test('공휴일을 받기 전에는 채울 것을 정하지 않고, 받은 뒤 진짜 이번 달을 채울 것으로 낸다', () async {
+      // 12/25가 공휴일이라 1월 가계부가 12/24(오늘)에 시작한다. 공휴일을 받기 전에는 12월로 보인다.
+      final arrive = Completer<void>();
+      final container = createContainer(
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([
+          Ledger(
+            id: 'l1',
+            name: '우리 가계부',
+            ownerUid: 'me',
+            months: {december, january},
+            monthStartDay: 25,
+          ),
+        ]),
+        templates: FakeTemplatesRepository(const [insurance]),
+        holidays: FakeHolidaysRepository({
+          2026: const Holidays({'2026-12-25': '테스트 휴일'}),
+        })..holdWatch = arrive.future,
+        now: DateTime(2026, 12, 24, 9),
+      );
+      await loadSignedInUser(container);
+      container.listen(myLedgersProvider, (_, _) {});
+      await container.read(myLedgersProvider.future);
+      listenAll(container);
+      await loaded(container);
+
+      expect(container.read(selectedMonthProvider), december);
+      expect(container.read(plannedFillProvider), isNull);
+
+      arrive.complete();
+      await pumpEventQueue();
+      await loaded(container);
+
+      expect(container.read(selectedMonthProvider), january);
+      expect(container.read(plannedFillProvider)?.month, january);
+    });
+  });
+
   group('채울 것(plannedFillProvider)', () {
     test('이번 달에 아직 없는 고정 지출을 채울 것으로 낸다', () async {
       final container = await ready();
@@ -195,6 +240,36 @@ void main() {
   });
 
   group('채우기(MonthFillNotifier)', () {
+    test('채우는 사이 시작일이 바뀌었다 되돌아와 쓰지 못했으면 지금 채울 것으로 다시 채운다', () async {
+      // 서버는 첫 채우기 때 25(다른 기기에서 바꿈), 다시 채울 때는 다시 1이다. 기기는 그사이 계속 1을 본다.
+      final entries = FakeEntriesRepository()..nextStartDays.addAll([25, 1]);
+      final container = await ready(entries: entries);
+      final states = recordStates(container, monthFillNotifierProvider);
+      final fill = container.read(plannedFillProvider)!;
+
+      await container.read(monthFillNotifierProvider.notifier).fill(fill);
+      await pumpEventQueue();
+
+      expect(states, [true, false]);
+      expect(entries.staleFillStartDays, [1]);
+      expect(entries.filled.single.templateIds, ['rent', 'insurance']);
+      expect(container.read(plannedFillProvider), isNull);
+    });
+
+    test('기기가 아직 바뀐 시작일을 받지 못했으면 같은 요청을 한 번만 다시 해 보고 멈춘다', () async {
+      final entries = FakeEntriesRepository()..currentStartDay = 25;
+      final container = await ready(entries: entries);
+      final states = recordStates(container, monthFillNotifierProvider);
+      final fill = container.read(plannedFillProvider)!;
+
+      await container.read(monthFillNotifierProvider.notifier).fill(fill);
+      await pumpEventQueue();
+
+      expect(states, [true, false]);
+      expect(entries.staleFillStartDays, [1, 1]);
+      expect(entries.filled, isEmpty);
+    });
+
     test('빠진 반복 설정으로 그달 고정 지출을 만들고, 다 채우면 채울 것이 없어진다', () async {
       final entries = FakeEntriesRepository();
       final container = await ready(entries: entries);
@@ -209,7 +284,8 @@ void main() {
       expect(entries.filled.single.templateIds, ['rent', 'insurance']);
       final planned = entries.monthOf(october).plannedExpenses;
       expect(planned.map((e) => e.id), ['rent', 'insurance']);
-      expect(planned.first.dueOn, DateTime(2026, 10, 31));
+      // 매달 말일(10/31)이 토요일이라 그 전 영업일인 금요일로 당긴다.
+      expect(planned.first.dueOn, DateTime(2026, 10, 30));
       expect(planned.first.isPaid, isFalse);
       expect(container.read(plannedFillProvider), isNull);
     });

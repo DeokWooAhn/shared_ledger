@@ -94,6 +94,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   @override
   void dispose() {
+    _stopWaitingToday();
     _pages.dispose();
     _shownMonth.dispose();
     super.dispose();
@@ -104,29 +105,52 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return DateTime(now.year, now.month, now.day);
   }
 
-  // 이번 달이면 오늘, 다른 달이면 1일이 처음 고른 날이다.
+  // 이번 달이면 오늘, 다른 달이면 그달 기간의 첫날(달력대로면 1일)이 처음 고른 날이다.
+  // 고른 날이 그달 기간 안이면 그날이다.
   DateTime _selectedDay(YearMonth month) {
+    final period = ref.read(ledgerPeriodProvider(month));
+    bool inPeriod(DateTime day) =>
+        !day.isBefore(period.first) && !day.isAfter(period.last);
     final picked = _picked;
-    if (picked != null && YearMonth.of(picked) == month) return picked;
+    if (picked != null && inPeriod(picked)) return picked;
     final today = _today;
-    return YearMonth.of(today) == month
-        ? today
-        : DateTime(month.year, month.month);
+    return inPeriod(today) ? today : period.first;
   }
 
   void _pick(DateTime day) => setState(() => _picked = day);
 
+  // '오늘'을 누른 뒤 공휴일을 기다리는 중이면 그 구독. 사용자가 그사이 달을 직접 옮기면 끊는다.
+  ProviderSubscription<bool>? _waitingToday;
+
+  void _stopWaitingToday() {
+    _waitingToday?.close();
+    _waitingToday = null;
+  }
+
+  // 앱을 켜 둔 채 날짜가 바뀌었을 수 있어서, 오늘과 같은 시각으로 이번 달을 다시 정한 뒤 그달로 간다.
+  // 월급날 기준인데 공휴일을 아직 받지 못했으면 지금 값으로 먼저 가고, 받은 뒤 이번 달이 달라졌으면 그달로 한 번 더 간다
+  // (받기 전 값은 하루 어긋날 수 있다). 그사이 달을 직접 옮겼으면 그 달에 둔다.
   void _goToday() {
-    final today = _today;
-    _pick(today);
-    unawaited(_showMonth(YearMonth.of(today)));
+    ref
+      ..invalidate(todayHolidaysProvider)
+      ..invalidate(thisLedgerMonthProvider);
+    _pick(_today);
+    _stopWaitingToday();
+    unawaited(_showMonth(ref.read(thisLedgerMonthProvider)));
+    if (ref.read(todayHolidaysReadyProvider)) return;
+    _waitingToday = ref.listenManual(todayHolidaysReadyProvider, (_, ready) {
+      if (!ready) return;
+      _stopWaitingToday();
+      if (mounted) unawaited(_showMonth(ref.read(thisLedgerMonthProvider)));
+    });
   }
 
   Future<void> _pickMonth() async {
+    _stopWaitingToday();
     final picked = await showMonthPicker(
       context,
       selected: _shownMonth.value,
-      current: YearMonth.of(_today),
+      current: ref.read(thisLedgerMonthProvider),
     );
     if (picked != null && mounted) unawaited(_showMonth(picked));
   }
@@ -137,23 +161,51 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (page != null) _shownMonth.value = _monthOfPage(page);
   }
 
+  // 손가락으로 판을 미는 중인지(놓은 뒤 미끄러지는 동안도 든다). 그동안은 보는 달이 바뀌어도 판을 옮기지 않는다.
+  var _dragging = false;
+
+  // 손가락으로 판을 밀기 시작하면 '오늘'의 공휴일 대기를 끊는다(사용자가 직접 옮기는 중이다).
   // 판이 멈추면(손으로 밀었든 달 이름·오늘로 넘겼든) 그 달을 본다.
-  bool _settled(ScrollEndNotification notification) {
+  bool _settled(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (notification is ScrollStartNotification) {
+      if (notification.dragDetails != null) {
+        _dragging = true;
+        _stopWaitingToday();
+      }
+      return false;
+    }
+    if (notification is! ScrollEndNotification) return false;
+    _dragging = false;
     final page = _pages.page?.round();
-    if (_jumping || notification.depth != 0 || page == null) return false;
+    if (_jumping || page == null) return false;
     final month = _monthOfPage(page);
+    // '오늘'로 간 달이 아닌 곳에 멈췄으면 사용자가 직접 옮긴 것이라 공휴일을 받아도 따라가지 않는다.
+    if (month != ref.read(thisLedgerMonthProvider)) _stopWaitingToday();
     if (month != ref.read(selectedMonthProvider)) {
       ref.read(selectedMonthProvider.notifier).select(month);
     }
     return false;
   }
 
+  // 판이 밀려 가는 중인 쪽. 멈추면 null이다.
+  int? _heading;
+
+  bool get _pagesScrolling =>
+      _pages.hasClients && _pages.position.isScrollingNotifier.value;
+
+  // 마지막으로 시작한 이동의 번호. 앞 이동이 뒤 이동에 밀려 끝나도 뒤 이동의 [_heading]을 지우지 않게 한다.
+  var _moveId = 0;
+
   // 판을 [month]로 밀어 넘긴다. 보는 달은 판이 멈춘 뒤에 바뀐다([_settled]). 먼 달은 바로 옆 쪽으로 건너뛴 뒤
   // 한 쪽만 밀어서, 사이의 달을 지나며 그달 항목을 읽지 않는다. 움직임 줄이기를 켰으면 바로 간다.
+  // 다른 쪽으로 밀려 가는 중이면 그 이동을 이 이동으로 바꾼다(지나는 쪽이 [month]여도 멈추지 않고 간다).
   Future<void> _showMonth(YearMonth month) async {
     final current = _pages.hasClients ? _pages.page?.round() : null;
     final target = _pageOf(month);
-    if (current == null || current == target) return;
+    final heading = _heading;
+    if (current == null) return;
+    if (current == target && (heading == null || heading == target)) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       _pages.jumpToPage(target);
       return;
@@ -164,20 +216,36 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       _pages.jumpToPage(target > current ? target - 1 : target + 1);
       _jumping = false;
     }
-    await _pages.animateToPage(
-      target,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
+    final id = ++_moveId;
+    _heading = target;
+    try {
+      await _pages.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    } finally {
+      if (id == _moveId) _heading = null;
+    }
+  }
+
+  // 달 이름 옆 이전·다음 단추. 사용자가 직접 옮기는 것이라 '오늘'의 공휴일 대기를 끊는다.
+  void _step(YearMonth month) {
+    _stopWaitingToday();
+    unawaited(_showMonth(month));
   }
 
   @override
   Widget build(BuildContext context) {
     final month = ref.watch(selectedMonthProvider);
-    ref.listen(
-      selectedMonthProvider,
-      (_, month) => unawaited(_showMonth(month)),
-    );
+    // 손으로 미는 중에 보는 달이 바뀌면(공휴일을 받아 이번 달을 따라간 경우) 판을 빼앗지 않는다.
+    // 놓아서 멈추면 [_settled]가 멈춘 달을 본다.
+    // 미는 도중 화면 폭이 바뀌어 판이 다시 만들어지면 멈춤 알림 없이 끝나서, 판이 실제로 움직이는 중인지도 본다.
+    ref.listen(selectedMonthProvider, (_, month) {
+      if (_dragging && _pagesScrolling) return;
+      _dragging = false;
+      unawaited(_showMonth(month));
+    });
     ref.listen(entriesNotifierProvider.select((s) => s.failure), (_, failure) {
       if (failure == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -196,7 +264,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ),
       _ => null,
     };
-    final calendar = CalendarMonth.of(loaded?.$1 ?? const MonthLedger(), month);
+    final calendar = CalendarMonth.of(
+      loaded?.$1 ?? const MonthLedger(),
+      month,
+      period: ref.watch(ledgerPeriodProvider(month)),
+    );
+    final current = ref.watch(thisLedgerMonthProvider);
     final selected = _selectedDay(month);
     final Widget body = ledger.hasError || paymentMethods.hasError
         ? const _CalendarFailed()
@@ -215,8 +288,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             panel: loaded == null
                 ? const _CalendarLoading()
                 : _DayPanel(
-                    key: ValueKey('calendar-panel-${selected.day}'),
-                    day: calendar.dayOf(selected.day),
+                    key: ValueKey(
+                      'calendar-panel-${selected.month}-${selected.day}',
+                    ),
+                    day: calendar.dayOn(selected),
                     month: month,
                     methods: {
                       for (final method in loaded.$2) method.id: method,
@@ -237,9 +312,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 valueListenable: _shownMonth,
                 builder: (context, shown, _) => _CalendarTopBar(
                   month: shown,
-                  current: YearMonth.of(_today),
-                  onPrevious: () => unawaited(_showMonth(shown.previous)),
-                  onNext: () => unawaited(_showMonth(shown.next)),
+                  current: current,
+                  onPrevious: () => _step(shown.previous),
+                  onNext: () => _step(shown.next),
                   onPickMonth: _pickMonth,
                   today: _today,
                   onToday: _goToday,
@@ -419,8 +494,8 @@ class _CalendarCard extends StatelessWidget {
 
   final PageController pages;
 
-  /// 판이 멈췄을 때. 멈춘 달을 보게 한다.
-  final NotificationListenerCallback<ScrollEndNotification> onSettled;
+  /// 판이 움직이기 시작하거나 멈췄을 때. 멈추면 멈춘 달을 보게 한다.
+  final NotificationListenerCallback<ScrollNotification> onSettled;
 
   /// 보고 있는 달의 날짜 없는 항목 수.
   final int undated;
@@ -461,7 +536,7 @@ class _CalendarCard extends StatelessWidget {
             // 판은 카드 폭 끝까지 밀리고, 날짜 칸의 여백은 쪽마다 둔다.
             SizedBox(
               height: calendarWeekMinHeight * 6,
-              child: NotificationListener<ScrollEndNotification>(
+              child: NotificationListener<ScrollNotification>(
                 onNotification: onSettled,
                 // 앞뒤 달 쪽을 미리 만들어 두어(그달 항목 구독도 같이) 미는 동안 옆 달 금액이 바로 보인다.
                 child: PageView.builder(
@@ -498,6 +573,8 @@ class _CalendarCard extends StatelessWidget {
 
 /// 한 달의 날짜 칸. 쪽마다 그달 항목과 그해 공휴일을 따로 읽어서, 판을 미는 동안 옆 달도 금액·공휴일이 보인다.
 /// 아직 받지 못했으면 날짜만(공휴일은 일요일만 빨갛게) 그린다.
+///
+/// 칸은 그달 가계부의 기간이다([ledgerPeriodProvider]). 월급날 기준이라 두 달에 걸치면 달이 바뀌는 날에 `12/1`처럼 달을 적는다.
 class _MonthGrid extends ConsumerWidget {
   const _MonthGrid({
     required this.month,
@@ -515,14 +592,18 @@ class _MonthGrid extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ledger =
         ref.watch(monthLedgerOfProvider(month)).value ?? const MonthLedger();
-    final holidays =
-        ref.watch(holidaysOfYearProvider(month.year)).value ?? const Holidays();
-    final calendar = CalendarMonth.of(ledger, month);
+    final period = ref.watch(ledgerPeriodProvider(month));
+    final holidays = Holidays.merge([
+      for (final year in {period.first.year, period.last.year})
+        ref.watch(holidaysOfYearProvider(year)).value ?? const Holidays(),
+    ]);
+    final calendar = CalendarMonth.of(ledger, month, period: period);
+    final dates = calendar.dates;
     // 일요일이 첫 칸이다. DateTime.weekday는 월요일이 1, 일요일이 7이다.
-    final leading = DateTime(month.year, month.month).weekday % 7;
-    final weeks = (leading + calendar.length + 6) ~/ 7;
-    final isSelectedMonth = YearMonth.of(selected) == month;
-    final isTodayMonth = YearMonth.of(today) == month;
+    final leading = period.first.weekday % 7;
+    final weeks = (leading + dates.length + 6) ~/ 7;
+    // 두 달에 걸친 기간(월급날 기준)이면 첫날과 달이 바뀌는 날에 달을 적는다. 첫날 '25'를 그달 25일로 읽지 않게 한다.
+    final spansMonths = period.first.month != period.last.month;
     return Column(
       children: [
         for (var week = 0; week < weeks; week++)
@@ -532,15 +613,18 @@ class _MonthGrid extends ConsumerWidget {
               children: [
                 for (var column = 0; column < 7; column++)
                   Expanded(
-                    child: switch (week * 7 + column - leading + 1) {
-                      final day when day >= 1 && day <= calendar.length =>
+                    child: switch (week * 7 + column - leading) {
+                      final index when index >= 0 && index < dates.length =>
                         _DayCell(
-                          key: ValueKey('calendar-day-$day'),
-                          day: calendar.dayOf(day),
-                          holiday: holidays.nameOf(calendar.dayOf(day).date),
-                          selected: isSelectedMonth && selected.day == day,
-                          today: isTodayMonth && today.day == day,
-                          onTap: () => onPick(calendar.dayOf(day).date),
+                          key: ValueKey(_dayKey(dates[index], month)),
+                          day: calendar.dayOn(dates[index]),
+                          holiday: holidays.nameOf(dates[index]),
+                          selected: selected == dates[index],
+                          today: today == dates[index],
+                          showMonth:
+                              spansMonths &&
+                              (index == 0 || dates[index].day == 1),
+                          onTap: () => onPick(dates[index]),
                         ),
                       _ => const SizedBox.shrink(),
                     },
@@ -553,6 +637,12 @@ class _MonthGrid extends ConsumerWidget {
   }
 }
 
+// 날짜 칸의 키. 그달 날은 'calendar-day-25'이고, 기간이 전달에 걸친 날은 'calendar-day-11-25'다.
+String _dayKey(DateTime date, YearMonth month) =>
+    date.year == month.year && date.month == month.month
+    ? 'calendar-day-${date.day}'
+    : 'calendar-day-${date.month}-${date.day}';
+
 /// 날짜 한 칸: 날짜 숫자, 들어온 돈·나간 돈, 예정 표시. 공휴일은 일요일처럼 빨간 숫자다.
 ///
 /// 칸은 주 높이를 다 채우고, 내용이 칸보다 크면(6주인 달에 금액·예정이 다 있는 날) 통째로 줄여 다 보여준다.
@@ -563,10 +653,14 @@ class _DayCell extends StatelessWidget {
     required this.selected,
     required this.today,
     required this.onTap,
+    this.showMonth = false,
     super.key,
   });
 
   final CalendarDay day;
+
+  /// 숫자에 달도 적는다(`11/25`, `12/1`). 두 달에 걸친 기간의 첫날과 달이 바뀌는 날이다.
+  final bool showMonth;
 
   /// 그날이 공휴일이면 그 이름.
   final String? holiday;
@@ -637,15 +731,20 @@ class _DayCell extends StatelessWidget {
                             ? Border.all(color: scheme.primary, width: 1.5)
                             : null,
                       ),
-                      child: Text(
-                        '${date.day}',
-                        textScaler: TextScaler.noScaling,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: selected || today
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: numberColor,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          showMonth
+                              ? '${date.month}/${date.day}'
+                              : '${date.day}',
+                          textScaler: TextScaler.noScaling,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: selected || today
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: numberColor,
+                          ),
                         ),
                       ),
                     ),
@@ -770,9 +869,11 @@ class _DayPanel extends ConsumerWidget {
     final months = ref.watch(ledgerMonthsProvider);
     final hasLedger = months == null || months.contains(month);
     // 지난 달 가계부를 만들 때는 고정 지출을 채우지 않아서 알리지도 않는다.
-    final today = ref.watch(clockProvider)();
     final templateCount =
-        fillsTemplatesOnAdd(month, thisMonth: YearMonth.of(today))
+        fillsTemplatesOnAdd(
+          month,
+          thisMonth: ref.watch(thisLedgerMonthProvider),
+        )
         ? ref.watch(templatesProvider).value?.length ?? 0
         : 0;
     final date = day.date;

@@ -258,6 +258,7 @@ class ChoiceGroup extends StatelessWidget {
   const ChoiceGroup({
     required this.label,
     required this.children,
+    this.hint,
     this.errorText,
     this.empty,
     this.note,
@@ -267,6 +268,9 @@ class ChoiceGroup extends StatelessWidget {
 
   final String label;
   final List<Widget> children;
+
+  /// 단추 아래 작은 설명. 무엇을 고르는지 이름표만으로 알기 어려울 때 단다.
+  final String? hint;
   final String? errorText;
 
   /// 고를 것이 없을 때의 안내.
@@ -282,6 +286,7 @@ class ChoiceGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final hint = this.hint;
     final errorText = this.errorText;
     final empty = this.empty;
     final note = this.note;
@@ -297,6 +302,13 @@ class ChoiceGroup extends StatelessWidget {
           Text(keepAll(empty), style: theme.textTheme.bodySmall)
         else
           Wrap(spacing: 8, runSpacing: 8, children: children),
+        if (hint != null)
+          Text(
+            keepAll(hint),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: context.appColors.textMuted,
+            ),
+          ),
         if (errorText != null)
           Text(
             errorText,

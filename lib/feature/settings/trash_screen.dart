@@ -112,7 +112,7 @@ class _TrashContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final month = ref.watch(selectedMonthProvider);
-    final now = ref.watch(clockProvider)();
+    final thisMonth = ref.watch(thisLedgerMonthProvider);
     final state = ref.watch(trashNotifierProvider);
     final canWrite = ref.watch(myRoleProvider)?.canWrite ?? false;
     final members = ref.watch(membersProvider).value ?? const [];
@@ -160,7 +160,7 @@ class _TrashContent extends ConsumerWidget {
                       staysInTrash(
                         item.entry,
                         month: month,
-                        thisMonth: YearMonth.of(now),
+                        thisMonth: thisMonth,
                         templateIds: templateIds,
                       ),
                   canWrite: canWrite,

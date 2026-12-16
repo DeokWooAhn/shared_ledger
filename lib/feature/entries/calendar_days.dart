@@ -1,4 +1,5 @@
 import '../../domain/model/ledger_entries.dart';
+import '../../domain/model/ledger_period.dart';
 import '../../domain/model/month_ledger.dart';
 import '../../domain/model/year_month.dart';
 import '../../domain/format/won.dart';
@@ -39,17 +40,34 @@ class CalendarDay {
 
 /// 한 달 달력. 날짜가 있는 항목은 그 날짜에, 받기 전 고정 수입과 지급 전 고정 지출은 예정일에 놓는다.
 ///
+/// 칸은 그달 가계부의 기간([period])이다. 달력대로면 그달 1일~말일이고, 월급날 기준이면 전달 25일~그달 24일처럼
+/// 두 달에 걸친다(2026-12-15). 칸은 날짜로 찾는다.
+///
 /// 날짜가 없는 항목(받은 날 없는 추가 수입, 쓴 날 없는 추가 지출, 출금일 없는 카드 지출, 예정일도 없는 고정 지출·고정 수입)과
-/// 그달 밖의 날짜로 잘못 저장된 항목은 달력에 놓지 않고 [undatedCount]로만 센다.
+/// 기간 밖의 날짜로 저장된 항목은 달력에 놓지 않고 [undatedCount]로만 센다.
 class CalendarMonth {
-  CalendarMonth._(this.month, this._days, this.undatedCount);
+  CalendarMonth._(this.month, this.period, this._days, this.undatedCount);
 
-  factory CalendarMonth.of(MonthLedger ledger, YearMonth month) {
-    final entries = <int, List<LedgerEntry>>{};
-    final scheduled = <int, List<LedgerEntry>>{};
+  /// [period]를 주지 않으면 [month]의 1일~말일이다.
+  factory CalendarMonth.of(
+    MonthLedger ledger,
+    YearMonth month, {
+    LedgerPeriod? period,
+  }) {
+    final range =
+        period ??
+        (
+          first: DateTime(month.year, month.month),
+          last: DateTime(month.year, month.month + 1, 0),
+        );
+    final entries = <DateTime, List<LedgerEntry>>{};
+    final scheduled = <DateTime, List<LedgerEntry>>{};
     var undated = 0;
-    int? dayIn(DateTime? date) =>
-        date != null && YearMonth.of(date) == month ? date.day : null;
+    DateTime? dayIn(DateTime? date) {
+      if (date == null) return null;
+      final day = DateTime(date.year, date.month, date.day);
+      return day.isBefore(range.first) || day.isAfter(range.last) ? null : day;
+    }
 
     for (final LedgerEntry entry in [
       ...ledger.incomes,
@@ -74,29 +92,53 @@ class CalendarMonth {
       undated++;
     }
 
-    final days = <int, CalendarDay>{
+    final days = <DateTime, CalendarDay>{
       for (final day in {...entries.keys, ...scheduled.keys})
         day: CalendarDay(
-          date: DateTime(month.year, month.month, day),
+          date: day,
           entries: (entries[day] ?? [])..sort(_byKindThenTitle),
           scheduled: (scheduled[day] ?? [])..sort(_byKindThenTitle),
         ),
     };
-    return CalendarMonth._(month, days, undated);
+    return CalendarMonth._(month, range, days, undated);
   }
 
   final YearMonth month;
-  final Map<int, CalendarDay> _days;
+
+  /// 달력에 보이는 기간. 두 날 모두 든다.
+  final LedgerPeriod period;
+  final Map<DateTime, CalendarDay> _days;
 
   /// 달력에 놓지 못한 항목 수.
   final int undatedCount;
 
-  /// 그달의 날 수(28~31).
-  int get length => DateTime(month.year, month.month + 1, 0).day;
+  /// 기간의 날 수. 달력대로면 그달의 날 수(28~31)다.
+  int get length => dates.length;
 
-  /// 그달 [day]일. 항목이 없는 날이면 빈 칸이다.
-  CalendarDay dayOf(int day) =>
-      _days[day] ?? CalendarDay(date: DateTime(month.year, month.month, day));
+  /// 기간의 날짜. 오래된 날부터다.
+  List<DateTime> get dates => List.unmodifiable([
+    for (
+      var date = period.first;
+      !date.isAfter(period.last);
+      date = DateTime(date.year, date.month, date.day + 1)
+    )
+      date,
+  ]);
+
+  /// [date]가 기간 안인지. 시각은 보지 않는다.
+  bool contains(DateTime date) {
+    final day = DateTime(date.year, date.month, date.day);
+    return !day.isBefore(period.first) && !day.isAfter(period.last);
+  }
+
+  /// [date]의 칸. 시각은 보지 않는다. 항목이 없는 날이면 빈 칸이다.
+  CalendarDay dayOn(DateTime date) {
+    final day = DateTime(date.year, date.month, date.day);
+    return _days[day] ?? CalendarDay(date: day);
+  }
+
+  /// 그달 [day]일의 칸([dayOn]). 항목이 없는 날이면 빈 칸이다.
+  CalendarDay dayOf(int day) => dayOn(DateTime(month.year, month.month, day));
 }
 
 /// 달력 칸에 들어가는 짧은 금액. 부호를 붙이고, 1만 원 이상은 만 원 단위로 소수 한 자리까지 쓴다.

@@ -1,6 +1,7 @@
 import '../model/entry_edit.dart';
 import '../model/expense_template.dart';
 import '../model/holidays.dart';
+import '../model/ledger.dart';
 import '../model/ledger_entries.dart';
 import '../model/year_month.dart';
 
@@ -35,7 +36,8 @@ abstract interface class TemplatesRepository {
   /// 고정 지출·고정 수입을 더하고 id를 돌려준다. 반복 설정 [draft]와 [month]의 항목 [entry]를 같은 id로 만들고,
   /// [laterMonths]에도 반복 설정으로 그달 항목(지급 전·받기 전)을 만든다. 작성자는 [uid]다.
   /// [recordMonth]면 가계부의 항목 있는 달 목록에 [month]를 같이 더한다.
-  /// 뒤 달의 예정일은 [holidays]를 보고 정한다(빨간 날이면 앞당긴다, [dueDateIn]).
+  /// 뒤 달의 예정일은 [holidays]와 가계부의 한 달의 시작일 [startDay]로 정한 기간 안에서 정한다(쉬는 날이면
+  /// 반복 설정의 쉬는 날 처리대로 옮긴다, [dueDateIn]).
   Future<String> add({
     required String ledgerId,
     required YearMonth month,
@@ -45,6 +47,7 @@ abstract interface class TemplatesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+    int startDay = ledgerCalendarStartDay,
   });
 
   /// [id] 고정 지출·고정 수입을 고친다. [month]의 항목은 [entry]로 고치고, 반복 설정에는 이번에 내가 바꾼 칸만 얹는다.
@@ -59,7 +62,11 @@ abstract interface class TemplatesRepository {
   /// 매달 예정일이고 고르지 않았으면 null이다. [amountForLater]면 금액도 합친 그달 금액으로 바꾼다.
   /// 서버의 반복 설정 모양이 잘못돼 읽지 못하면 화면이 알던 반복 설정 [template]에 얹는다.
   /// [laterMonths]의 지급 전·받기 전 항목은 반복 설정에서 바뀐 칸만 맞춘다(뒤 달에서 따로 바뀐 다른 칸은 덮지 않는다).
-  /// 매달 예정일이 바뀌었으면 뒤 달의 예정일은 [holidays]를 보고 다시 정하고([dueDateIn]), 안 바뀌었으면 그대로 둔다.
+  /// 매달 예정일이 바뀌었으면 뒤 달의 예정일은 [holidays]와 가계부의 한 달의 시작일 [startDay]로 다시 정하고([dueDateIn]),
+  /// 안 바뀌었으면 그대로 둔다.
+  ///
+  /// 매달 예정일은 쉬는 날 처리와 한 묶음이다(2026-12-15). [dayOff]·[startDayOff]는 [dueDay]·[startDueDay]와 짝이고
+  /// ([mergeFixedEntryEdit]), 쉬는 날 처리만 바꾸려면 [dueDay]에 지금 매달 예정일을 같이 넘긴다.
   Future<void> update({
     required String ledgerId,
     required String id,
@@ -72,8 +79,11 @@ abstract interface class TemplatesRepository {
     required String uid,
     int? dueDay,
     int? startDueDay,
+    DueDayOffShift? dayOff,
+    DueDayOffShift? startDayOff,
     bool amountForLater = false,
     EditConflictChoice? choice,
+    int startDay = ledgerCalendarStartDay,
   });
 
   /// [id] 고정 지출·고정 수입을 그만한다. 반복 설정을 지우고 [month]와 [laterMonths]의 지급 전·받기 전 항목을

@@ -207,6 +207,9 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
       <
         ({String name, String ownerUid, String ownerName, YearMonth firstMonth})
       >[];
+
+  /// 만들 때 넘겨받은 한 달의 시작일. [created]와 같은 순서다.
+  final createdStartDays = <int>[];
   final invites = <({String ledgerId, MemberRole role, String createdBy})>[];
   final joins = <({String code, String uid})>[];
 
@@ -246,6 +249,31 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
   /// 가계부에서 나간 기록.
   final leaves = <({String ledgerId, String uid})>[];
 
+  /// 한 달의 시작일을 바꾼 기록([setMonthStartDay]). 가계부 문서를 쓴 것만 남는다(같은 값이면 쓰지 않는다).
+  final monthStartDays = <({String ledgerId, int startDay, String uid})>[];
+
+  /// 시작일 바꾸기에서 예정일 다시 정하기까지 마친 기록([setMonthStartDay]). 넘겨받은 시작일·달·반복 설정 id·공휴일과
+  /// 실제로 예정일을 바꾼 개수를 남긴다. 같은 값이라 가계부 문서를 쓰지 않은 것도 남고, 실패한 것은 남지 않는다.
+  final redates =
+      <
+        ({
+          String ledgerId,
+          int startDay,
+          List<YearMonth> months,
+          List<String> templateIds,
+          Holidays holidays,
+          int changed,
+          String uid,
+        })
+      >[];
+
+  /// 값을 넣으면 시작일 바꾸기([setMonthStartDay])가 이것이 끝날 때까지 기다린다. 저장이 겹치는 경우를 흉내 낸다.
+  Future<void>? holdMonthStartDay;
+
+  /// 시작일을 바꿀 때 예정일을 같은 트랜잭션처럼 다시 정할 가짜 항목 저장소. 항목 저장소에 이 저장소를 이으면
+  /// (`FakeEntriesRepository.ledgers`, [linkActivity]) 같이 이어진다. 반복 설정은 그 항목 저장소의 `templateSource`에서 읽는다.
+  FakeEntriesRepository? entries;
+
   /// true면 다음 나가기가 [SettingsWriteException]이 아닌 오류로 실패한다.
   bool failNextLeave = false;
 
@@ -267,6 +295,7 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     Map<String, MemberRole>? roles,
     MemberSlot? ownerSlot,
     Set<YearMonth>? months,
+    int? monthStartDay,
   }) => Ledger(
     id: ledger.id,
     name: name ?? ledger.name,
@@ -275,6 +304,7 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     ownerSlot: ownerSlot ?? ledger.ownerSlot,
     createdAt: ledger.createdAt,
     months: months ?? ledger.months,
+    monthStartDay: monthStartDay ?? ledger.monthStartDay,
   );
 
   /// 처음 모아 적은 항목 있는 달([recordMonths] 호출).
@@ -314,6 +344,7 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     required String ownerUid,
     required String ownerName,
     required YearMonth firstMonth,
+    int monthStartDay = ledgerCalendarStartDay,
   }) async {
     if (failNextCreate) {
       failNextCreate = false;
@@ -325,9 +356,16 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
       ownerName: ownerName,
       firstMonth: firstMonth,
     ));
+    createdStartDays.add(monthStartDay);
     final id = 'ledger-${created.length}';
     _ledgers.add(
-      Ledger(id: id, name: name, ownerUid: ownerUid, months: {firstMonth}),
+      Ledger(
+        id: id,
+        name: name,
+        ownerUid: ownerUid,
+        months: {firstMonth},
+        monthStartDay: monthStartDay,
+      ),
     );
     _changes.add(null);
     return id;
@@ -429,6 +467,88 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     _ledgers[index] = _copy(_ledgers[index], name: name.trim());
     _changes.add(null);
     logActivity(ledgerRenameActivity(from: before, to: name), uid);
+  }
+
+  /// 실제 저장소처럼 관리자만 바꾼다. 관리자가 아니면 규칙이 거부한 것처럼 [FakeFailure]로 실패한다.
+  /// 1(달력대로)은 실제처럼 필드를 지워서 다시 읽으면 1이다. 변경 기록은 남기지 않는다.
+  ///
+  /// 실제처럼 한 트랜잭션이다: 실패하면 시작일도 예정일도 바꾸지 않는다. 예정일은 잇는 항목 저장소([entries])의
+  /// 지금 항목을, 반복 설정은 그 `templateSource`의 지금 값을 보고 다시 정한다(없어진 반복 설정은 건너뛴다).
+  /// 지금 시작일과 같으면 가계부는 쓰지 않는다([monthStartDays]에 남지 않는다).
+  @override
+  Future<void> setMonthStartDay({
+    required String ledgerId,
+    required int startDay,
+    required String uid,
+    List<YearMonth> redateMonths = const [],
+    List<String> templateIds = const [],
+    Holidays holidays = const Holidays(),
+  }) async {
+    await holdMonthStartDay;
+    if (offline) {
+      throw const SettingsWriteException(SettingsWriteFailure.offline);
+    }
+    final index = _ledgers.indexWhere((l) => l.id == ledgerId);
+    if (index < 0) {
+      throw const SettingsWriteException(SettingsWriteFailure.notFound);
+    }
+    final ledger = _ledgers[index];
+    if (!ledger.canChangeMonthStartDay(uid) ||
+        monthStartDayProblemOf(startDay) != null) {
+      throw FakeFailure('setMonthStartDay permission-denied');
+    }
+    final changed = redateMonths.isEmpty || templateIds.isEmpty
+        ? 0
+        : _redate(redateMonths, templateIds, holidays, startDay);
+    redates.add((
+      ledgerId: ledgerId,
+      startDay: startDay,
+      months: redateMonths,
+      templateIds: templateIds,
+      holidays: holidays,
+      changed: changed,
+      uid: uid,
+    ));
+    if (startDay == ledger.monthStartDay) return;
+    monthStartDays.add((ledgerId: ledgerId, startDay: startDay, uid: uid));
+    _ledgers[index] = _copy(ledger, monthStartDay: startDay);
+    _changes.add(null);
+  }
+
+  // 실제처럼 지금 항목으로 다시 보고, 휴지통에 있거나 지급·받음 완료했거나 자동 완료된 적이 있거나 예정일이 같으면
+  // 건너뛴다([redatesFixed]). 예정일만 바꾸고 바꾼 개수를 돌려준다.
+  int _redate(
+    List<YearMonth> months,
+    List<String> templateIds,
+    Holidays holidays,
+    int startDay,
+  ) {
+    final entries =
+        this.entries ?? (throw StateError('entries를 잇지 않았다(linkActivity)'));
+    final source =
+        entries.templateSource ??
+        (throw StateError('templateSource를 잇지 않았다(linkActivity)'));
+    var changed = 0;
+    for (final id in templateIds) {
+      final template = source.templates.where((t) => t.id == id).firstOrNull;
+      if (template == null) continue;
+      for (final month in months) {
+        final dueOn = template.dueOn(
+          month,
+          holidays: holidays,
+          startDay: startDay,
+        );
+        final entry = entries.liveFixed(month, template.kind, id);
+        if (entry == null || !redatesFixed(entry, dueOn)) continue;
+        entries.putFixed(
+          month,
+          id,
+          fixedEntryDueOn(EntryDraft.of(entry), dueOn),
+        );
+        changed++;
+      }
+    }
+    return changed;
   }
 
   /// 실제 저장소처럼 초대로 들어온 사람은 빠지고, 관리자는 남은 사람에게 관리자를 넘기며(이름표 자리는 그대로),
@@ -1085,6 +1205,19 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
         })
       >[];
 
+  /// 채울 때 넘겨받은 한 달의 시작일. [filled]와 같은 순서다.
+  final filledStartDays = <int>[];
+
+  /// 채우기 트랜잭션이 읽을 서버의 지금 시작일. null이면 확인하지 않는다. 넘겨받은 시작일과 다르면 실제처럼
+  /// 아무것도 쓰지 않고 [MonthStartDayChangedException]으로 알린다(채우는 사이 관리자가 시작일을 바꾼 경우).
+  int? currentStartDay;
+
+  /// 값을 넣으면 채우기마다 앞에서 하나씩 꺼내 [currentStartDay]로 삼는다. 다시 채우는 사이 시작일이 또 바뀐 경우를 흉내 낸다.
+  final nextStartDays = <int>[];
+
+  /// 시작일이 달라 쓰지 않은 채우기가 넘겨받은 시작일. [filled]에는 남지 않는다.
+  final staleFillStartDays = <int>[];
+
   /// 예정일 자동 완료를 부른 횟수. 오프라인으로 실패한 것도 센다.
   int autoSettleCalls = 0;
 
@@ -1171,8 +1304,15 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
   /// 항목 있는 달을 찾아본 달([monthsWithEntries]). 읽기 횟수를 확인할 때 쓴다.
   final scannedMonths = <YearMonth>[];
 
-  /// 달 목록을 같이 고칠 가짜 가계부 저장소. [linkActivity]가 잇는다.
-  FakeLedgerRepository? ledgers;
+  /// 달 목록을 같이 고칠 가짜 가계부 저장소. [linkActivity]가 잇는다. 이으면 그 가계부 저장소에도 이 저장소를
+  /// 거꾸로 잇는다(`FakeLedgerRepository.entries`, 시작일을 바꿀 때 예정일을 같이 다시 정한다).
+  FakeLedgerRepository? get ledgers => _linkedLedgers;
+  set ledgers(FakeLedgerRepository? value) {
+    _linkedLedgers = value;
+    value?.entries ??= this;
+  }
+
+  FakeLedgerRepository? _linkedLedgers;
 
   /// 자동 채우기가 지금 값을 다시 읽을 가짜 반복 설정 저장소. [linkActivity]가 잇는다.
   FakeTemplatesRepository? templateSource;
@@ -1408,8 +1548,16 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+    int startDay = ledgerCalendarStartDay,
   }) async {
     _checkOnline();
+    if (nextStartDays.isNotEmpty) currentStartDay = nextStartDays.removeAt(0);
+    final server = currentStartDay;
+    if (server != null && server != startDay) {
+      staleFillStartDays.add(startDay);
+      throw MonthStartDayChangedException(server);
+    }
+    filledStartDays.add(startDay);
     // 실제처럼 넘겨받은 목록 대신 잇는 가짜 반복 설정 저장소([templateSource])의 지금 값으로 채운다.
     // 그사이 그만한(지운) 반복 설정은 건너뛴다.
     final source = templateSource;
@@ -1434,7 +1582,7 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
       putFixed(
         month,
         template.id,
-        template.draftFor(month, holidays: holidays),
+        template.draftFor(month, holidays: holidays, startDay: startDay),
       );
     }
     // 실제처럼 반복 설정이 없거나 다 있어도 그달을 달 목록에 더한다.
@@ -1725,6 +1873,10 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
   final resumed =
       <({String ledgerId, String id, List<YearMonth> months, String uid})>[];
 
+  /// 더하기·고치기에서 넘겨받은 한 달의 시작일. [added]·[updated]와 같은 순서다.
+  final addedStartDays = <int>[];
+  final updatedStartDays = <int>[];
+
   /// 구독한 가계부 id.
   final watched = <String>[];
 
@@ -1766,8 +1918,10 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
     required Holidays holidays,
     required String uid,
     bool recordMonth = false,
+    int startDay = ledgerCalendarStartDay,
   }) async {
     _checkOnline();
+    addedStartDays.add(startDay);
     added.add((
       ledgerId: ledgerId,
       month: month,
@@ -1784,7 +1938,7 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       entries?.putFixed(
         later,
         id,
-        laterEntryOf(draft, later, holidays: holidays),
+        laterEntryOf(draft, later, holidays: holidays, startDay: startDay),
       );
     }
     if (recordMonth) entries?.recordMonth(ledgerId, month);
@@ -1805,8 +1959,11 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
     required String uid,
     int? dueDay,
     int? startDueDay,
+    DueDayOffShift? dayOff,
+    DueDayOffShift? startDayOff,
     bool amountForLater = false,
     EditConflictChoice? choice,
+    int startDay = ledgerCalendarStartDay,
   }) async {
     _checkOnline();
     final before = _existing(id);
@@ -1825,6 +1982,9 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       dueDay: dueDay,
       startDueDay: startDueDay ?? template.dueDay,
       currentDueDay: before.dueDay,
+      dayOff: dayOff,
+      startDayOff: startDayOff ?? template.dayOff,
+      currentDayOff: before.dayOff,
       choice: choice,
     );
     if (conflict != null) throw conflict;
@@ -1835,9 +1995,11 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       mine: entry,
       merged: mergedEntry,
       dueDay: nextDueDay,
+      dayOff: dayOff,
       amountForLater: amountForLater,
     );
     entry = mergedEntry;
+    updatedStartDays.add(startDay);
     updated.add((
       ledgerId: ledgerId,
       id: id,
@@ -1862,7 +2024,12 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       final current = entries?.liveFixed(later, kind, id);
       if (current == null || fixedEntrySettled(current)) continue;
       final now = EntryDraft.of(current);
-      final next = laterEntryOf(draft, later, holidays: holidays);
+      final next = laterEntryOf(
+        draft,
+        later,
+        holidays: holidays,
+        startDay: startDay,
+      );
       T follow<T>(
         Object? Function(TemplateDraft d) field,
         T Function(EntryDraft d) of,
@@ -1880,7 +2047,8 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
             (d) => d.paymentMethodId,
             (d) => d.paymentMethodId,
           ),
-          dueOn: follow((d) => d.dueDay, (d) => d.dueOn),
+          // 매달 예정일과 쉬는 날 처리는 한 묶음이다. 둘 중 하나만 바뀌어도 예정일을 다시 정한다.
+          dueOn: follow((d) => (d.dueDay, d.dayOff), (d) => d.dueOn),
           memo: now.memo,
         ),
       );
@@ -2011,15 +2179,21 @@ class FakeTemplatesRepository with LogsActivity implements TemplatesRepository {
       paymentMethodId: income ? null : draft.paymentMethodId ?? '',
       memberId: draft.memberId,
       dueDay: draft.dueDay ?? lastDueDay,
+      dayOff: draft.dayOff,
     );
   }
 
-  /// 뒤 달에 넣는 항목. 실제 저장소의 `laterEntryDraft`와 같다(빨간 날이면 [holidays]를 보고 예정일을 앞당긴다).
+  /// 뒤 달에 넣는 항목. 실제 저장소의 `laterEntryDraft`와 같다(예정일은 [holidays]와 한 달의 시작일 [startDay]로 정한
+  /// 기간 안에서 정하고, 쉬는 날이면 반복 설정대로 옮긴다).
   static EntryDraft laterEntryOf(
     TemplateDraft draft,
     YearMonth month, {
     required Holidays holidays,
-  }) => _templateOf('', draft).draftFor(month, holidays: holidays);
+    int startDay = ledgerCalendarStartDay,
+  }) => _templateOf(
+    '',
+    draft,
+  ).draftFor(month, holidays: holidays, startDay: startDay);
 }
 
 /// 화면 테스트용 가짜 할부 저장소.
@@ -2398,11 +2572,17 @@ class FakeHolidaysRepository implements HolidaysRepository {
   /// true면 연결이 없는 것처럼 서버 읽기가 [HolidaysReadFailure.offline]으로 실패한다. 구독은 기기에 받아 둔 값을 낸다.
   bool offline = false;
 
+  /// 값을 넣으면 구독이 이것이 끝난 뒤에 공휴일을 낸다. 공휴일을 늦게 받는 경우를 흉내 낸다.
+  Future<void>? holdWatch;
+
   @override
   Stream<Holidays> watchYear(int year) {
     watched.add(year);
     if (failing) return Stream.error(const FakeFailure('holidays failed'));
-    return Stream.value(_years[year] ?? const Holidays());
+    final holidays = _years[year] ?? const Holidays();
+    final hold = holdWatch;
+    if (hold != null) return Stream.fromFuture(hold.then((_) => holidays));
+    return Stream.value(holidays);
   }
 
   @override

@@ -7,6 +7,7 @@ import 'package:shared_ledger/domain/model/member.dart';
 import 'package:shared_ledger/domain/model/name_problem.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
+import 'package:shared_ledger/domain/usecase/ledger/create_ledger_use_case.dart';
 import 'package:shared_ledger/domain/usecase/ledger/join_ledger_use_case.dart';
 import 'package:shared_ledger/domain/usecase/ledger/ledger_use_cases.dart';
 
@@ -52,7 +53,7 @@ void main() {
         firstMonth: const YearMonth(2026, 11),
       );
 
-      expect(id, 'ledger-1');
+      expect(id, const LedgerCreated('ledger-1'));
       expect(ledgers.created, [
         (
           name: '하늘바다 가계부',
@@ -61,6 +62,44 @@ void main() {
           firstMonth: const YearMonth(2026, 11),
         ),
       ]);
+    });
+
+    test('한 달의 시작일은 처음에 달력대로(1)이고, 월급날을 고르면 그 날로 만든다', () async {
+      final ledgers = FakeLedgerRepository();
+      final useCases = LedgerUseCases(ledgers, FakeSettingsRepository());
+
+      await useCases.createLedger(
+        name: '우리 가계부',
+        owner: const AuthUser(uid: 'me'),
+        firstMonth: const YearMonth(2026, 12),
+      );
+      await useCases.createLedger(
+        name: '우리 가계부',
+        owner: const AuthUser(uid: 'me'),
+        firstMonth: const YearMonth(2026, 12),
+        monthStartDay: 25,
+      );
+
+      expect(ledgers.createdStartDays, [1, 25]);
+    });
+
+    test('한 달의 시작일이 0이나 29면 저장소를 부르지 않고 입력 문제를 돌려준다', () async {
+      final ledgers = FakeLedgerRepository();
+      final useCases = LedgerUseCases(ledgers, FakeSettingsRepository());
+
+      for (final startDay in [0, 29]) {
+        final result = await useCases.createLedger(
+          name: '우리 가계부',
+          owner: const AuthUser(uid: 'me'),
+          firstMonth: const YearMonth(2026, 12),
+          monthStartDay: startDay,
+        );
+        expect(
+          result,
+          const LedgerCreateRejected(MonthStartDayProblem.outOfRange),
+        );
+      }
+      expect(ledgers.created, isEmpty);
     });
 
     test('로그인 이름이 없으면 이름표의 내 이름은 나다', () async {

@@ -1,11 +1,15 @@
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../domain/model/holidays.dart';
 import '../../domain/model/invite.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/member.dart';
+import '../../domain/model/month_ledger.dart';
 import '../../domain/model/year_month.dart';
 import '../../domain/activity/activity_summary.dart';
+import '../entries/firestore_entries_repository.dart';
 import '../settings/firestore_settings_repository.dart';
+import '../templates/firestore_templates_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 import '../../domain/repository/ledger_repository.dart';
 
@@ -44,12 +48,18 @@ class FirestoreLedgerRepository implements LedgerRepository {
     required String ownerUid,
     required String ownerName,
     required YearMonth firstMonth,
+    int monthStartDay = ledgerCalendarStartDay,
   }) async {
     final ref = _ledgers.doc(newLedgerId(ownerUid, _ledgers.doc().id));
     final batch = _firestore.batch()
       ..set(
         ref,
-        newLedgerData(name: name, ownerUid: ownerUid, firstMonth: firstMonth),
+        newLedgerData(
+          name: name,
+          ownerUid: ownerUid,
+          firstMonth: firstMonth,
+          monthStartDay: monthStartDay,
+        ),
       );
     for (final doc in defaultSettingDocs(uid: ownerUid, ownerName: ownerName)) {
       batch.set(ref.collection(doc.collection).doc(doc.id), doc.data);
@@ -173,6 +183,80 @@ class FirestoreLedgerRepository implements LedgerRepository {
   }
 
   @override
+  Future<void> setMonthStartDay({
+    required String ledgerId,
+    required int startDay,
+    required String uid,
+    List<YearMonth> redateMonths = const [],
+    List<String> templateIds = const [],
+    Holidays holidays = const Holidays(),
+  }) {
+    final doc = _ledgers.doc(ledgerId);
+    return runSettingsWrite(
+      _firestore,
+      ledgerId: ledgerId,
+      uid: uid,
+      now: _now(),
+      write: (transaction) async {
+        // 트랜잭션은 읽기를 모두 마친 뒤에 써야 한다.
+        final data = (await transaction.get(doc)).data();
+        if (data == null) {
+          throw const SettingsWriteException(SettingsWriteFailure.notFound);
+        }
+        final redated = <(DateTime, DocumentReference<Map<String, dynamic>>)>[];
+        if (redateMonths.isNotEmpty) {
+          for (final id in templateIds) {
+            // 넘겨받은 목록은 기기 캐시일 수 있다. 그사이 상대가 매달 예정일을 고친 것을 옛 값으로 덮지 않게
+            // 서버의 반복 설정을 같은 트랜잭션에서 읽어 그 최신 값으로 정하고, 없어졌으면 건너뛴다.
+            final saved = await transaction.get(
+              doc.collection('templates').doc(id),
+            );
+            final template = switch (saved.data()) {
+              final templateData? => templateFromFirestore(
+                saved.id,
+                templateData,
+              ),
+              null => null,
+            };
+            if (template == null) continue;
+            for (final month in redateMonths) {
+              final dueOn = template.dueOn(
+                month,
+                holidays: holidays,
+                startDay: startDay,
+              );
+              final entryDoc = entriesCollectionOf(
+                doc,
+                month,
+                template.kind,
+              ).doc(template.id);
+              // 그달에 없는 반복 설정이거나 그사이 상대가 완료·휴지통에 넣었으면 서버의 지금 값으로 건너뛴다.
+              final entryData = (await transaction.get(entryDoc)).data();
+              if (entryData == null ||
+                  entryIsTrashed(entryData, hasPendingWrites: false)) {
+                continue;
+              }
+              if (entryFromFirestore(template.kind, template.id, entryData)
+                  case final entry? when redatesFixed(entry, dueOn)) {
+                redated.add((dueOn, entryDoc));
+              }
+            }
+          }
+        }
+        for (final (dueOn, entryDoc) in redated) {
+          transaction.update(entryDoc, redateFixedUpdate(dueOn, uid: uid));
+        }
+        // 서버의 지금 값과 같으면 가계부 문서는 쓰지 않는다.
+        if (ledgerFromFirestore(doc.id, data).monthStartDay != startDay) {
+          transaction.update(doc, ledgerMonthStartDayUpdate(startDay));
+        }
+        // 이름 바꾸기와 달리 변경 기록은 남기지 않는다(계획에 없던 기록 종류를 늘리지 않는다).
+        return null;
+      },
+    );
+  }
+
+  @override
   Future<LeaveOutcome> leave({
     required String ledgerId,
     required String uid,
@@ -248,10 +332,13 @@ class FirestoreLedgerRepository implements LedgerRepository {
 String newLedgerId(String ownerUid, String randomId) => '${ownerUid}_$randomId';
 
 /// 가계부를 만들 때 쓰는 문서. `firestore.rules`의 ledgers create 규칙과 필드가 같아야 한다.
+///
+/// 한 달의 시작일 [monthStartDay]는 달력대로(1)면 쓰지 않는다(없으면 1, [ledgerFromFirestore]).
 Map<String, Object> newLedgerData({
   required String name,
   required String ownerUid,
   required YearMonth firstMonth,
+  int monthStartDay = ledgerCalendarStartDay,
 }) => {
   'name': name,
   'ownerUid': ownerUid,
@@ -259,6 +346,7 @@ Map<String, Object> newLedgerData({
   'memberUids': [ownerUid],
   // 새 가계부는 처음 고른 달 하나로 시작한다(규칙의 createsMonths). 목록이 있어서 따로 모을 필요가 없다.
   'months': [firstMonth.id],
+  if (monthStartDay != ledgerCalendarStartDay) 'monthStartDay': monthStartDay,
   'createdAt': FieldValue.serverTimestamp(),
   'updatedAt': FieldValue.serverTimestamp(),
 };
@@ -272,6 +360,15 @@ Map<String, Object> recordMonthUpdate(YearMonth month) => {
 /// 가계부 이름을 바꿀 때 쓰는 값. 규칙의 ownerManages가 받는 필드(이름·고친 시간)와 같아야 한다.
 Map<String, Object> ledgerRenameUpdate(String name) => {
   'name': name.trim(),
+  'updatedAt': FieldValue.serverTimestamp(),
+};
+
+/// 가계부의 한 달의 시작일을 바꿀 때 쓰는 값. 규칙의 ownerManages가 받는 필드(시작일·고친 시간)와 같아야 한다.
+/// 달력대로(1)로 돌릴 때는 필드를 지운다(없으면 1).
+Map<String, Object> ledgerMonthStartDayUpdate(int startDay) => {
+  'monthStartDay': startDay == ledgerCalendarStartDay
+      ? FieldValue.delete()
+      : startDay,
   'updatedAt': FieldValue.serverTimestamp(),
 };
 
@@ -304,6 +401,7 @@ Map<Object, Object> ledgerLeaveUpdate(Ledger ledger, String uid) =>
     };
 
 /// Firestore 문서를 [Ledger]로 바꾼다. 알 수 없는 역할 값은 건너뛴다.
+/// 한 달의 시작일(`monthStartDay`)이 없거나 int가 아니거나 1~28 밖이면 1(달력대로)로 본다.
 Ledger ledgerFromFirestore(String id, Map<String, dynamic> data) {
   final rawRoles = data['roles'];
   final roles = <String, MemberRole>{};
@@ -317,6 +415,10 @@ Ledger ledgerFromFirestore(String id, Map<String, dynamic> data) {
   final ownerUid = data['ownerUid'];
   final createdAt = data['createdAt'];
   final months = data['months'];
+  final monthStartDay = switch (data['monthStartDay']) {
+    final int day when monthStartDayProblemOf(day) == null => day,
+    _ => ledgerCalendarStartDay,
+  };
   return Ledger(
     id: id,
     name: name is String ? name : '',
@@ -333,6 +435,7 @@ Ledger ledgerFromFirestore(String id, Map<String, dynamic> data) {
               if (month is String) ?YearMonth.tryParse(month),
           }
         : null,
+    monthStartDay: monthStartDay,
   );
 }
 

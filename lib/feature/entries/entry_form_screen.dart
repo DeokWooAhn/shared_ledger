@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widget/entry_kind_label.dart';
 import '../../domain/model/category.dart';
 import '../../domain/model/entry_edit.dart';
+import '../../domain/model/expense_template.dart';
 import '../../domain/model/installment.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../domain/model/member.dart';
@@ -199,16 +200,9 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   }
 
   Future<void> _pickDate(EntryFormState state) async {
-    final month = widget.args.month;
-    // 수입은 전달에 받은 돈으로 이번 달을 살기도 해서(25일 월급) 받은 날을 전달 1일부터 고른다.
-    final first = switch (state.kind) {
-      EntryKind.income ||
-      EntryKind.fixedIncome => DateTime(month.year, month.month - 1),
-      EntryKind.planned ||
-      EntryKind.extra ||
-      EntryKind.cardBill => DateTime(month.year, month.month),
-    };
-    final last = DateTime(month.year, month.month + 1, 0);
+    // 모든 종류의 날짜를 그달 가계부의 기간 안에서 고른다(2026-12-15). 달력대로면 그달 1일~말일,
+    // 월급날 기준이면 전달 25일~그달 24일 같은 날들이다.
+    final (:first, :last) = ref.read(ledgerPeriodProvider(widget.args.month));
     final now = ref.read(clockProvider)();
     final today = DateTime(now.year, now.month, now.day);
     // 잘못 저장된 날짜도 고를 수 있는 범위 안의 달에서 열리게 범위 안으로 맞춘다.
@@ -225,6 +219,8 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       last: last,
       today: today,
       title: entryDateLabel(state.kind),
+      // 연 동안 다른 기기에서 가계부 시작일을 바꾸면 고를 수 있는 날도 그 기간으로 바뀐다.
+      ledgerMonth: widget.args.month,
     );
     if (picked == null || !mounted) return;
     ref
@@ -463,6 +459,24 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
           onTap: enabled
               ? () => _pickDueDay(state.dueDay ?? template?.dueDay)
               : null,
+        ),
+      if (fixed)
+        ChoiceGroup(
+          label: '쉬는 날이면',
+          hint: '예정일이 토요일·일요일·공휴일일 때 옮길 날이에요.',
+          children: [
+            for (final shift in DueDayOffShift.values)
+              ChoicePill(
+                key: Key('entry-day-off-${shift.name}'),
+                label: dueDayOffLabel(shift),
+                selected:
+                    (state.dayOff ??
+                        template?.dayOff ??
+                        DueDayOffShift.before) ==
+                    shift,
+                onSelected: enabled ? () => notifier.selectDayOff(shift) : null,
+              ),
+          ],
         ),
       if (kind.isFixed)
         _PaidSwitch(

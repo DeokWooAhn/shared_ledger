@@ -51,17 +51,32 @@ class EditConflictDialog extends ConsumerWidget {
     final kind = conflict.mine.kind;
     String dateOf(DateTime date) => '${date.month}월 ${date.day}일';
     // 매달 예정일이 겹쳤으면 예정일 칸은 그달 날짜 대신 두 사람이 고른 매달 날짜다. 앞당긴 그달 날짜는 같을 수 있다.
-    final (theirsDueDay, mineDueDay) = switch (conflict) {
-      FixedEntryEditConflict(:final theirsDueDay, :final mineDueDay) => (
-        theirsDueDay,
-        mineDueDay,
-      ),
-      _ => (null, null),
+    // 매달 예정일이 같고 쉬는 날 처리만 다르면 그것도 적어 둘을 가른다.
+    final (
+      theirsDueDay,
+      mineDueDay,
+      theirsDayOff,
+      mineDayOff,
+    ) = switch (conflict) {
+      FixedEntryEditConflict(
+        :final theirsDueDay,
+        :final mineDueDay,
+        :final theirsDayOff,
+        :final mineDayOff,
+      ) =>
+        (
+          theirsDueDay,
+          mineDueDay,
+          theirsDayOff == mineDayOff ? null : theirsDayOff,
+          theirsDayOff == mineDayOff ? null : mineDayOff,
+        ),
+      _ => (null, null, null, null),
     };
     String valueOf(
       EntryDraft draft,
       EntryField field, {
       required int? dueDay,
+      DueDayOffShift? dayOff,
     }) => switch (field) {
       EntryField.member => switch (MemberSlot.values
           .where((slot) => slot.name == draft.memberId)
@@ -88,7 +103,11 @@ class EditConflictDialog extends ConsumerWidget {
         },
       },
       EntryField.dueOn => switch ((dueDay, draft.dueOn)) {
-        (final day?, _) => '매달 ${dueDayLabel(day)}',
+        (final day?, _) => switch (dayOff) {
+          final off? =>
+            '매달 ${dueDayLabel(day)} · 쉬는 날이면 ${dueDayOffLabel(off)}',
+          null => '매달 ${dueDayLabel(day)}',
+        },
         (null, final date?) => dateOf(date),
         (null, null) => '없음',
       },
@@ -118,12 +137,12 @@ class EditConflictDialog extends ConsumerWidget {
                       ),
                     ),
                     Text(
-                      '상대 · ${valueOf(conflict.theirs, field, dueDay: theirsDueDay)}',
+                      '상대 · ${valueOf(conflict.theirs, field, dueDay: theirsDueDay, dayOff: theirsDayOff)}',
                       key: ValueKey('conflict-${field.name}-theirs'),
                       style: muted,
                     ),
                     Text(
-                      '나 · ${valueOf(conflict.mine, field, dueDay: mineDueDay)}',
+                      '나 · ${valueOf(conflict.mine, field, dueDay: mineDueDay, dayOff: mineDayOff)}',
                       key: ValueKey('conflict-${field.name}-mine'),
                       style: theme.textTheme.bodyMedium,
                     ),

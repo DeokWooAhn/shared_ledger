@@ -278,6 +278,42 @@ void main() {
       );
     });
 
+    test('매달 예정일은 그대로이고 쉬는 날 처리만 바꿔도 예정일을 적는다', () {
+      const before = TemplateDraft(
+        memberId: 'owner',
+        title: '월세',
+        amount: 500000,
+        categoryId: 'c1',
+        paymentMethodId: 'p1',
+        dueDay: 25,
+      );
+      expect(
+        templateActivity(
+          ActivityAction.templateUpdate,
+          const TemplateDraft(
+            memberId: 'owner',
+            title: '월세',
+            amount: 500000,
+            categoryId: 'c1',
+            paymentMethodId: 'p1',
+            dueDay: 25,
+            dayOff: DueDayOffShift.after,
+          ),
+          before: before,
+        ).summary,
+        "고정 지출 '월세' 500,000원 · 예정일",
+      );
+      // 바뀐 것이 없으면 적지 않는다.
+      expect(
+        templateActivity(
+          ActivityAction.templateUpdate,
+          before,
+          before: before,
+        ).summary,
+        "고정 지출 '월세' 500,000원",
+      );
+    });
+
     test('고정 수입 반복 설정은 고정 수입으로 적는다', () {
       const salary = TemplateDraft(
         kind: EntryKind.fixedIncome,

@@ -72,7 +72,7 @@ class TrashNotifier extends Notifier<TrashState> {
     final templateIds = _templateIds;
     if (entry.kind.isFixed && templateIds == null) return Future.value();
     final known = templateIds ?? const <String>{};
-    final thisMonth = YearMonth.of(ref.read(clockProvider)());
+    final thisMonth = ref.read(thisLedgerMonthProvider);
     if (staysInTrash(
       entry,
       month: month,
@@ -119,6 +119,8 @@ class TrashNotifier extends Notifier<TrashState> {
             entry: entry,
             templateIds: templateIds,
             uid: uid,
+            startDay: ref.read(monthStartDayProvider),
+            holidays: ref.read(todayHolidaysProvider),
           );
       }
       if (!ref.mounted) return;

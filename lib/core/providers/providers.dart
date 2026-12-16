@@ -12,6 +12,7 @@ import '../../domain/model/installment.dart';
 import '../../domain/model/holidays.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/ledger_entries.dart';
+import '../../domain/model/ledger_period.dart';
 import '../../domain/model/member.dart';
 import '../../domain/model/month_ledger.dart';
 import '../../domain/model/payment_method.dart';
@@ -200,6 +201,8 @@ final ledgerMonthsProvider = Provider<List<YearMonth>?>((ref) {
 ///
 /// 처음에는 가계부가 있는 달 가운데 이번 달에 가장 가까운 달이다(이번 달이 있으면 이번 달, [nearestMonth]).
 /// 달 목록이 바뀌어 보던 달이 목록에서 빠지면(다른 가계부로 옮김 등) 다시 가장 가까운 달로 옮긴다.
+/// 사용자가 달을 직접 옮기기 전에는 이번 달([thisLedgerMonthProvider])이 바뀌면 새 이번 달(에 가장 가까운 달)로 따라간다.
+/// 월급날 기준 가계부에서 공휴일을 늦게 받아 이번 달이 바뀌거나, 앱을 켜 둔 채 날짜가 바뀐 경우다.
 final selectedMonthProvider =
     NotifierProvider<SelectedMonthNotifier, YearMonth>(
       SelectedMonthNotifier.new,
@@ -207,28 +210,45 @@ final selectedMonthProvider =
 
 /// 보고 있는 달을 바꾼다.
 class SelectedMonthNotifier extends Notifier<YearMonth> {
+  // 사용자가 달을 직접 옮겼는지([next]·[previous]·[select]). 옮긴 뒤에는 이번 달이 바뀌어도 따라가지 않는다.
+  var _moved = false;
+
   @override
   YearMonth build() {
+    _moved = false;
     ref.listen(ledgerMonthsProvider, (_, months) {
       if (months == null || months.isEmpty || months.contains(state)) return;
       state = nearestMonth(months, state) ?? state;
     });
-    final thisMonth = YearMonth.of(ref.read(clockProvider)());
-    return nearestMonth(
-          ref.read(ledgerMonthsProvider) ?? const [],
-          thisMonth,
-        ) ??
-        thisMonth;
+    ref.listen(thisLedgerMonthProvider, (previous, thisMonth) {
+      if (_moved || previous == thisMonth) return;
+      state = _nearestTo(thisMonth);
+    });
+    return _nearestTo(ref.read(thisLedgerMonthProvider));
   }
 
+  // 가계부가 있는 달 가운데 [thisMonth]에 가장 가까운 달. 달 목록이 없으면 [thisMonth]다.
+  YearMonth _nearestTo(YearMonth thisMonth) =>
+      nearestMonth(ref.read(ledgerMonthsProvider) ?? const [], thisMonth) ??
+      thisMonth;
+
   /// 다음 달로 간다.
-  void next() => state = state.next;
+  void next() {
+    _moved = true;
+    state = state.next;
+  }
 
   /// 이전 달로 간다.
-  void previous() => state = state.previous;
+  void previous() {
+    _moved = true;
+    state = state.previous;
+  }
 
   /// [month]로 바로 간다(달력의 '오늘', 달 고르기).
-  void select(YearMonth month) => state = month;
+  void select(YearMonth month) {
+    _moved = true;
+    state = month;
+  }
 }
 
 /// 내역 탭의 세 칸. 수입 칸은 고정 수입과 추가 수입을, 지출 칸은 고정 지출과 추가 지출을 구역으로 나눠 함께 보여준다.
@@ -327,16 +347,30 @@ final statsPeriodProvider = NotifierProvider<StatsPeriodNotifier, StatsPeriod>(
   StatsPeriodNotifier.new,
 );
 
-/// 통계 기간을 바꾼다.
+/// 통계 기간을 바꾼다. 직접 고르기 전에는 이번 달([thisLedgerMonthProvider])이 바뀌면 새 이번 달로 끝나는 기간으로 따라간다
+/// (가계부 시작일을 바꾸거나 공휴일을 늦게 받은 경우).
 class StatsPeriodNotifier extends Notifier<StatsPeriod> {
+  // 사용자가 기간을 직접 골랐는지. 고른 뒤에는 이번 달이 바뀌어도 따라가지 않는다.
+  var _chosen = false;
+
   @override
-  StatsPeriod build() => StatsPeriod.recent(
-    StatsRange.month6,
-    YearMonth.of(ref.read(clockProvider)()),
-  );
+  StatsPeriod build() {
+    _chosen = false;
+    ref.listen(thisLedgerMonthProvider, (previous, thisMonth) {
+      if (_chosen || previous == thisMonth) return;
+      state = StatsPeriod.recent(StatsRange.month6, thisMonth);
+    });
+    return StatsPeriod.recent(
+      StatsRange.month6,
+      ref.read(thisLedgerMonthProvider),
+    );
+  }
 
   /// [period]로 바꾼다(조회 기간 시트의 '확인').
-  void select(StatsPeriod period) => state = period;
+  void select(StatsPeriod period) {
+    _chosen = true;
+    state = period;
+  }
 }
 
 /// 통계 탭의 값. 통계 기간 안에 가계부가 있는 달의 항목으로 계산한다(`CalculateStatisticsUseCase`).
@@ -393,6 +427,77 @@ final holidaysOfYearProvider = StreamProvider.autoDispose.family<Holidays, int>(
     return ref.watch(holidayUseCasesProvider).watchHolidays(year);
   },
 );
+
+/// 지금 가계부의 한 달의 시작일([Ledger.monthStartDay]). 가계부가 없으면 달력대로(1)다.
+final monthStartDayProvider = Provider<int>(
+  (ref) =>
+      ref.watch(currentLedgerProvider.select((l) => l?.monthStartDay)) ??
+      ledgerCalendarStartDay,
+);
+
+// [years]의 공휴일을 합친다. 달력대로면 가계부 달을 정하는 데 공휴일이 필요 없어 읽지 않는다.
+// 아직 받지 못한 해는 비어 있어서 그동안은 토요일·일요일만 쉬는 날이다.
+Holidays _periodHolidays(Ref ref, int startDay, Iterable<int> years) {
+  if (isCalendarStartDay(startDay)) return const Holidays();
+  return Holidays.merge([
+    for (final year in years)
+      ref.watch(holidaysOfYearProvider(year)).value ?? const Holidays(),
+  ]);
+}
+
+/// 오늘이 든 가계부 달을 정하는 데 쓰는 공휴일([ledgerMonthYears]의 해). 달력대로면 빈 해다.
+///
+/// 이번 달을 스스로 정하는 UseCase(그달 채우기, 지운 항목 정리 등)에 넘긴다.
+final todayHolidaysProvider = Provider.autoDispose<Holidays>((ref) {
+  final startDay = ref.watch(monthStartDayProvider);
+  final today = ref.watch(clockProvider)();
+  return _periodHolidays(ref, startDay, ledgerMonthYears(today));
+});
+
+/// [todayHolidaysProvider]의 해를 모두 받았는지. 달력대로면 공휴일이 필요 없어 늘 true다.
+///
+/// 받기 전에는 이번 달([thisLedgerMonthProvider])이 토요일·일요일만 보고 정한 값이라 하루 어긋날 수 있다.
+/// 그 값으로 항목을 쓰는 일(그달 채우기, 할부 회차, 달 목록 모으기)은 받은 뒤에 한다.
+/// 읽기에 실패한 해는 받은 것으로 본다(그해는 토요일·일요일만 쉬는 날이다). 막아 두면 그 일을 영영 못 한다.
+final todayHolidaysReadyProvider = Provider.autoDispose<bool>((ref) {
+  final startDay = ref.watch(monthStartDayProvider);
+  if (isCalendarStartDay(startDay)) return true;
+  final today = ref.watch(clockProvider)();
+  var ready = true;
+  for (final year in ledgerMonthYears(today)) {
+    final holidays = ref.watch(holidaysOfYearProvider(year));
+    if (!holidays.hasValue && !holidays.hasError) ready = false;
+  }
+  return ready;
+});
+
+/// 오늘이 든 가계부 달([ledgerMonthOf], 2026-12-15). 달력대로면 오늘의 달이고,
+/// 월급날 기준(25일)이면 11/25부터 12월 가계부다. 화면의 '이번 달'은 모두 이 값이다.
+final thisLedgerMonthProvider = Provider.autoDispose<YearMonth>((ref) {
+  final today = ref.watch(clockProvider)();
+  return ledgerMonthOf(
+    today,
+    ref.watch(monthStartDayProvider),
+    holidays: ref.watch(todayHolidaysProvider),
+  );
+});
+
+/// 지금 가계부에서 [YearMonth] 달 가계부의 기간([ledgerPeriodOf]). 달력대로면 그달 1일~말일이다.
+///
+/// 월급날 기준이면 기간 첫날을 정하는 데 필요한 해([ledgerPeriodYears])의 공휴일을 읽는다.
+final ledgerPeriodProvider = Provider.autoDispose
+    .family<LedgerPeriod, YearMonth>((ref, month) {
+      final startDay = ref.watch(monthStartDayProvider);
+      return ledgerPeriodOf(
+        month,
+        startDay,
+        holidays: _periodHolidays(
+          ref,
+          startDay,
+          ledgerPeriodYears([month], startDay),
+        ),
+      );
+    });
 
 /// 지금 가계부의 최근 변경 기록([activityPageSize]건, 새것부터). 가계부가 없으면 빈 목록.
 ///

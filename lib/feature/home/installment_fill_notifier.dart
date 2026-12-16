@@ -11,8 +11,10 @@ import '../../domain/usecase/installment/plan_installment_fill_use_case.dart';
 ///
 /// 그달 항목과 할부는 UseCase가 꺼낼 때만 구독한다(보기 전용이거나 채우지 않는 달에는 읽지 않는다).
 /// 값이 바뀔 때만 알리므로, 홈 틀이 듣다가 [InstallmentFillNotifier.fill]로 넘긴다.
-final installmentFillProvider = Provider<InstallmentFill?>(
-  (ref) => ref
+final installmentFillProvider = Provider<InstallmentFill?>((ref) {
+  // 월급날 기준이면 공휴일을 받기 전의 이번 달은 하루 어긋날 수 있어 받은 뒤에 정한다.
+  if (!ref.watch(todayHolidaysReadyProvider)) return null;
+  return ref
       .watch(installmentUseCasesProvider)
       .planInstallmentFill(
         ledger: ref.watch(currentLedgerProvider),
@@ -27,8 +29,9 @@ final installmentFillProvider = Provider<InstallmentFill?>(
           AsyncData(:final value) => value,
           _ => null,
         },
-      ),
-);
+        holidays: ref.watch(todayHolidaysProvider),
+      );
+});
 
 /// 그달 할부 회차를 채우는 Notifier. 홈 틀이 떠 있는 동안 계속 살아 있게 autoDispose를 쓰지 않는다.
 final installmentFillNotifierProvider =

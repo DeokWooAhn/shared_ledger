@@ -195,6 +195,7 @@ class EntriesNotifier extends Notifier<EntriesState> {
             month: month,
             uid: uid,
             templates: templates.read,
+            startDay: ref.read(monthStartDayProvider),
           );
       if (ref.mounted) state = const EntriesState();
       return true;

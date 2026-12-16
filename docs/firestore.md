@@ -7,7 +7,7 @@
 
 | 역할 | 누가 | 할 수 있는 것 |
 |---|---|---|
-| 관리자(owner) | 가계부를 만든 사람(나가며 넘겼으면 넘겨받은 사람), 가계부마다 한 명 | 읽기·쓰기, 이름 변경, 구성원 역할 변경·내보내기, 초대 만들기·지우기, 나가기(상대에게 관리자를 넘기거나, 혼자면 가계부를 지움) |
+| 관리자(owner) | 가계부를 만든 사람(나가며 넘겼으면 넘겨받은 사람), 가계부마다 한 명 | 읽기·쓰기, 이름 변경, 가계부 시작일(`monthStartDay`) 변경, 구성원 역할 변경·내보내기, 초대 만들기·지우기, 나가기(상대에게 관리자를 넘기거나, 혼자면 가계부를 지움) |
 | 편집자(editor) | 초대로 들어온 사람 | 읽기·쓰기, 스스로 나가기 |
 | 보기 전용(viewer) | 초대로 들어온 사람 | 읽기, 스스로 나가기 |
 
@@ -46,6 +46,7 @@ users/{uid}
 | `memberUids` | list<string> | 관리자 + `roles`의 uid 전부. '내 가계부 목록' 조회(`array-contains`)용. 두 명까지 |
 | `inviteCode` | string (선택) | 마지막으로 참여에 쓰인 초대 코드. 참여 규칙 확인용 |
 | `ownerSlot` | `'owner'` \| `'partner'` (선택) | 관리자가 앉은 이름표 자리. 없으면 `owner`. 관리자가 나가며 넘길 때만 적는다(아래 '가계부 나가기', 2026-11-10) |
+| `monthStartDay` | int (선택, 1~28) | 한 달의 시작일(가계부 시작일, 2026-12-15). 없거나 1이면 달력대로(1일~말일), 2~28이면 월급날부터(전달 그날~그달 전날, 시작일이 쉬는 날이면 그 전 영업일부터). 앱은 1이면 쓰지 않거나 지운다. 1~28 밖이거나 숫자가 아니면 앱이 달력대로로 읽는다 |
 | `months` | list<string> (선택) | 가계부가 있는 달(`2026-10`): 만들 때 고른 첫 달, 달 고르기·달력에서 추가한 달, 항목을 넣은 달. 달 고르기와 홈·내역 탭은 이 달들만 보여준다. 없으면 아직 모으지 않은 옛 가계부 |
 | `createdAt`, `updatedAt` | timestamp | 서버 시간 |
 
@@ -59,6 +60,11 @@ users/{uid}
 혼자 쓰던 관리자가 나가면(탈퇴 포함) 앱은 구성원만 비우고, Cloud Functions의 `deleteClosedLedger`가 `recursiveDelete`로 하위 문서까지 지운다(아래 '가계부 나가기').
 
 이름은 관리자만 바꾼다(규칙의 `ownerManages`, 앱의 `Ledger.canRename`). 앱은 이름과 `updatedAt`만 쓴다(`ledgerRenameUpdate`).
+
+가계부 시작일(`monthStartDay`)도 관리자만 바꾼다(규칙의 `ownerManages`·`validMonthStartDay`, 앱의 `Ledger.canChangeMonthStartDay`·`monthStartDayProblemOf`).
+앱은 시작일과 `updatedAt`만 쓰고, 달력대로(1)로 돌릴 때는 필드를 지운다(`ledgerMonthStartDayUpdate`). 만들 때는 월급날부터일 때만 넣는다(`newLedgerData`,
+규칙의 create가 받는 필드에 들어 있다). 바꾼 뒤 이번 달·다음 달의 지급 전·받기 전 고정 항목(자동 완료한 적 없는 것)의 `dueOn`만 새 기준으로 다시 정한다
+(`LedgerRepository.setMonthStartDay`가 한 트랜잭션에서 예정일 다시 정하기와 시작일을 함께 쓴다. 항목은 `dueOn`·`updatedBy`·`updatedAt`만 쓰고, 변경 기록 없음). 이미 적은 날짜는 옮기지 않는다.
 
 `months`(가계부가 있는 달 목록)는 관리자·편집자가 달을 더하기만 한다(규칙의 `recordsMonths`). 빼거나 다른 칸과 같이 고칠 수 없고,
 값은 겹치지 않는 `yyyy-MM`이며 1,200개까지다. `updatedAt`은 바꾸지 않는다.
@@ -246,9 +252,10 @@ users/{uid}
 | `paymentMethodId` | string (고정 지출만) | 결제수단 문서 id |
 | `memberId` | `'owner'` \| `'partner'` | 누구 몫인지 |
 | `dueDay` | int (1~31) | 매달 예정일. 31은 말일이고, 그달에 없는 날(2월 30일)은 그달 말일이 된다 |
+| `dueDayOff` | `'after'` \| `'none'` (선택) | 예정일이 쉬는 날(토·일·공휴일)일 때 옮기는 방향(2026-12-15). 없으면 그 전 영업일, `'after'`는 다음 영업일, `'none'`은 그대로다. 옮긴 날은 그달 가계부의 기간을 넘지 않는다(`docs/plan.md`의 '예정일 쉬는 날'). 앱은 처음 값이면 쓰지 않고 고칠 때 지운다. 모르는 값은 앱이 처음 값으로 읽는다 |
 
 - 규칙(`validTemplate`)이 위 필드와 공통 기록 필드만 받고 값의 범위를 확인한다. 앱의 쓰기 데이터는 `newTemplateData`·`templateUpdateData`
-  (`lib/data/templates/firestore_templates_repository.dart`, 고칠 때 비운 금액은 `FieldValue.delete()`)다.
+  (`lib/data/templates/firestore_templates_repository.dart`, 고칠 때 비운 금액과 처음 값으로 돌린 `dueDayOff`는 `FieldValue.delete()`)다.
 - 반복 설정만 따로 바꾸는 화면은 없다. 내역 탭에서 고정 지출·고정 수입을 더하거나 고치거나 그만하면 반복 설정과 그달 항목을 한 트랜잭션으로 바꾼다
   (`TemplatesRepository.add`·`update`·`stop`·`resume`). 그달 항목의 컬렉션은 반복 설정의 종류로 정한다. 연결이 없으면 실패한다.
   - 더하기: 반복 설정과 보고 있는 달의 항목을 같은 id로 만들고, 이미 만들어진 뒤 달(가계부의 `months` 가운데 그 달보다 뒤)에도 지급 전(받기 전) 항목을 만든다(`laterEntryDraft`).

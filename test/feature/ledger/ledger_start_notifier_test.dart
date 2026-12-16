@@ -113,6 +113,26 @@ void main() {
         const LedgerStartState(),
       );
     });
+
+    test('한 달의 시작일이 범위 밖이면 만들지 않고 만들기 실패로 알린다', () async {
+      final ledgers = FakeLedgerRepository();
+      final container = createContainer(
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: ledgers,
+      );
+      await loadSignedInUser(container);
+      final states = recordStates(container, ledgerStartNotifierProvider);
+
+      await container
+          .read(ledgerStartNotifierProvider.notifier)
+          .create('우리 가계부', firstMonth: november, monthStartDay: 29);
+
+      expect(ledgers.created, isEmpty);
+      expect(states, [
+        const LedgerStartState(pending: LedgerStartAction.create),
+        const LedgerStartState(failure: LedgerStartFailure.create),
+      ]);
+    });
   });
 
   group('초대 코드로 참여', () {

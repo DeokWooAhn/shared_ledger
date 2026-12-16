@@ -80,7 +80,7 @@ class _MonthsSheetState extends ConsumerState<MonthsSheet> {
   Widget build(BuildContext context) {
     final months = ref.watch(ledgerMonthsProvider);
     final selected = ref.watch(selectedMonthProvider);
-    final thisMonth = YearMonth.of(ref.watch(clockProvider)());
+    final thisMonth = ref.watch(thisLedgerMonthProvider);
     final toAdd = _toAdd;
     final Widget step;
     if (months == null) {

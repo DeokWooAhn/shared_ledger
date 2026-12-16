@@ -1,6 +1,8 @@
+import '../model/holidays.dart';
 import '../model/invite.dart';
 import '../model/ledger.dart';
 import '../model/member.dart';
+import '../model/month_ledger.dart';
 import '../model/year_month.dart';
 
 /// 초대 코드로 참여하지 못한 이유.
@@ -36,12 +38,14 @@ abstract interface class LedgerRepository {
   ///
   /// 기본 설정(이름표 두 장, 기본 분류·결제수단)도 같이 만든다. 이름표의 내 이름은 [ownerName]이다.
   /// 처음 쓸 달 [firstMonth]를 가계부의 달 목록에 넣어 만든다. 이번 달이라도 저절로 생기지 않는다.
+  /// 한 달의 시작일은 [monthStartDay]다(1이면 달력대로, [Ledger.monthStartDay]).
   /// 둘 중 하나만 생기는 일이 없게 한 번의 일괄 쓰기로 한다.
   Future<String> create({
     required String name,
     required String ownerUid,
     required String ownerName,
     required YearMonth firstMonth,
+    int monthStartDay = ledgerCalendarStartDay,
   });
 
   /// [ledgerId]에 [role]로 들어올 사람을 위한 초대 코드를 만든다. 관리자만 할 수 있다.
@@ -69,6 +73,29 @@ abstract interface class LedgerRepository {
     required String ledgerId,
     required String name,
     required String uid,
+  });
+
+  /// 가계부의 한 달의 시작일을 [startDay](1이면 달력대로, 2~[ledgerMonthStartDayMax]면 월급날부터)로 바꾼다.
+  /// **관리자([uid])만** 할 수 있다(규칙의 ownerManages, [Ledger.canChangeMonthStartDay]). 다른 구성원은 보기만 한다.
+  ///
+  /// 이미 적은 항목의 날짜는 옮기지 않는다. 대신 [redateMonths](새 기준의 이번 달·다음 달)의 [templateIds] 반복 설정의 항목
+  /// (고정 지출·고정 수입) 가운데 지급 전·받기 전이고 자동 완료한 적 없는 것([redatesFixed])의 예정일을 새 기준
+  /// ([holidays]와 [startDay])으로 다시 정한다. 반복 설정은 그사이 상대가 매달 예정일을 고쳤을 수 있어 서버의 지금 값을
+  /// 같은 트랜잭션에서 다시 읽고, 없어진 반복 설정과 그달에 없거나 휴지통에 있는 항목은 건너뛴다.
+  ///
+  /// 시작일과 예정일 다시 정하기는 **한 트랜잭션**이다. 실패하면 아무것도 바뀌지 않는다. 서버의 지금 시작일이 [startDay]와
+  /// 같으면 가계부 문서는 쓰지 않고 예정일 다시 정하기만 한다.
+  ///
+  /// 다른 설정처럼 온라인에서만 된다. 연결이 없으면 `SettingsWriteException`
+  /// (`SettingsWriteFailure.offline`), 가계부가 없어졌으면 `SettingsWriteFailure.notFound`로 실패한다(settings_repository.dart).
+  /// 변경 기록은 남기지 않는다.
+  Future<void> setMonthStartDay({
+    required String ledgerId,
+    required int startDay,
+    required String uid,
+    List<YearMonth> redateMonths = const [],
+    List<String> templateIds = const [],
+    Holidays holidays = const Holidays(),
   });
 
   /// 내가([uid]) [ledgerId] 가계부에서 나가고, 무슨 일이 일어났는지 돌려준다.
