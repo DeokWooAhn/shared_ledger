@@ -23,12 +23,14 @@ String settingFormFailureMessage(SettingFormFailure failure) =>
         '인터넷에 연결된 뒤에 다시 시도해 주세요.\n설정은 연결돼 있을 때만 바꿀 수 있어요.',
       SettingFormFailure.gone => '그사이 없어져서 바꾸지 못했어요.',
       SettingFormFailure.save => '저장하지 못했어요.\n잠시 후 다시 시도해 주세요.',
+      SettingFormFailure.delete => '지우지 못했어요.\n잠시 후 다시 시도해 주세요.',
     };
 
 /// 시트가 닫힌 뒤 목록 화면이 스낵바로 알릴 문구. 저장은 목록에 바로 보여서 알리지 않는다.
 String? settingOutcomeMessage(SettingFormOutcome? outcome) => switch (outcome) {
   SettingFormOutcome.hidden => '숨겼어요.\n지난 항목과 합계에는 그대로 남아요.',
   SettingFormOutcome.shown => '다시 보이게 했어요.',
+  SettingFormOutcome.deleted => '지웠어요.',
   SettingFormOutcome.saved || null => null,
 };
 

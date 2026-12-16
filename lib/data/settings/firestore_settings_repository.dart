@@ -221,6 +221,27 @@ class FirestoreSettingsRepository implements SettingsRepository {
     ),
   );
 
+  @override
+  Future<void> deletePaymentMethod({
+    required String ledgerId,
+    required String id,
+    required String uid,
+  }) {
+    final doc = _settings(ledgerId, 'paymentMethods').doc(id);
+    return _writeOnline(ledgerId, uid, (transaction) async {
+      final current = (await transaction.get(doc)).data();
+      if (current == null) {
+        throw const SettingsWriteException(SettingsWriteFailure.notFound);
+      }
+      transaction.delete(doc);
+      return paymentMethodActivity(
+        ActivityAction.paymentMethodDelete,
+        _name(current) ?? '',
+        _kind(current),
+      );
+    });
+  }
+
   // 고칠 문서를 읽어 없으면 notFound로 실패한다. 읽은 값(고치기 전)으로 변경 기록을 만든다.
   Future<void> _updateExisting(
     String ledgerId,

@@ -40,7 +40,10 @@ final ledgerUseCasesProvider = Provider<LedgerUseCases>(
 );
 
 final settingsUseCasesProvider = Provider<SettingsUseCases>(
-  (ref) => SettingsUseCases(ref.watch(settingsRepositoryProvider)),
+  (ref) => SettingsUseCases(
+    ref.watch(settingsRepositoryProvider),
+    ref.watch(entriesRepositoryProvider),
+  ),
 );
 
 final memberPhotoUseCasesProvider = Provider<MemberPhotoUseCases>(

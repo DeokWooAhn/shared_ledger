@@ -36,7 +36,8 @@ enum ActivityAction {
   paymentMethodCreate('paymentMethod.create'),
   paymentMethodRename('paymentMethod.rename'),
   paymentMethodHide('paymentMethod.hide'),
-  paymentMethodShow('paymentMethod.show');
+  paymentMethodShow('paymentMethod.show'),
+  paymentMethodDelete('paymentMethod.delete');
 
   const ActivityAction(this.code);
 

@@ -25,7 +25,9 @@ String activityActionLabel(ActivityAction? action) => switch (action) {
   ActivityAction.entryTrash => '휴지통',
   ActivityAction.entryRestore => '되살림',
   ActivityAction.entryPurge => '완전 삭제',
-  ActivityAction.templateDelete || ActivityAction.installmentDelete => '삭제',
+  ActivityAction.templateDelete ||
+  ActivityAction.installmentDelete ||
+  ActivityAction.paymentMethodDelete => '삭제',
   ActivityAction.templateRestore || ActivityAction.installmentRestore => '되돌림',
   ActivityAction.ledgerRename ||
   ActivityAction.memberRename ||

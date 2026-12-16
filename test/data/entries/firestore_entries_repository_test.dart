@@ -297,6 +297,30 @@ void main() {
       ),
     };
 
+    test('결제수단을 쓴 적을 찾는 필드는 항목이 결제수단 id를 적는 필드와 같다', () {
+      final searched = {
+        for (final (kind, field) in paymentMethodEntryFields) kind: field,
+      };
+      for (final MapEntry(key: kind, value: draft) in drafts.entries) {
+        final data = newEntryData(draft, uid: 'me');
+        final written = {
+          for (final field in ['paymentMethodId', 'cardId'])
+            if (data.containsKey(field)) field,
+        };
+        expect(written, {?searched[kind]}, reason: '$kind');
+      }
+    });
+
+    test('결제수단을 쓴 적을 찾는 설정 컬렉션은 반복 설정과 할부 둘 다다', () {
+      expect(
+        paymentMethodSettingFields,
+        unorderedEquals([
+          ('templates', 'paymentMethodId'),
+          ('installments', 'paymentMethodId'),
+        ]),
+      );
+    });
+
     test('새 항목 문서는 종류마다 보안 규칙(entryFields)이 받는 필드만 담는다', () {
       const audit = {'createdBy', 'updatedBy', 'createdAt', 'updatedAt'};
       final expected = {

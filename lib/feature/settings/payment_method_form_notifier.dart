@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/providers.dart';
 import '../../core/providers/usecases.dart';
+import '../../domain/repository/entries_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 import '../../domain/model/name_problem.dart';
 import '../../domain/model/payment_method.dart';
@@ -36,6 +37,7 @@ class PaymentMethodFormState {
     this.kind,
     this.problem,
     this.kindMissing = false,
+    this.deleteProblem,
     this.pending,
     this.failure,
     this.outcome,
@@ -50,13 +52,16 @@ class PaymentMethodFormState {
   /// 종류를 고르지 않고 저장하려 했다.
   final bool kindMissing;
 
+  /// 지우려 했지만 지우지 않은 이유(쓴 적이 있음, 달 목록을 아직 모르는 가계부). 시트 안에 보여 준다.
+  final PaymentMethodDeleteProblem? deleteProblem;
+
   /// 진행 중인 동작. null이면 쉬는 중이다.
   final SettingFormAction? pending;
 
   /// 하지 못한 이유. 시트 안에 바로 보여주고, 다시 하거나 이름을 고치면 지운다.
   final SettingFormFailure? failure;
 
-  /// 저장하거나 숨겨 시트를 닫을 때. 시트가 이 값으로 닫힌다.
+  /// 저장하거나 숨기거나 지워 시트를 닫을 때. 시트가 이 값으로 닫힌다.
   final SettingFormOutcome? outcome;
 
   /// 진행 중이거나 이미 끝나 닫히는 중이다. 버튼을 막는다.
@@ -67,6 +72,7 @@ class PaymentMethodFormState {
     PaymentKind? kind,
     NameProblem? problem,
     bool kindMissing = false,
+    PaymentMethodDeleteProblem? deleteProblem,
     SettingFormAction? pending,
     SettingFormFailure? failure,
     SettingFormOutcome? outcome,
@@ -74,6 +80,7 @@ class PaymentMethodFormState {
     kind: kind ?? this.kind,
     problem: problem,
     kindMissing: kindMissing,
+    deleteProblem: deleteProblem,
     pending: pending,
     failure: failure,
     outcome: outcome,
@@ -85,13 +92,21 @@ class PaymentMethodFormState {
       other.kind == kind &&
       other.problem == problem &&
       other.kindMissing == kindMissing &&
+      other.deleteProblem == deleteProblem &&
       other.pending == pending &&
       other.failure == failure &&
       other.outcome == outcome;
 
   @override
-  int get hashCode =>
-      Object.hash(kind, problem, kindMissing, pending, failure, outcome);
+  int get hashCode => Object.hash(
+    kind,
+    problem,
+    kindMissing,
+    deleteProblem,
+    pending,
+    failure,
+    outcome,
+  );
 }
 
 final paymentMethodFormNotifierProvider = NotifierProvider.autoDispose
@@ -101,11 +116,12 @@ final paymentMethodFormNotifierProvider = NotifierProvider.autoDispose
       PaymentMethodFormArgs
     >(PaymentMethodFormNotifier.new);
 
-/// 결제수단 시트의 Notifier. 결제수단(카드 포함)을 더하거나 이름을 고치고, 숨기거나 다시 보이게 한다.
+/// 결제수단 시트의 Notifier. 결제수단(카드 포함)을 더하거나 이름을 고치고, 숨기거나 다시 보이게 하거나 지운다.
 /// 온라인에서만 된다.
 ///
 /// 종류는 만들 때만 고른다. 카드인지에 따라 지난 달 계산이 달라져서 바꿀 수 없고(규칙의 keepsKind),
-/// 같은 이유로 지우지 않고 숨긴다. 끝나면 [PaymentMethodFormState.outcome]을 채우고, 시트가 그 값으로 닫힌다.
+/// 같은 이유로 쓴 적이 있는 결제수단은 지우지 않고 숨긴다. 어디에도 쓰지 않은 것만 지운다(2026-12-16).
+/// 끝나면 [PaymentMethodFormState.outcome]을 채우고, 시트가 그 값으로 닫힌다.
 class PaymentMethodFormNotifier extends Notifier<PaymentMethodFormState> {
   PaymentMethodFormNotifier(this.args);
 
@@ -121,9 +137,14 @@ class PaymentMethodFormNotifier extends Notifier<PaymentMethodFormState> {
     state = state.next(kind: kind, problem: state.problem);
   }
 
-  /// 이름을 고치면 이름 칸의 문제와 실패 안내를 지운다.
+  /// 이름을 고치면 이름 칸의 문제와 실패 안내(지우지 않은 이유 포함)를 지운다.
   void nameEdited() {
-    if (state.busy || (state.problem == null && state.failure == null)) return;
+    if (state.busy ||
+        (state.problem == null &&
+            state.failure == null &&
+            state.deleteProblem == null)) {
+      return;
+    }
     state = state.next(kindMissing: state.kindMissing);
   }
 
@@ -158,7 +179,7 @@ class PaymentMethodFormNotifier extends Notifier<PaymentMethodFormState> {
     );
   }
 
-  /// 고치는 결제수단을 숨기거나([hidden]이 true) 다시 보이게 한다.
+  /// 고치는 결제수단을 숨기거나([hidden]이 true) 다시 보이게 한다. 시트는 예전에 숨긴 것을 다시 보이게 할 때만 부른다(2026-12-16).
   Future<void> setHidden(bool hidden) async {
     final method = args.method;
     final uid = ref.read(authUserProvider).value?.uid;
@@ -179,6 +200,46 @@ class PaymentMethodFormNotifier extends Notifier<PaymentMethodFormState> {
         return null;
       },
     );
+  }
+
+  /// 고치는 결제수단을 어디에도 쓰지 않았으면 지운다(`DeletePaymentMethodUseCase`). 되돌릴 수 없어서 시트가 먼저 묻는다.
+  ///
+  /// 반복 설정·할부나 항목(휴지통 포함)이 쓰거나, 가계부의 달 목록을 아직 모르면 지우지 않고
+  /// [PaymentMethodFormState.deleteProblem]으로 알린다. 지웠으면 [SettingFormOutcome.deleted]로 닫힌다.
+  /// 연결이 없으면 [SettingFormFailure.offline], 그사이 없어졌으면 [SettingFormFailure.gone]이다.
+  Future<void> delete() async {
+    final method = args.method;
+    final uid = ref.read(authUserProvider).value?.uid;
+    final ledgerId = ref.read(currentLedgerProvider)?.id;
+    if (method == null || state.busy || uid == null || ledgerId == null) {
+      return;
+    }
+    state = state.next(pending: SettingFormAction.delete);
+    try {
+      final problem = await ref
+          .read(settingsUseCasesProvider)
+          .deletePaymentMethod(ledgerId: ledgerId, id: method.id, uid: uid);
+      if (!ref.mounted) return;
+      state = problem == null
+          ? state.next(outcome: SettingFormOutcome.deleted)
+          : state.next(deleteProblem: problem);
+    } on SettingsWriteException catch (e) {
+      if (!ref.mounted) return;
+      state = state.next(failure: settingFormFailureOf(e.reason));
+    } on EntryWriteException catch (e) {
+      // 쓴 적이 있는지 서버에 묻다가 실패했다. 지우지 않았다.
+      if (!ref.mounted) return;
+      state = state.next(
+        failure: switch (e.reason) {
+          EntryWriteFailure.offline => SettingFormFailure.offline,
+          EntryWriteFailure.notFound => SettingFormFailure.gone,
+        },
+      );
+    } on Exception catch (e) {
+      debugPrint('결제수단 지우기 실패: $e');
+      if (!ref.mounted) return;
+      state = state.next(failure: SettingFormFailure.delete);
+    }
   }
 
   // [write]가 이름 문제를 돌려주면 쓰지 않은 것이라 그 문제를 보여 준다.

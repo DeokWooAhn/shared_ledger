@@ -178,7 +178,8 @@ ActivityDraft categoryUpdateActivity({
   );
 }
 
-/// 결제수단을 더하거나 숨기거나 다시 보이게 한 기록. 카드는 '카드'로 적는다. 예: `카드 '하늘카드'`
+/// 결제수단을 더하거나 숨기거나 다시 보이게 하거나 지운 기록. 카드는 '카드'로 적는다. 예: `카드 '하늘카드'`
+/// 무엇을 했는지는 기록의 동작([ActivityAction])으로 보인다(지우기는 '삭제').
 ActivityDraft paymentMethodActivity(
   ActivityAction action,
   String name,

@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
+import 'package:shared_ledger/domain/model/ledger_entries.dart';
+import 'package:shared_ledger/domain/model/month_ledger.dart';
 import 'package:shared_ledger/domain/model/name_problem.dart';
 import 'package:shared_ledger/domain/model/payment_method.dart';
+import 'package:shared_ledger/domain/model/year_month.dart';
 import 'package:shared_ledger/feature/settings/payment_method_form_notifier.dart';
 import 'package:shared_ledger/feature/settings/setting_form.dart';
 
@@ -25,11 +28,17 @@ const skyCard = PaymentMethod(
 );
 
 /// 로그인하고 가계부와 결제수단까지 받은 컨테이너.
-Future<ProviderContainer> ready(FakeSettingsRepository settings) async {
+Future<ProviderContainer> ready(
+  FakeSettingsRepository settings, {
+  Ledger ledger = mine,
+  FakeLedgerRepository? ledgers,
+  FakeEntriesRepository? entries,
+}) async {
   final container = createContainer(
     auth: FakeAuthRepository(signedIn: me),
-    ledgers: FakeLedgerRepository([mine]),
+    ledgers: ledgers ?? FakeLedgerRepository([ledger]),
     settings: settings,
+    entries: entries,
   );
   await loadSignedInUser(container);
   container
@@ -185,6 +194,198 @@ void main() {
         (collection: 'paymentMethods', id: 'p-sky', hidden: true, uid: 'me'),
       ]);
       expect(hideStates.last.outcome, SettingFormOutcome.hidden);
+    });
+  });
+
+  group('지우기', () {
+    const october = YearMonth(2026, 10);
+    // 항목 있는 달 목록을 모은 가계부. 달 목록이 없으면(mine) 어느 달을 볼지 몰라 지우지 않는다.
+    final collected = Ledger(
+      id: 'l1',
+      name: '우리 가계부',
+      ownerUid: 'me',
+      months: {october},
+    );
+    // 10월에 하늘 카드로 쓴 추가 지출이 있다.
+    FakeEntriesRepository usedInOctober() => FakeEntriesRepository({
+      october: const MonthLedger(
+        extraExpenses: [
+          ExtraExpense(
+            id: 'e1',
+            memberId: 'owner',
+            title: '점심',
+            paymentMethodId: 'p-sky',
+            amount: 12000,
+          ),
+        ],
+      ),
+    });
+
+    test('어디에도 쓰지 않았으면 지우는 중을 거쳐 deleted 결과로 닫힌다', () async {
+      final settings = settingsWith();
+      final container = await ready(settings, ledger: collected);
+      final (notifier, states) = notifierOf(
+        container,
+        const PaymentMethodFormArgs.edit(skyCard),
+      );
+
+      await notifier.delete();
+
+      expect(settings.deletedPaymentMethods, [
+        (ledgerId: 'l1', id: 'p-sky', uid: 'me'),
+      ]);
+      expect(states, [
+        const PaymentMethodFormState(
+          kind: PaymentKind.card,
+          pending: SettingFormAction.delete,
+        ),
+        const PaymentMethodFormState(
+          kind: PaymentKind.card,
+          outcome: SettingFormOutcome.deleted,
+        ),
+      ]);
+    });
+
+    test('쓴 항목이 있으면 지우지 않고 inUse를 알리며, 이름을 고치면 그 안내를 지운다', () async {
+      final settings = settingsWith();
+      final container = await ready(
+        settings,
+        ledger: collected,
+        entries: usedInOctober(),
+      );
+      const args = PaymentMethodFormArgs.edit(skyCard);
+      final (notifier, _) = notifierOf(container, args);
+
+      await notifier.delete();
+
+      expect(settings.deletedPaymentMethods, isEmpty);
+      expect(
+        container.read(paymentMethodFormNotifierProvider(args)),
+        const PaymentMethodFormState(
+          kind: PaymentKind.card,
+          deleteProblem: PaymentMethodDeleteProblem.inUse,
+        ),
+      );
+
+      notifier.nameEdited();
+      expect(
+        container.read(paymentMethodFormNotifierProvider(args)).deleteProblem,
+        isNull,
+      );
+    });
+
+    test('화면이 받은 달 목록이 옛것이어도 서버의 새 달 항목이 쓰면 지우지 않는다', () async {
+      const november = YearMonth(2026, 11);
+      final settings = settingsWith();
+      final ledgers = FakeLedgerRepository([collected]);
+      // 상대 기기가 11월에 하늘 카드로 적었다. 서버의 달 목록에는 11월이 있지만 내 구독은 아직 10월만 안다.
+      final entries = FakeEntriesRepository({
+        november: const MonthLedger(
+          extraExpenses: [
+            ExtraExpense(
+              id: 'e2',
+              memberId: 'partner',
+              title: '저녁',
+              paymentMethodId: 'p-sky',
+              amount: 30000,
+            ),
+          ],
+        ),
+      });
+      final container = await ready(
+        settings,
+        ledgers: ledgers,
+        entries: entries,
+      );
+      final (notifier, states) = notifierOf(
+        container,
+        const PaymentMethodFormArgs.edit(skyCard),
+      );
+
+      ledgers.addMonth('l1', november);
+      expect(container.read(currentLedgerProvider)?.months, {october});
+      await notifier.delete();
+
+      expect(states.last.deleteProblem, PaymentMethodDeleteProblem.inUse);
+      expect(settings.deletedPaymentMethods, isEmpty);
+      expect(entries.inUseChecks.single.months, contains(november));
+    });
+
+    test('달 목록을 아직 모으지 않은 가계부면 지우지 않고 monthsUnknown을 알린다', () async {
+      final settings = settingsWith();
+      final entries = FakeEntriesRepository();
+      final container = await ready(settings, entries: entries);
+      final (notifier, states) = notifierOf(
+        container,
+        const PaymentMethodFormArgs.edit(skyCard),
+      );
+
+      await notifier.delete();
+
+      expect(
+        states.last.deleteProblem,
+        PaymentMethodDeleteProblem.monthsUnknown,
+      );
+      expect(entries.inUseChecks, isEmpty);
+      expect(settings.deletedPaymentMethods, isEmpty);
+    });
+
+    test('쓴 적을 확인할 연결이 없으면 offline으로 남고 지우지 않는다', () async {
+      final settings = settingsWith();
+      final entries = FakeEntriesRepository();
+      final container = await ready(
+        settings,
+        ledger: collected,
+        entries: entries,
+      );
+      final (notifier, states) = notifierOf(
+        container,
+        const PaymentMethodFormArgs.edit(skyCard),
+      );
+
+      entries.offline = true;
+      await notifier.delete();
+
+      expect(states.last.failure, SettingFormFailure.offline);
+      expect(states.last.outcome, isNull);
+      expect(settings.deletedPaymentMethods, isEmpty);
+    });
+
+    test('그사이 없어졌으면 gone, 예상 못 한 실패면 delete 실패로 남는다', () async {
+      final settings = settingsWith();
+      final container = await ready(settings, ledger: collected);
+      final (notifier, states) = notifierOf(
+        container,
+        const PaymentMethodFormArgs.edit(skyCard),
+      );
+
+      settings.failNextWrite = true;
+      await notifier.delete();
+      expect(states.last.failure, SettingFormFailure.delete);
+
+      settings.put(paymentMethods: const [account]);
+      await notifier.delete();
+      expect(states.last.failure, SettingFormFailure.gone);
+      expect(settings.deletedPaymentMethods, isEmpty);
+    });
+
+    test('지우는 중에 두 번 눌러도 한 번만 확인하고 지운다', () async {
+      final settings = settingsWith();
+      final entries = FakeEntriesRepository();
+      final container = await ready(
+        settings,
+        ledger: collected,
+        entries: entries,
+      );
+      final (notifier, _) = notifierOf(
+        container,
+        const PaymentMethodFormArgs.edit(skyCard),
+      );
+
+      await Future.wait([notifier.delete(), notifier.delete()]);
+
+      expect(entries.inUseChecks, hasLength(1));
+      expect(settings.deletedPaymentMethods, hasLength(1));
     });
   });
 }

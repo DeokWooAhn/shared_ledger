@@ -29,6 +29,7 @@ typedef PaymentMethodDraft = ({String name, PaymentKind kind});
 /// 가계부 설정(이름표·분류·결제수단)을 읽고 고친다.
 ///
 /// 분류·결제수단은 지우지 않고 숨긴다. 지난 항목이 가리키고 있어서 지우면 지난 달 합계가 바뀐다.
+/// 결제수단만 어디에도 쓰지 않았을 때 지울 수 있다([deletePaymentMethod]).
 /// 쓰기는 모두 서버에 바로 닿아야 하는 트랜잭션이라 연결이 없으면
 /// [SettingsWriteException]([SettingsWriteFailure.offline])으로 실패한다. 쓸 때마다 변경 기록을 같은 트랜잭션으로 남긴다.
 abstract interface class SettingsRepository {
@@ -106,6 +107,15 @@ abstract interface class SettingsRepository {
     required String ledgerId,
     required String id,
     required bool hidden,
+    required String uid,
+  });
+
+  /// [id] 결제수단을 지운다. 되돌릴 수 없다. 그사이 없어졌으면 [SettingsWriteFailure.notFound]로 실패한다.
+  ///
+  /// 쓴 적이 있는지는 보지 않는다(보안 규칙도 볼 수 없다). 부르기 전에 확인한다(`DeletePaymentMethodUseCase`).
+  Future<void> deletePaymentMethod({
+    required String ledgerId,
+    required String id,
     required String uid,
   });
 }
