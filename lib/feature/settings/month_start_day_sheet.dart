@@ -4,23 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widget/form_parts.dart';
 import '../../core/widget/keep_all.dart';
+import '../../core/widget/labeled_field.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/ledger_period.dart';
 import 'month_start_day_notifier.dart';
 import 'setting_sheet.dart';
 
-/// 한 달 나누기의 짧은 이름. 예: '달력대로', '월급날 25일부터'
+/// 가계부 시작일의 짧은 이름. 예: '달력대로', '월급날 25일부터'
 String monthStartDayLabel(int startDay) =>
     isCalendarStartDay(startDay) ? '달력대로' : '월급날 $startDay일부터';
 
-/// 한 달 나누기를 바꾸지 못했을 때의 안내.
+/// 가계부 시작일을 바꾸지 못했을 때의 안내.
 String monthStartDayFailureMessage(MonthStartDayFailure failure) =>
     switch (failure) {
       MonthStartDayFailure.offline =>
         '인터넷에 연결된 뒤에 다시 시도해 주세요.\n설정은 연결돼 있을 때만 바꿀 수 있어요.',
       MonthStartDayFailure.gone => '그사이 가계부가 없어져서 바꾸지 못했어요.',
       MonthStartDayFailure.redate =>
-        '고정 항목의 예정일을 다시 정하지 못해 한 달 나누기를 바꾸지 않았어요.\n'
+        '고정 항목의 예정일을 다시 정하지 못해 가계부 시작일을 바꾸지 않았어요.\n'
             '연결된 뒤에 다시 저장해 주세요.',
       MonthStartDayFailure.save => '저장하지 못했어요.\n잠시 후 다시 시도해 주세요.',
     };
@@ -28,7 +29,7 @@ String monthStartDayFailureMessage(MonthStartDayFailure failure) =>
 /// 월급날부터를 처음 고를 때 보여 줄 월급날.
 const _defaultPayday = 25;
 
-/// 한 달 나누기 시트. 달력대로(1일~말일)와 월급날부터(2~28일)를 고르고 저장한다. 관리자만 연다.
+/// 가계부 시작일 시트. 달력대로(1일~말일)와 월급날부터(2~28일)를 고르고 저장한다. 관리자만 연다.
 ///
 /// 고르는 중인 값은 저장 전에는 가계부에 넣지 않아서 위젯이 갖는다. 저장하면 닫힌다.
 class MonthStartDaySheet extends ConsumerStatefulWidget {
@@ -57,7 +58,7 @@ class _MonthStartDaySheetState extends ConsumerState<MonthStartDaySheet> {
     final calendar = isCalendarStartDay(_startDay);
     final enabled = !state.busy;
     return SettingSheet(
-      title: '한 달 나누기',
+      title: '가계부 시작일',
       children: [
         ChoiceGroup(
           label: '한 달',
@@ -84,19 +85,21 @@ class _MonthStartDaySheetState extends ConsumerState<MonthStartDaySheet> {
           ],
         ),
         if (!calendar)
-          DropdownButtonFormField<int>(
-            key: const Key('month-start-day'),
-            initialValue: _startDay,
-            decoration: const InputDecoration(labelText: '월급날'),
-            items: [
-              for (var day = 2; day <= ledgerMonthStartDayMax; day++)
-                DropdownMenuItem(value: day, child: Text('매달 $day일')),
-            ],
-            onChanged: enabled
-                ? (day) {
-                    if (day != null) setState(() => _startDay = day);
-                  }
-                : null,
+          LabeledField(
+            label: '월급날',
+            child: DropdownButtonFormField<int>(
+              key: const Key('month-start-day'),
+              initialValue: _startDay,
+              items: [
+                for (var day = 2; day <= ledgerMonthStartDayMax; day++)
+                  DropdownMenuItem(value: day, child: Text('매달 $day일')),
+              ],
+              onChanged: enabled
+                  ? (day) {
+                      if (day != null) setState(() => _startDay = day);
+                    }
+                  : null,
+            ),
           ),
         Text(
           keepAll(

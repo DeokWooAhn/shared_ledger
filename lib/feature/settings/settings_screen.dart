@@ -21,7 +21,7 @@ import 'setting_sheet.dart';
 /// 설정 탭 안의 화면(분류, 결제수단·카드, 휴지통, 변경 기록, 계정)을 연다. 화면 이동은 router.dart가 정해서 넘겨준다.
 typedef OpenSettingPage = void Function(BuildContext context);
 
-/// 설정 탭(design/app/07). 내 프로필, 함께 쓰는 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단·한 달 나누기),
+/// 설정 탭(design/app/07). 내 프로필, 함께 쓰는 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단·가계부 시작일),
 /// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 가계부 나가기, 맨 아래에 계정 화면으로 가는 '계정 · 로그아웃'.
 ///
 /// 묶음 제목은 카드 밖에 굵게 두고, 다른 화면으로 가는 줄은 이름 아래에 작은 설명을 단다([SettingLinkRow]).
@@ -105,7 +105,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-/// '한 달 나누기' 줄. 지금 나누기(달력대로·월급날 N일부터)를 보여 준다(2026-12-15).
+/// '가계부 시작일' 줄. 지금 시작일(달력대로·월급날 N일부터)를 보여 준다(2026-12-15).
 ///
 /// 관리자는 눌러서 시트([MonthStartDaySheet])에서 바꾸고, 다른 사람은 보기만 한다(화살표 없음).
 class _MonthStartRow extends StatelessWidget {
@@ -121,7 +121,7 @@ class _MonthStartRow extends StatelessWidget {
       return SettingLinkRow(
         key: const Key('open-month-start'),
         icon: Icons.date_range_outlined,
-        title: '한 달 나누기',
+        title: '가계부 시작일',
         subtitle: label,
         onTap: () => showSettingSheet<void>(
           context,
@@ -152,7 +152,7 @@ class _MonthStartRow extends StatelessWidget {
                   spacing: 2,
                   children: [
                     Text(
-                      '한 달 나누기',
+                      '가계부 시작일',
                       style: theme.textTheme.bodyLarge?.copyWith(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,

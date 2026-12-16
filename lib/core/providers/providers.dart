@@ -348,7 +348,7 @@ final statsPeriodProvider = NotifierProvider<StatsPeriodNotifier, StatsPeriod>(
 );
 
 /// 통계 기간을 바꾼다. 직접 고르기 전에는 이번 달([thisLedgerMonthProvider])이 바뀌면 새 이번 달로 끝나는 기간으로 따라간다
-/// (한 달 나누기를 바꾸거나 공휴일을 늦게 받은 경우).
+/// (가계부 시작일을 바꾸거나 공휴일을 늦게 받은 경우).
 class StatsPeriodNotifier extends Notifier<StatsPeriod> {
   // 사용자가 기간을 직접 골랐는지. 고른 뒤에는 이번 달이 바뀌어도 따라가지 않는다.
   var _chosen = false;

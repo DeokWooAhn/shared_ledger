@@ -976,7 +976,7 @@ void main() {
     });
   });
 
-  group('한 달 나누기 바꾸기', () {
+  group('가계부 시작일 바꾸기', () {
     const salary = ExpenseTemplate(
       id: 'template-salary',
       kind: EntryKind.fixedIncome,

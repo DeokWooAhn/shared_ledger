@@ -48,16 +48,16 @@ class MonthHeader extends ConsumerWidget {
         : monthBefore(months, month);
     final next = months == null ? month.next : monthAfter(months, month);
     final trailing = this.trailing;
-    return Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 달 이름은 남는 폭을 다 쓰고, 그 폭 어디를 밀어도 달을 옮긴다.
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            // 달 이름이 남는 폭을 다 써야 그 폭 어디를 밀어도 달을 옮긴다.
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MonthSwipeTitle(
+        // 오른쪽 단추는 기간 줄까지 합친 높이가 아니라 달 이름 줄의 가운데에 둔다.
+        Row(
+          children: [
+            // 달 이름은 남는 폭을 다 쓰고, 그 폭 어디를 밀어도 달을 옮긴다.
+            Expanded(
+              child: MonthSwipeTitle(
                 month: month,
                 label: monthLabel(month, current: current),
                 onNext: next == null ? null : () => selectedMonth.select(next),
@@ -76,18 +76,22 @@ class MonthHeader extends ConsumerWidget {
                 alignment: AlignmentDirectional.centerStart,
                 style: theme.textTheme.headlineSmall?.copyWith(fontSize: 24),
               ),
-              if (period != null)
-                Text(
-                  ledgerPeriodLabel(period),
-                  key: const Key('month-period'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-            ],
-          ),
+            ),
+            ?trailing,
+          ],
         ),
-        ?trailing,
+        if (period != null)
+          Padding(
+            // 달 이름을 누르는 곳의 안쪽 여백(4)만큼 들여 달 이름 글자와 맞춘다.
+            padding: const EdgeInsetsDirectional.only(start: 4),
+            child: Text(
+              ledgerPeriodLabel(period),
+              key: const Key('month-period'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
       ],
     );
   }

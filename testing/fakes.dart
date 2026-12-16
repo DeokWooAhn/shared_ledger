@@ -1163,7 +1163,7 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
   /// true면 다음 구독이 권한 오류처럼 실패한다.
   bool failNextWatch = false;
 
-  /// 이 달들의 예정일 다시 정하기([redateFixed])는 연결이 없는 것처럼 실패한다. 한 달 나누기를 바꾸다
+  /// 이 달들의 예정일 다시 정하기([redateFixed])는 연결이 없는 것처럼 실패한다. 가계부 시작일을 바꾸다
   /// 다음 달만 실패한 경우를 흉내 낸다. 실패한 것은 [redated]에 남지 않는다.
   final offlineRedateMonths = <YearMonth>{};
 

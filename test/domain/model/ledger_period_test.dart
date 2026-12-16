@@ -224,7 +224,7 @@ void main() {
       expect(monthStartDayProblemOf(29), MonthStartDayProblem.outOfRange);
     });
 
-    test('한 달 나누기는 관리자만 바꾼다', () {
+    test('가계부 시작일은 관리자만 바꾼다', () {
       const ledger = Ledger(
         id: 'l1',
         name: '우리 가계부',

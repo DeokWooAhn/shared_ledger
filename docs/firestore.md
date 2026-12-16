@@ -7,7 +7,7 @@
 
 | 역할 | 누가 | 할 수 있는 것 |
 |---|---|---|
-| 관리자(owner) | 가계부를 만든 사람(나가며 넘겼으면 넘겨받은 사람), 가계부마다 한 명 | 읽기·쓰기, 이름 변경, 한 달 나누기(`monthStartDay`) 변경, 구성원 역할 변경·내보내기, 초대 만들기·지우기, 나가기(상대에게 관리자를 넘기거나, 혼자면 가계부를 지움) |
+| 관리자(owner) | 가계부를 만든 사람(나가며 넘겼으면 넘겨받은 사람), 가계부마다 한 명 | 읽기·쓰기, 이름 변경, 가계부 시작일(`monthStartDay`) 변경, 구성원 역할 변경·내보내기, 초대 만들기·지우기, 나가기(상대에게 관리자를 넘기거나, 혼자면 가계부를 지움) |
 | 편집자(editor) | 초대로 들어온 사람 | 읽기·쓰기, 스스로 나가기 |
 | 보기 전용(viewer) | 초대로 들어온 사람 | 읽기, 스스로 나가기 |
 
@@ -46,7 +46,7 @@ users/{uid}
 | `memberUids` | list<string> | 관리자 + `roles`의 uid 전부. '내 가계부 목록' 조회(`array-contains`)용. 두 명까지 |
 | `inviteCode` | string (선택) | 마지막으로 참여에 쓰인 초대 코드. 참여 규칙 확인용 |
 | `ownerSlot` | `'owner'` \| `'partner'` (선택) | 관리자가 앉은 이름표 자리. 없으면 `owner`. 관리자가 나가며 넘길 때만 적는다(아래 '가계부 나가기', 2026-11-10) |
-| `monthStartDay` | int (선택, 1~28) | 한 달의 시작일(한 달 나누기, 2026-12-15). 없거나 1이면 달력대로(1일~말일), 2~28이면 월급날부터(전달 그날~그달 전날, 시작일이 쉬는 날이면 그 전 영업일부터). 앱은 1이면 쓰지 않거나 지운다. 1~28 밖이거나 숫자가 아니면 앱이 달력대로로 읽는다 |
+| `monthStartDay` | int (선택, 1~28) | 한 달의 시작일(가계부 시작일, 2026-12-15). 없거나 1이면 달력대로(1일~말일), 2~28이면 월급날부터(전달 그날~그달 전날, 시작일이 쉬는 날이면 그 전 영업일부터). 앱은 1이면 쓰지 않거나 지운다. 1~28 밖이거나 숫자가 아니면 앱이 달력대로로 읽는다 |
 | `months` | list<string> (선택) | 가계부가 있는 달(`2026-10`): 만들 때 고른 첫 달, 달 고르기·달력에서 추가한 달, 항목을 넣은 달. 달 고르기와 홈·내역 탭은 이 달들만 보여준다. 없으면 아직 모으지 않은 옛 가계부 |
 | `createdAt`, `updatedAt` | timestamp | 서버 시간 |
 
@@ -61,7 +61,7 @@ users/{uid}
 
 이름은 관리자만 바꾼다(규칙의 `ownerManages`, 앱의 `Ledger.canRename`). 앱은 이름과 `updatedAt`만 쓴다(`ledgerRenameUpdate`).
 
-한 달 나누기(`monthStartDay`)도 관리자만 바꾼다(규칙의 `ownerManages`·`validMonthStartDay`, 앱의 `Ledger.canChangeMonthStartDay`·`monthStartDayProblemOf`).
+가계부 시작일(`monthStartDay`)도 관리자만 바꾼다(규칙의 `ownerManages`·`validMonthStartDay`, 앱의 `Ledger.canChangeMonthStartDay`·`monthStartDayProblemOf`).
 앱은 시작일과 `updatedAt`만 쓰고, 달력대로(1)로 돌릴 때는 필드를 지운다(`ledgerMonthStartDayUpdate`). 만들 때는 월급날부터일 때만 넣는다(`newLedgerData`,
 규칙의 create가 받는 필드에 들어 있다). 바꾼 뒤 이번 달·다음 달의 지급 전·받기 전 고정 항목(자동 완료한 적 없는 것)의 `dueOn`만 새 기준으로 다시 정한다
 (`EntriesRepository.redateFixed`, 항목의 `dueOn`·`updatedBy`·`updatedAt`만 쓰는 트랜잭션, 변경 기록 없음). 이미 적은 날짜는 옮기지 않는다.

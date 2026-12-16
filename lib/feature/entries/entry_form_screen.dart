@@ -219,7 +219,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       last: last,
       today: today,
       title: entryDateLabel(state.kind),
-      // 연 동안 다른 기기에서 한 달 나누기를 바꾸면 고를 수 있는 날도 그 기간으로 바뀐다.
+      // 연 동안 다른 기기에서 가계부 시작일을 바꾸면 고를 수 있는 날도 그 기간으로 바뀐다.
       ledgerMonth: widget.args.month,
     );
     if (picked == null || !mounted) return;
@@ -463,6 +463,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       if (fixed)
         ChoiceGroup(
           label: '쉬는 날이면',
+          hint: '예정일이 토요일·일요일·공휴일일 때 옮길 날이에요.',
           children: [
             for (final shift in DueDayOffShift.values)
               ChoicePill(

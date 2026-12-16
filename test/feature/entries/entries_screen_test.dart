@@ -408,6 +408,8 @@ void main() {
       await tester.tap(find.byKey(const Key('due-day-31')));
       await settle(tester);
       expect(inForm(find.text('매월 말일')), findsOneWidget);
+      // '쉬는 날이면'이 어떤 날인지 칩 아래에 적는다.
+      expect(findSentence('예정일이 토요일·일요일·공휴일일 때 옮길 날이에요.'), findsOneWidget);
       await tapInForm(tester, const Key('entry-paid'));
       expect(find.text('2026년 10월 15일'), findsOneWidget);
       await tapInForm(tester, const Key('entry-save'));

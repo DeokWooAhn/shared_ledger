@@ -14,11 +14,11 @@ import '../../domain/model/year_month.dart';
 import 'ledger_start_notifier.dart';
 import 'ledger_start_screen.dart';
 
-/// 가계부 만들기 화면(design/app/02a). 가계부 이름, 한 달 나누기, 처음 쓸 달을 정해 만든다.
+/// 가계부 만들기 화면(design/app/02a). 가계부 이름, 가계부 시작일, 처음 쓸 달을 정해 만든다.
 ///
 /// 만든 사람이 관리자가 된다. 처음 쓸 달은 이번 달로 시작하고, 연·월 휠로 바꾼다. 다른 달은 나중에 머리말의 달 이름을 눌러 더한다.
-/// 한 달 나누기는 처음에 달력대로(1일~말일)이고, 월급날부터를 고르면 월급날(2~28일)을 정한다(2026-12-15).
-/// 첫 달을 직접 고르지 않았으면 고른 나누기로 오늘이 든 달을 첫 달로 보여 준다.
+/// 가계부 시작일은 처음에 달력대로(1일~말일)이고, 월급날부터를 고르면 월급날(2~28일)을 정한다(2026-12-15).
+/// 첫 달을 직접 고르지 않았으면 고른 시작일로 오늘이 든 달을 첫 달로 보여 준다.
 /// 만들면 가계부 목록이 바뀌고 화면 이동 규칙(router.dart)이 홈으로 옮긴다.
 class CreateLedgerScreen extends ConsumerStatefulWidget {
   const CreateLedgerScreen({super.key});
@@ -186,7 +186,7 @@ class _CreateLedgerScreenState extends ConsumerState<CreateLedgerScreen> {
   }
 }
 
-/// 한 달 나누기 칸. 달력대로(1일~말일)와 월급날부터를 고르고, 월급날부터면 월급날(2~28일)을 고른다.
+/// 가계부 시작일 칸. 달력대로(1일~말일)와 월급날부터를 고르고, 월급날부터면 월급날(2~28일)을 고른다.
 ///
 /// [onChanged]는 고른 시작일(달력대로면 1)을 받는다. null이면 고를 수 없다.
 class _MonthStartField extends StatelessWidget {
@@ -205,7 +205,7 @@ class _MonthStartField extends StatelessWidget {
       spacing: 8,
       children: [
         ChoiceGroup(
-          label: '한 달 나누기',
+          label: '가계부 시작일',
           children: [
             ChoicePill(
               key: const Key('month-start-calendar'),
@@ -231,19 +231,21 @@ class _MonthStartField extends StatelessWidget {
           ],
         ),
         if (!calendar)
-          DropdownButtonFormField<int>(
-            key: const Key('month-start-day'),
-            initialValue: startDay,
-            decoration: const InputDecoration(labelText: '월급날'),
-            items: [
-              for (var day = 2; day <= ledgerMonthStartDayMax; day++)
-                DropdownMenuItem(value: day, child: Text('매달 $day일')),
-            ],
-            onChanged: onChanged == null
-                ? null
-                : (day) {
-                    if (day != null) onChanged(day);
-                  },
+          LabeledField(
+            label: '월급날',
+            child: DropdownButtonFormField<int>(
+              key: const Key('month-start-day'),
+              initialValue: startDay,
+              items: [
+                for (var day = 2; day <= ledgerMonthStartDayMax; day++)
+                  DropdownMenuItem(value: day, child: Text('매달 $day일')),
+              ],
+              onChanged: onChanged == null
+                  ? null
+                  : (day) {
+                      if (day != null) onChanged(day);
+                    },
+            ),
           ),
         if (!calendar)
           Text(

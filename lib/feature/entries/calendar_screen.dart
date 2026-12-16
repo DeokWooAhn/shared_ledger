@@ -602,7 +602,7 @@ class _MonthGrid extends ConsumerWidget {
     // 일요일이 첫 칸이다. DateTime.weekday는 월요일이 1, 일요일이 7이다.
     final leading = period.first.weekday % 7;
     final weeks = (leading + dates.length + 6) ~/ 7;
-    // 두 달에 걸친 기간(월급날 기준)이면 달이 바뀌는 날에 달을 적는다.
+    // 두 달에 걸친 기간(월급날 기준)이면 첫날과 달이 바뀌는 날에 달을 적는다. 첫날 '25'를 그달 25일로 읽지 않게 한다.
     final spansMonths = period.first.month != period.last.month;
     return Column(
       children: [
@@ -621,7 +621,9 @@ class _MonthGrid extends ConsumerWidget {
                           holiday: holidays.nameOf(dates[index]),
                           selected: selected == dates[index],
                           today: today == dates[index],
-                          showMonth: spansMonths && dates[index].day == 1,
+                          showMonth:
+                              spansMonths &&
+                              (index == 0 || dates[index].day == 1),
                           onTap: () => onPick(dates[index]),
                         ),
                       _ => const SizedBox.shrink(),
@@ -657,7 +659,7 @@ class _DayCell extends StatelessWidget {
 
   final CalendarDay day;
 
-  /// 숫자에 달도 적는다(`12/1`). 두 달에 걸친 기간에서 달이 바뀌는 날이다.
+  /// 숫자에 달도 적는다(`11/25`, `12/1`). 두 달에 걸친 기간의 첫날과 달이 바뀌는 날이다.
   final bool showMonth;
 
   /// 그날이 공휴일이면 그 이름.

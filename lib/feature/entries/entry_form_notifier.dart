@@ -538,7 +538,7 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
   }
 
   /// 날짜를 고른다. 시각은 버리고 날짜만 남긴다. 그달 가계부의 기간 밖이면 고르지 않는다
-  /// (날짜 시트를 연 동안 다른 기기에서 한 달 나누기를 바꿔 기간이 줄어든 경우). 이미 있던 날짜는 그대로 둔다.
+  /// (날짜 시트를 연 동안 다른 기기에서 가계부 시작일을 바꿔 기간이 줄어든 경우). 이미 있던 날짜는 그대로 둔다.
   void selectDate(DateTime date) {
     if (state.busy) return;
     final day = DateTime(date.year, date.month, date.day);

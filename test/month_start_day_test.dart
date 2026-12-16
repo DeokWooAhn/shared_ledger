@@ -15,7 +15,7 @@ import 'package:shared_ledger/feature/home/home_shell.dart';
 import '../testing/app.dart';
 import '../testing/fakes.dart';
 
-// 한 달 나누기(2026-12-15) 화면 흐름. testNow는 2026-10-15(목)이고 공휴일은 받지 못한 해다(토·일만 쉬는 날).
+// 가계부 시작일(2026-12-15) 화면 흐름. testNow는 2026-10-15(목)이고 공휴일은 받지 못한 해다(토·일만 쉬는 날).
 // 월급날 25일이면 10월 가계부는 9/25(금)~10/22(목)다. 10/25가 일요일이라 11월 가계부가 10/23(금)부터라서다.
 
 const me = AuthUser(uid: 'me');
@@ -82,7 +82,7 @@ bool canPick(WidgetTester tester, String key) =>
     null;
 
 void main() {
-  group('가계부 만들기의 한 달 나누기', () {
+  group('가계부 만들기의 가계부 시작일', () {
     testWidgets('고르지 않으면 달력대로 만들고 머리말에 기간을 적지 않는다', (tester) async {
       final ledgers = FakeLedgerRepository();
       await pumpApp(
@@ -149,7 +149,7 @@ void main() {
     });
   });
 
-  group('설정의 한 달 나누기', () {
+  group('설정의 가계부 시작일', () {
     testWidgets('관리자는 월급날부터로 바꾸고, 바꾼 값이 줄에 보인다', (tester) async {
       final ledgers = await pumpWith(tester, calendarLedger);
       await openTab(tester, HomeTab.settings);
@@ -236,7 +236,7 @@ void main() {
       expect(ledgers.monthStartDays, isEmpty);
       expect(
         findSentence(
-          '고정 항목의 예정일을 다시 정하지 못해 한 달 나누기를 바꾸지 않았어요.\n'
+          '고정 항목의 예정일을 다시 정하지 못해 가계부 시작일을 바꾸지 않았어요.\n'
           '연결된 뒤에 다시 저장해 주세요.',
         ),
         findsOneWidget,
@@ -278,6 +278,29 @@ void main() {
       expect(textOf(tester, const Key('month-period')), '9/25~10/22');
     });
 
+    testWidgets('기간은 달 이름 글자와 왼쪽을 맞추고, 오른쪽 단추는 달 이름 줄의 가운데에 둔다', (
+      tester,
+    ) async {
+      await pumpWith(tester, paydayLedger);
+      await openTab(tester, HomeTab.entries);
+
+      final title = find.byKey(const Key('month-title')).hitTestable();
+      final period = find.byKey(const Key('month-period')).hitTestable();
+      expect(
+        tester.getTopLeft(period).dx,
+        moreOrLessEquals(tester.getTopLeft(title).dx, epsilon: 0.5),
+      );
+      expect(
+        tester.getCenter(find.byKey(const Key('open-calendar'))).dy,
+        moreOrLessEquals(
+          tester
+              .getCenter(find.byKey(const Key('open-months')).hitTestable())
+              .dy,
+          epsilon: 0.5,
+        ),
+      );
+    });
+
     testWidgets('날짜는 그달 기간 안에서만 고르고, 기간이 전달에 걸치면 전달로 넘어간다', (tester) async {
       await pumpWith(tester, paydayLedger);
       await openTab(tester, HomeTab.entries);
@@ -312,7 +335,7 @@ void main() {
       expect(inForm(find.text('2026년 9월 25일')), findsOneWidget);
     });
 
-    testWidgets('날짜 시트를 연 동안 한 달 나누기가 바뀌면 고를 수 있는 날도 새 기간으로 바뀐다', (
+    testWidgets('날짜 시트를 연 동안 가계부 시작일이 바뀌면 고를 수 있는 날도 새 기간으로 바뀐다', (
       tester,
     ) async {
       final ledgers = await pumpWith(tester, paydayLedger);
@@ -341,7 +364,7 @@ void main() {
       expect(canPick(tester, 'date-pick-2026-10-22'), isFalse);
     });
 
-    testWidgets('달력은 그달 기간의 날을 그리고, 달이 바뀌는 날에 달을 적는다', (tester) async {
+    testWidgets('달력은 그달 기간의 날을 그리고, 첫날과 달이 바뀌는 날에 달을 적는다', (tester) async {
       final entries = FakeEntriesRepository({
         october: MonthLedger(
           extraExpenses: [
@@ -363,6 +386,14 @@ void main() {
 
       // 전달에 걸친 날은 'calendar-day-9-25'처럼 달을 넣은 키다.
       expect(find.byKey(const ValueKey('calendar-day-9-25')), findsOneWidget);
+      // 첫날도 달을 적어 '25'를 10/25로 읽지 않게 한다.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('calendar-day-9-25')),
+          matching: find.text('9/25'),
+        ),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('calendar-day-9-24')), findsNothing);
       expect(find.byKey(const ValueKey('calendar-day-22')), findsOneWidget);
       expect(find.byKey(const ValueKey('calendar-day-23')), findsNothing);
