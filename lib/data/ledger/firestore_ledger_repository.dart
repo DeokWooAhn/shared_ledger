@@ -1,11 +1,15 @@
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../domain/model/holidays.dart';
 import '../../domain/model/invite.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/member.dart';
+import '../../domain/model/month_ledger.dart';
 import '../../domain/model/year_month.dart';
 import '../../domain/activity/activity_summary.dart';
+import '../entries/firestore_entries_repository.dart';
 import '../settings/firestore_settings_repository.dart';
+import '../templates/firestore_templates_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 import '../../domain/repository/ledger_repository.dart';
 
@@ -183,6 +187,9 @@ class FirestoreLedgerRepository implements LedgerRepository {
     required String ledgerId,
     required int startDay,
     required String uid,
+    List<YearMonth> redateMonths = const [],
+    List<String> templateIds = const [],
+    Holidays holidays = const Holidays(),
   }) {
     final doc = _ledgers.doc(ledgerId);
     return runSettingsWrite(
@@ -191,10 +198,58 @@ class FirestoreLedgerRepository implements LedgerRepository {
       uid: uid,
       now: _now(),
       write: (transaction) async {
-        if (!(await transaction.get(doc)).exists) {
+        // 트랜잭션은 읽기를 모두 마친 뒤에 써야 한다.
+        final data = (await transaction.get(doc)).data();
+        if (data == null) {
           throw const SettingsWriteException(SettingsWriteFailure.notFound);
         }
-        transaction.update(doc, ledgerMonthStartDayUpdate(startDay));
+        final redated = <(DateTime, DocumentReference<Map<String, dynamic>>)>[];
+        if (redateMonths.isNotEmpty) {
+          for (final id in templateIds) {
+            // 넘겨받은 목록은 기기 캐시일 수 있다. 그사이 상대가 매달 예정일을 고친 것을 옛 값으로 덮지 않게
+            // 서버의 반복 설정을 같은 트랜잭션에서 읽어 그 최신 값으로 정하고, 없어졌으면 건너뛴다.
+            final saved = await transaction.get(
+              doc.collection('templates').doc(id),
+            );
+            final template = switch (saved.data()) {
+              final templateData? => templateFromFirestore(
+                saved.id,
+                templateData,
+              ),
+              null => null,
+            };
+            if (template == null) continue;
+            for (final month in redateMonths) {
+              final dueOn = template.dueOn(
+                month,
+                holidays: holidays,
+                startDay: startDay,
+              );
+              final entryDoc = entriesCollectionOf(
+                doc,
+                month,
+                template.kind,
+              ).doc(template.id);
+              // 그달에 없는 반복 설정이거나 그사이 상대가 완료·휴지통에 넣었으면 서버의 지금 값으로 건너뛴다.
+              final entryData = (await transaction.get(entryDoc)).data();
+              if (entryData == null ||
+                  entryIsTrashed(entryData, hasPendingWrites: false)) {
+                continue;
+              }
+              if (entryFromFirestore(template.kind, template.id, entryData)
+                  case final entry? when redatesFixed(entry, dueOn)) {
+                redated.add((dueOn, entryDoc));
+              }
+            }
+          }
+        }
+        for (final (dueOn, entryDoc) in redated) {
+          transaction.update(entryDoc, redateFixedUpdate(dueOn, uid: uid));
+        }
+        // 서버의 지금 값과 같으면 가계부 문서는 쓰지 않는다.
+        if (ledgerFromFirestore(doc.id, data).monthStartDay != startDay) {
+          transaction.update(doc, ledgerMonthStartDayUpdate(startDay));
+        }
         // 이름 바꾸기와 달리 변경 기록은 남기지 않는다(계획에 없던 기록 종류를 늘리지 않는다).
         return null;
       },

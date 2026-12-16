@@ -249,8 +249,30 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
   /// 가계부에서 나간 기록.
   final leaves = <({String ledgerId, String uid})>[];
 
-  /// 한 달의 시작일을 바꾼 기록([setMonthStartDay]).
+  /// 한 달의 시작일을 바꾼 기록([setMonthStartDay]). 가계부 문서를 쓴 것만 남는다(같은 값이면 쓰지 않는다).
   final monthStartDays = <({String ledgerId, int startDay, String uid})>[];
+
+  /// 시작일 바꾸기에서 예정일 다시 정하기까지 마친 기록([setMonthStartDay]). 넘겨받은 시작일·달·반복 설정 id·공휴일과
+  /// 실제로 예정일을 바꾼 개수를 남긴다. 같은 값이라 가계부 문서를 쓰지 않은 것도 남고, 실패한 것은 남지 않는다.
+  final redates =
+      <
+        ({
+          String ledgerId,
+          int startDay,
+          List<YearMonth> months,
+          List<String> templateIds,
+          Holidays holidays,
+          int changed,
+          String uid,
+        })
+      >[];
+
+  /// 값을 넣으면 시작일 바꾸기([setMonthStartDay])가 이것이 끝날 때까지 기다린다. 저장이 겹치는 경우를 흉내 낸다.
+  Future<void>? holdMonthStartDay;
+
+  /// 시작일을 바꿀 때 예정일을 같은 트랜잭션처럼 다시 정할 가짜 항목 저장소. 항목 저장소에 이 저장소를 이으면
+  /// (`FakeEntriesRepository.ledgers`, [linkActivity]) 같이 이어진다. 반복 설정은 그 항목 저장소의 `templateSource`에서 읽는다.
+  FakeEntriesRepository? entries;
 
   /// true면 다음 나가기가 [SettingsWriteException]이 아닌 오류로 실패한다.
   bool failNextLeave = false;
@@ -449,12 +471,20 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
 
   /// 실제 저장소처럼 관리자만 바꾼다. 관리자가 아니면 규칙이 거부한 것처럼 [FakeFailure]로 실패한다.
   /// 1(달력대로)은 실제처럼 필드를 지워서 다시 읽으면 1이다. 변경 기록은 남기지 않는다.
+  ///
+  /// 실제처럼 한 트랜잭션이다: 실패하면 시작일도 예정일도 바꾸지 않는다. 예정일은 잇는 항목 저장소([entries])의
+  /// 지금 항목을, 반복 설정은 그 `templateSource`의 지금 값을 보고 다시 정한다(없어진 반복 설정은 건너뛴다).
+  /// 지금 시작일과 같으면 가계부는 쓰지 않는다([monthStartDays]에 남지 않는다).
   @override
   Future<void> setMonthStartDay({
     required String ledgerId,
     required int startDay,
     required String uid,
+    List<YearMonth> redateMonths = const [],
+    List<String> templateIds = const [],
+    Holidays holidays = const Holidays(),
   }) async {
+    await holdMonthStartDay;
     if (offline) {
       throw const SettingsWriteException(SettingsWriteFailure.offline);
     }
@@ -467,9 +497,58 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
         monthStartDayProblemOf(startDay) != null) {
       throw FakeFailure('setMonthStartDay permission-denied');
     }
+    final changed = redateMonths.isEmpty || templateIds.isEmpty
+        ? 0
+        : _redate(redateMonths, templateIds, holidays, startDay);
+    redates.add((
+      ledgerId: ledgerId,
+      startDay: startDay,
+      months: redateMonths,
+      templateIds: templateIds,
+      holidays: holidays,
+      changed: changed,
+      uid: uid,
+    ));
+    if (startDay == ledger.monthStartDay) return;
     monthStartDays.add((ledgerId: ledgerId, startDay: startDay, uid: uid));
     _ledgers[index] = _copy(ledger, monthStartDay: startDay);
     _changes.add(null);
+  }
+
+  // 실제처럼 지금 항목으로 다시 보고, 휴지통에 있거나 지급·받음 완료했거나 자동 완료된 적이 있거나 예정일이 같으면
+  // 건너뛴다([redatesFixed]). 예정일만 바꾸고 바꾼 개수를 돌려준다.
+  int _redate(
+    List<YearMonth> months,
+    List<String> templateIds,
+    Holidays holidays,
+    int startDay,
+  ) {
+    final entries =
+        this.entries ?? (throw StateError('entries를 잇지 않았다(linkActivity)'));
+    final source =
+        entries.templateSource ??
+        (throw StateError('templateSource를 잇지 않았다(linkActivity)'));
+    var changed = 0;
+    for (final id in templateIds) {
+      final template = source.templates.where((t) => t.id == id).firstOrNull;
+      if (template == null) continue;
+      for (final month in months) {
+        final dueOn = template.dueOn(
+          month,
+          holidays: holidays,
+          startDay: startDay,
+        );
+        final entry = entries.liveFixed(month, template.kind, id);
+        if (entry == null || !redatesFixed(entry, dueOn)) continue;
+        entries.putFixed(
+          month,
+          id,
+          fixedEntryDueOn(EntryDraft.of(entry), dueOn),
+        );
+        changed++;
+      }
+    }
+    return changed;
   }
 
   /// 실제 저장소처럼 초대로 들어온 사람은 빠지고, 관리자는 남은 사람에게 관리자를 넘기며(이름표 자리는 그대로),
@@ -1126,20 +1205,18 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
         })
       >[];
 
-  /// 한 달의 시작일을 바꿔 예정일을 다시 정한 기록([redateFixed]). 넘겨받은 예정일과 실제로 바꾼 개수를 남긴다.
-  final redated =
-      <
-        ({
-          String ledgerId,
-          YearMonth month,
-          Map<AutoSettleTarget, DateTime> dueOns,
-          int changed,
-          String uid,
-        })
-      >[];
-
   /// 채울 때 넘겨받은 한 달의 시작일. [filled]와 같은 순서다.
   final filledStartDays = <int>[];
+
+  /// 채우기 트랜잭션이 읽을 서버의 지금 시작일. null이면 확인하지 않는다. 넘겨받은 시작일과 다르면 실제처럼
+  /// 아무것도 쓰지 않고 [MonthStartDayChangedException]으로 알린다(채우는 사이 관리자가 시작일을 바꾼 경우).
+  int? currentStartDay;
+
+  /// 값을 넣으면 채우기마다 앞에서 하나씩 꺼내 [currentStartDay]로 삼는다. 다시 채우는 사이 시작일이 또 바뀐 경우를 흉내 낸다.
+  final nextStartDays = <int>[];
+
+  /// 시작일이 달라 쓰지 않은 채우기가 넘겨받은 시작일. [filled]에는 남지 않는다.
+  final staleFillStartDays = <int>[];
 
   /// 예정일 자동 완료를 부른 횟수. 오프라인으로 실패한 것도 센다.
   int autoSettleCalls = 0;
@@ -1162,13 +1239,6 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
 
   /// true면 다음 구독이 권한 오류처럼 실패한다.
   bool failNextWatch = false;
-
-  /// 이 달들의 예정일 다시 정하기([redateFixed])는 연결이 없는 것처럼 실패한다. 가계부 시작일을 바꾸다
-  /// 다음 달만 실패한 경우를 흉내 낸다. 실패한 것은 [redated]에 남지 않는다.
-  final offlineRedateMonths = <YearMonth>{};
-
-  /// 값을 넣으면 예정일 다시 정하기([redateFixed])가 이것이 끝날 때까지 기다린다. 저장이 겹치는 경우를 흉내 낸다.
-  Future<void>? holdRedate;
 
   /// true면 연결이 없는 것처럼 고치기·휴지통·꺼내기·완전 삭제가 실패한다. 추가는 되고, 실제처럼 더한 항목은
   /// [reconnect] 전까지 서버에 올라가지 않은 것으로 [MonthLedger.unsentIds]에 든다.
@@ -1234,8 +1304,15 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
   /// 항목 있는 달을 찾아본 달([monthsWithEntries]). 읽기 횟수를 확인할 때 쓴다.
   final scannedMonths = <YearMonth>[];
 
-  /// 달 목록을 같이 고칠 가짜 가계부 저장소. [linkActivity]가 잇는다.
-  FakeLedgerRepository? ledgers;
+  /// 달 목록을 같이 고칠 가짜 가계부 저장소. [linkActivity]가 잇는다. 이으면 그 가계부 저장소에도 이 저장소를
+  /// 거꾸로 잇는다(`FakeLedgerRepository.entries`, 시작일을 바꿀 때 예정일을 같이 다시 정한다).
+  FakeLedgerRepository? get ledgers => _linkedLedgers;
+  set ledgers(FakeLedgerRepository? value) {
+    _linkedLedgers = value;
+    value?.entries ??= this;
+  }
+
+  FakeLedgerRepository? _linkedLedgers;
 
   /// 자동 채우기가 지금 값을 다시 읽을 가짜 반복 설정 저장소. [linkActivity]가 잇는다.
   FakeTemplatesRepository? templateSource;
@@ -1474,6 +1551,12 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
     int startDay = ledgerCalendarStartDay,
   }) async {
     _checkOnline();
+    if (nextStartDays.isNotEmpty) currentStartDay = nextStartDays.removeAt(0);
+    final server = currentStartDay;
+    if (server != null && server != startDay) {
+      staleFillStartDays.add(startDay);
+      throw MonthStartDayChangedException(server);
+    }
     filledStartDays.add(startDay);
     // 실제처럼 넘겨받은 목록 대신 잇는 가짜 반복 설정 저장소([templateSource])의 지금 값으로 채운다.
     // 그사이 그만한(지운) 반복 설정은 건너뛴다.
@@ -1505,38 +1588,6 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
     // 실제처럼 반복 설정이 없거나 다 있어도 그달을 달 목록에 더한다.
     if (recordMonth) _recordMonth(ledgerId, month);
     return missing.length;
-  }
-
-  /// 실제처럼 지금 항목으로 다시 보고, 휴지통에 있거나 지급·받음 완료했거나 자동 완료된 적이 있거나 예정일이 같으면
-  /// 건너뛴다([redatesFixed]). 예정일만 바꾸고 변경 기록은 남기지 않는다.
-  @override
-  Future<int> redateFixed({
-    required String ledgerId,
-    required YearMonth month,
-    required Map<AutoSettleTarget, DateTime> dueOns,
-    required String uid,
-  }) async {
-    await holdRedate;
-    _checkOnline();
-    if (offlineRedateMonths.contains(month)) {
-      throw const EntryWriteException(EntryWriteFailure.offline);
-    }
-    var changed = 0;
-    for (final MapEntry(key: target, value: dueOn) in dueOns.entries) {
-      final entry = liveFixed(month, target.kind, target.id);
-      if (entry == null || !redatesFixed(entry, dueOn)) continue;
-      final current = EntryDraft.of(entry);
-      putFixed(month, target.id, fixedEntryDueOn(current, dueOn));
-      changed++;
-    }
-    redated.add((
-      ledgerId: ledgerId,
-      month: month,
-      dueOns: dueOns,
-      changed: changed,
-      uid: uid,
-    ));
-    return changed;
   }
 
   @override

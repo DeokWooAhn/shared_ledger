@@ -192,9 +192,7 @@ void main() {
       expect(find.byKey(const Key('month-start-save')), findsOneWidget);
     });
 
-    testWidgets('예정일 다시 정하기가 실패하면 시작일은 그대로라고 알리고, 다시 저장하면 예정일을 정한 뒤 시작일을 바꾼다', (
-      tester,
-    ) async {
+    testWidgets('저장하지 못하면 시작일도 예정일도 그대로이고, 다시 저장하면 둘 다 바뀐다', (tester) async {
       const november = YearMonth(2026, 11);
       const rent = ExpenseTemplate(
         id: 'rent',
@@ -218,13 +216,14 @@ void main() {
             ),
           ],
         ),
-      })..offlineRedateMonths.add(november);
+      });
       final ledgers = await pumpWith(
         tester,
         calendarLedger,
         entries: entries,
         templates: FakeTemplatesRepository(const [rent]),
       );
+      ledgers.offline = true;
       await openTab(tester, HomeTab.settings);
 
       await tapVisible(tester, const Key('open-month-start'));
@@ -234,20 +233,14 @@ void main() {
       await settle(tester);
 
       expect(ledgers.monthStartDays, isEmpty);
-      expect(
-        findSentence(
-          '고정 항목의 예정일을 다시 정하지 못해 가계부 시작일을 바꾸지 않았어요.\n'
-          '연결된 뒤에 다시 저장해 주세요.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('month-start-failure')), findsOneWidget);
       expect(
         entries.monthOf(november).plannedExpenses.single.dueOn,
         DateTime(2026, 11, 25),
       );
 
       // 연결이 돌아온 뒤 고른 값 그대로 다시 저장한다.
-      entries.offlineRedateMonths.clear();
+      ledgers.offline = false;
       await tester.tap(find.byKey(const Key('month-start-save')));
       await settle(tester);
 

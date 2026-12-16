@@ -240,6 +240,36 @@ void main() {
   });
 
   group('채우기(MonthFillNotifier)', () {
+    test('채우는 사이 시작일이 바뀌었다 되돌아와 쓰지 못했으면 지금 채울 것으로 다시 채운다', () async {
+      // 서버는 첫 채우기 때 25(다른 기기에서 바꿈), 다시 채울 때는 다시 1이다. 기기는 그사이 계속 1을 본다.
+      final entries = FakeEntriesRepository()..nextStartDays.addAll([25, 1]);
+      final container = await ready(entries: entries);
+      final states = recordStates(container, monthFillNotifierProvider);
+      final fill = container.read(plannedFillProvider)!;
+
+      await container.read(monthFillNotifierProvider.notifier).fill(fill);
+      await pumpEventQueue();
+
+      expect(states, [true, false]);
+      expect(entries.staleFillStartDays, [1]);
+      expect(entries.filled.single.templateIds, ['rent', 'insurance']);
+      expect(container.read(plannedFillProvider), isNull);
+    });
+
+    test('기기가 아직 바뀐 시작일을 받지 못했으면 같은 요청을 한 번만 다시 해 보고 멈춘다', () async {
+      final entries = FakeEntriesRepository()..currentStartDay = 25;
+      final container = await ready(entries: entries);
+      final states = recordStates(container, monthFillNotifierProvider);
+      final fill = container.read(plannedFillProvider)!;
+
+      await container.read(monthFillNotifierProvider.notifier).fill(fill);
+      await pumpEventQueue();
+
+      expect(states, [true, false]);
+      expect(entries.staleFillStartDays, [1, 1]);
+      expect(entries.filled, isEmpty);
+    });
+
     test('빠진 반복 설정으로 그달 고정 지출을 만들고, 다 채우면 채울 것이 없어진다', () async {
       final entries = FakeEntriesRepository();
       final container = await ready(entries: entries);

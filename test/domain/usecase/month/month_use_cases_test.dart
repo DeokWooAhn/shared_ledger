@@ -466,6 +466,159 @@ void main() {
     });
   });
 
+  group('채우는 사이 가계부 시작일이 바뀌면', () {
+    test(
+      '보고 있는 달을 채울 때 저장소가 다른 시작일을 알리면 다시 채우지 않고 아무것도 쓰지 않은 채 그대로 알린다',
+      () async {
+        // 새 시작일로 채울지는 화면(MonthFillNotifier)이 바뀐 가계부를 보고 다시 정한다.
+        final entries = FakeEntriesRepository()..currentStartDay = 25;
+        final holidays = FakeHolidaysRepository();
+
+        await expectLater(
+          useCasesOf(
+            entries: entries,
+            holidays: holidays,
+          ).fillMonthFromTemplates(
+            PlannedFill(ledgerId: 'l1', month: november, templates: [rent]),
+            uid: 'me',
+          ),
+          throwsA(
+            isA<MonthStartDayChangedException>().having(
+              (e) => e.startDay,
+              'startDay',
+              25,
+            ),
+          ),
+        );
+        // 저장소는 옛 시작일로 한 번만 불렸고, 새 시작일로 다시 부르지 않았다.
+        expect(entries.staleFillStartDays, [1]);
+        expect(entries.filledStartDays, isEmpty);
+        expect(entries.filled, isEmpty);
+        expect(entries.monthOf(november).plannedExpenses, isEmpty);
+        expect(holidays.loaded, [2026]);
+      },
+    );
+
+    test('시작일이 그대로면 한 번에 채운다', () async {
+      final entries = FakeEntriesRepository()..currentStartDay = 1;
+
+      await useCasesOf(entries: entries).fillMonthFromTemplates(
+        PlannedFill(ledgerId: 'l1', month: november, templates: [rent]),
+        uid: 'me',
+      );
+
+      expect(entries.staleFillStartDays, isEmpty);
+      expect(entries.filledStartDays, [1]);
+    });
+
+    test('달력에서 그달을 만들 때 다른 시작일을 알리면 그 시작일로 이번 달과 채울지를 다시 정한다', () async {
+      // 오늘(10/15)은 달력대로면 10월이지만, 월급날 10일이면 10/10(토)이 10/9(금)로 당겨져 11월 가계부다.
+      final entries = FakeEntriesRepository()..currentStartDay = 10;
+      var loads = 0;
+
+      await useCasesOf(entries: entries).addMonth(
+        ledgerId: 'l1',
+        month: october,
+        uid: 'me',
+        templates: () async {
+          loads++;
+          return const [rent];
+        },
+        startDay: 1,
+      );
+
+      // 처음에는 이번 달이라 반복 설정을 읽었지만, 새 기준에서는 지난 달이라 채우지 않고 달만 만든다.
+      expect(loads, 1);
+      expect(entries.staleFillStartDays, [1]);
+      expect(entries.filledStartDays, [10]);
+      expect(entries.filled.single.templateIds, isEmpty);
+      expect(entries.recordedMonths, [october]);
+      expect(entries.monthOf(october).plannedExpenses, isEmpty);
+    });
+
+    test('달력에서 1월을 만들 때 다른 시작일을 알리면 새 시작일에 맞는 전해 공휴일을 다시 읽어 예정일을 정한다', () async {
+      // 매달 말일인 고정 지출. 2026-12-31(목)은 가상의 임시공휴일이다.
+      const lastDay = ExpenseTemplate(
+        id: 'template-card',
+        title: '신용카드 대금',
+        amount: 500000,
+        categoryId: 'c-living',
+        paymentMethodId: 'p-account',
+        memberId: 'owner',
+        dueDay: 31,
+      );
+      final entries = FakeEntriesRepository()..currentStartDay = 25;
+      final holidays = FakeHolidaysRepository({
+        2026: const Holidays({'2026-12-31': '임시공휴일'}),
+      });
+
+      // 오늘(12/28)은 달력대로면 12월이고, 월급날 25일이면 12/25(금)부터라 1월 가계부다. 어느 쪽이든 1월은 채운다.
+      await MonthUseCases(
+        entries,
+        FakeLedgerRepository(),
+        holidays,
+        now: () => DateTime(2026, 12, 28),
+      ).addMonth(
+        ledgerId: 'l1',
+        month: const YearMonth(2027, 1),
+        uid: 'me',
+        templates: () async => const [lastDay],
+        startDay: 1,
+      );
+
+      expect(entries.staleFillStartDays, [1]);
+      expect(entries.filledStartDays, [25]);
+      // 다시 할 때 새 시작일로 공휴일을 다시 읽는다. 첫 시도에서 읽은 것을 다시 쓰면 두 번째 읽기가 없다.
+      expect(holidays.loaded, [2026, 2027, 2026, 2027]);
+      // 월급날 25일이면 1월 가계부(12/25~1/24)의 말일 지출은 12/31이고, 전해 임시공휴일이라 그 전 영업일로 옮긴다.
+      // 달력대로였다면 1/31(일)에서 당긴 1/29(금), 전해 공휴일이 없었다면 12/31이다.
+      expect(
+        entries.monthOf(const YearMonth(2027, 1)).plannedExpenses.single.dueOn,
+        DateTime(2026, 12, 30),
+      );
+    });
+
+    test('달력에서 그달을 만들며 다시 하는 사이 또 바뀌면 만들지 않고 그 실패를 던진다', () async {
+      final entries = FakeEntriesRepository()..nextStartDays.addAll([10, 25]);
+
+      await expectLater(
+        useCasesOf(entries: entries).addMonth(
+          ledgerId: 'l1',
+          month: november,
+          uid: 'me',
+          templates: () async => const [rent],
+          startDay: 1,
+        ),
+        throwsA(
+          isA<MonthStartDayChangedException>().having(
+            (e) => e.startDay,
+            'startDay',
+            25,
+          ),
+        ),
+      );
+      expect(entries.staleFillStartDays, [1, 10]);
+      expect(entries.filled, isEmpty);
+      expect(entries.recordedMonths, isEmpty);
+    });
+
+    test('달력에서 그달을 만들 때 시작일이 그대로면 한 번에 만든다', () async {
+      final entries = FakeEntriesRepository()..currentStartDay = 1;
+
+      await useCasesOf(entries: entries).addMonth(
+        ledgerId: 'l1',
+        month: november,
+        uid: 'me',
+        templates: () async => const [rent],
+        startDay: 1,
+      );
+
+      expect(entries.staleFillStartDays, isEmpty);
+      expect(entries.filledStartDays, [1]);
+      expect(entries.recordedMonths, [november]);
+    });
+  });
+
   group('항목 있는 달 목록 처음 모으기', () {
     test('살펴볼 달은 만든 달 1년 전부터 이번 달 1년 뒤까지다', () {
       final months = monthsToBackfill(
@@ -1008,6 +1161,20 @@ void main() {
       autoSettled: autoSettled,
     );
 
+    // 시작일을 바꾸며 예정일을 같이 다시 정하도록 가짜 가계부·항목·반복 설정 저장소를 잇는다(실제는 한 트랜잭션).
+    FakeLedgerRepository linkedLedgers(
+      FakeEntriesRepository entries,
+      List<ExpenseTemplate> saved,
+    ) {
+      final ledgers = FakeLedgerRepository([calendar]);
+      linkActivity(
+        ledgers: ledgers,
+        entries: entries,
+        templates: FakeTemplatesRepository(saved),
+      );
+      return ledgers;
+    }
+
     test('1~28 밖이면 쓰지 않고 입력 문제를 돌려준다', () async {
       final ledgers = FakeLedgerRepository([calendar]);
       final problem = await useCasesOf(ledgers: ledgers).setMonthStartDay(
@@ -1018,15 +1185,85 @@ void main() {
       );
       expect(problem, MonthStartDayProblem.outOfRange);
       expect(ledgers.monthStartDays, isEmpty);
+      expect(ledgers.redates, isEmpty);
     });
 
-    test('지금과 같으면 가계부는 쓰지 않고 이번 달·다음 달 예정일 다시 정하기만 한다', () async {
+    test('시작일과 다시 정할 달·반복 설정·공휴일을 저장소에 한 번에 넘긴다', () async {
+      // testNow는 2026-10-15다. 월급날 25일이면 이번 달은 10월이다.
+      final entries = FakeEntriesRepository();
+      final ledgers = linkedLedgers(entries, const [rent, phone]);
+      final holidays = FakeHolidaysRepository({
+        2026: const Holidays({'2026-10-09': '한글날'}),
+      });
+
+      final problem =
+          await MonthUseCases(
+            entries,
+            ledgers,
+            holidays,
+            now: () => testNow,
+          ).setMonthStartDay(
+            ledger: calendar,
+            startDay: 25,
+            uid: 'me',
+            templates: () async => const [rent, phone],
+          );
+
+      expect(problem, isNull);
+      final redate = ledgers.redates.single;
+      expect(redate.startDay, 25);
+      expect(redate.months, [october, november]);
+      expect(redate.templateIds, [rent.id, phone.id]);
+      expect(redate.holidays, const Holidays({'2026-10-09': '한글날'}));
+      expect(redate.uid, 'me');
+      expect(ledgers.monthStartDays.single.startDay, 25);
+    });
+
+    test('반복 설정이 없으면 공휴일을 읽지 않고 다시 정할 달 없이 시작일만 넘긴다', () async {
       final ledgers = FakeLedgerRepository([calendar]);
+      final holidays = FakeHolidaysRepository();
+
+      await useCasesOf(ledgers: ledgers, holidays: holidays).setMonthStartDay(
+        ledger: calendar,
+        startDay: 25,
+        uid: 'me',
+        templates: () async => const [],
+      );
+
+      expect(holidays.loaded, isEmpty);
+      expect(ledgers.redates.single.months, isEmpty);
+      expect(ledgers.redates.single.templateIds, isEmpty);
+      expect(ledgers.monthStartDays.single.startDay, 25);
+    });
+
+    test('반복 설정이 없고 기기에 보이는 값과 같아도 저장소에 묻는다(다른 기기에서 바꿨을 수 있다)', () async {
+      // 기기는 아직 달력대로(1)를 보지만 서버는 다른 기기에서 25로 바뀌었다. 1로 저장하면 서버도 1이어야 한다.
+      final ledgers = FakeLedgerRepository([calendar]);
+      final holidays = FakeHolidaysRepository();
+
+      final problem = await useCasesOf(ledgers: ledgers, holidays: holidays)
+          .setMonthStartDay(
+            ledger: calendar,
+            startDay: 1,
+            uid: 'me',
+            templates: () async => const [],
+          );
+
+      expect(problem, isNull);
+      expect(holidays.loaded, isEmpty);
+      expect(ledgers.redates.single.months, isEmpty);
+      expect(ledgers.redates.single.templateIds, isEmpty);
+    });
+
+    test('지금과 같은 값으로 다시 저장해도 가계부는 쓰지 않고 예정일 다시 정하기는 한다', () async {
+      // 11월 관리비가 옛 규칙의 예정일(11/20)로 남아 있다. 달력대로 매달 25일이면 11/25(수)다.
       final entries = FakeEntriesRepository({
         november: MonthLedger(
-          plannedExpenses: [unpaid(rent, DateTime(2026, 11, 25))],
+          plannedExpenses: [unpaid(rent, DateTime(2026, 11, 20))],
         ),
       });
+      final ledgers = linkedLedgers(entries, const [rent]);
+
       final problem = await useCasesOf(ledgers: ledgers, entries: entries)
           .setMonthStartDay(
             ledger: calendar,
@@ -1034,83 +1271,120 @@ void main() {
             uid: 'me',
             templates: () async => const [rent],
           );
+
       expect(problem, isNull);
       expect(ledgers.monthStartDays, isEmpty);
-      expect(entries.redated.map((r) => r.month), [october, november]);
-      // 이미 그 기준의 예정일이라 바꾸지 않는다.
-      expect(entries.redated.map((r) => r.changed), [0, 0]);
+      expect(ledgers.redates.single.months, [october, november]);
+      expect(ledgers.redates.single.changed, 1);
       expect(
         entries.monthOf(november).plannedExpenses.single.dueOn,
         DateTime(2026, 11, 25),
       );
     });
 
-    test(
-      '다음 달 다시 정하기가 실패하면 시작일은 그대로이고, 다시 저장하면 두 달 모두 새 예정일이 된 뒤 시작일을 쓴다',
-      () async {
-        final ledgers = FakeLedgerRepository([calendar]);
-        final entries = FakeEntriesRepository({
-          october: MonthLedger(
-            plannedExpenses: [unpaid(rent, DateTime(2026, 10, 23))],
-          ),
-          november: MonthLedger(
-            plannedExpenses: [unpaid(rent, DateTime(2026, 11, 25))],
-          ),
-        })..offlineRedateMonths.add(november);
-        final useCases = useCasesOf(ledgers: ledgers, entries: entries);
+    test('저장소가 실패하면 시작일도 예정일도 그대로이고, 다시 저장하면 둘 다 바뀐다', () async {
+      final entries = FakeEntriesRepository({
+        october: MonthLedger(
+          plannedExpenses: [unpaid(rent, DateTime(2026, 10, 23))],
+        ),
+        november: MonthLedger(
+          plannedExpenses: [unpaid(rent, DateTime(2026, 11, 25))],
+        ),
+      });
+      final ledgers = linkedLedgers(entries, const [rent])..offline = true;
+      final useCases = useCasesOf(ledgers: ledgers, entries: entries);
 
-        await expectLater(
-          useCases.setMonthStartDay(
-            ledger: calendar,
-            startDay: 25,
-            uid: 'me',
-            templates: () async => const [rent],
-          ),
-          throwsA(isA<EntryWriteException>()),
-        );
-        // 예정일을 먼저 다시 정하므로 시작일은 아직 그대로이고, 이번 달만 바뀌고 다음 달은 옛 예정일이다.
-        expect(ledgers.monthStartDays, isEmpty);
-        expect(
-          entries.monthOf(october).plannedExpenses.single.dueOn,
-          DateTime(2026, 9, 25),
-        );
-        expect(
-          entries.monthOf(november).plannedExpenses.single.dueOn,
-          DateTime(2026, 11, 25),
-        );
-
-        // 연결이 돌아와 다시 저장한다. 시작일은 아직 1이다.
-        entries.offlineRedateMonths.clear();
-        final problem = await useCases.setMonthStartDay(
+      await expectLater(
+        useCases.setMonthStartDay(
           ledger: calendar,
           startDay: 25,
           uid: 'me',
           templates: () async => const [rent],
-        );
+        ),
+        throwsA(
+          isA<SettingsWriteException>().having(
+            (e) => e.reason,
+            'reason',
+            SettingsWriteFailure.offline,
+          ),
+        ),
+      );
+      // 한 트랜잭션이라 한 달만 바뀌는 일이 없다.
+      expect(ledgers.monthStartDays, isEmpty);
+      expect(ledgers.redates, isEmpty);
+      expect(
+        entries.monthOf(october).plannedExpenses.single.dueOn,
+        DateTime(2026, 10, 23),
+      );
+      expect(
+        entries.monthOf(november).plannedExpenses.single.dueOn,
+        DateTime(2026, 11, 25),
+      );
 
-        expect(problem, isNull);
-        // 두 달을 다 다시 정한 뒤에야 시작일을 쓴다.
-        expect(ledgers.monthStartDays.single.startDay, 25);
-        // 11월 가계부(10/23~11/24)의 매달 25일은 기간 첫날 10/23이고, 10월은 이미 새 예정일이라 그대로다.
-        expect(
-          entries.monthOf(october).plannedExpenses.single.dueOn,
-          DateTime(2026, 9, 25),
-        );
-        expect(
-          entries.monthOf(november).plannedExpenses.single.dueOn,
-          DateTime(2026, 10, 23),
-        );
-        expect(entries.redated.map((r) => (r.month, r.changed)), [
-          (october, 1),
-          (october, 0),
-          (november, 1),
-        ]);
-      },
-    );
+      // 연결이 돌아와 다시 저장한다.
+      ledgers.offline = false;
+      final problem = await useCases.setMonthStartDay(
+        ledger: calendar,
+        startDay: 25,
+        uid: 'me',
+        templates: () async => const [rent],
+      );
+
+      expect(problem, isNull);
+      expect(ledgers.monthStartDays.single.startDay, 25);
+      // 10월 가계부(9/25~10/22)의 매달 25일은 9/25, 11월 가계부(10/23~11/24)는 기간 첫날 10/23이다.
+      expect(
+        entries.monthOf(october).plannedExpenses.single.dueOn,
+        DateTime(2026, 9, 25),
+      );
+      expect(
+        entries.monthOf(november).plannedExpenses.single.dueOn,
+        DateTime(2026, 10, 23),
+      );
+    });
+
+    test('넘긴 목록이 옛 값이어도 저장소의 지금 반복 설정으로 다시 정하고, 없어진 반복 설정은 건너뛴다', () async {
+      // 이 기기의 목록은 관리비 매달 25일·통신비가 있던 때다. 그사이 상대가 관리비를 매달 10일로 고치고 통신비를 그만했다.
+      const rentOnTenth = ExpenseTemplate(
+        id: 'template-rent',
+        title: '관리비',
+        amount: 150000,
+        categoryId: 'c-living',
+        paymentMethodId: 'p-account',
+        memberId: 'owner',
+        dueDay: 10,
+      );
+      final entries = FakeEntriesRepository({
+        november: MonthLedger(
+          plannedExpenses: [
+            unpaid(rentOnTenth, DateTime(2026, 11, 20)),
+            unpaid(phone, DateTime(2026, 11, 20)),
+          ],
+        ),
+      });
+      final ledgers = linkedLedgers(entries, const [rentOnTenth]);
+
+      await useCasesOf(ledgers: ledgers, entries: entries).setMonthStartDay(
+        ledger: calendar,
+        startDay: 25,
+        uid: 'me',
+        templates: () async => const [rent, phone],
+      );
+
+      final planned = entries.monthOf(november).plannedExpenses;
+      // 월급날 25일 기준 11월 가계부(10/23~11/24)의 매달 10일은 11/10(화)이다. 옛 값(매달 25일)이면 10/23이 된다.
+      expect(
+        planned.firstWhere((e) => e.id == rent.id).dueOn,
+        DateTime(2026, 11, 10),
+      );
+      expect(
+        planned.firstWhere((e) => e.id == phone.id).dueOn,
+        DateTime(2026, 11, 20),
+      );
+    });
 
     test('이번 달·다음 달의 지급 전·받기 전 항목만 새 기준으로 다시 정하고, 완료·자동 완료·다른 달은 그대로다', () async {
       // testNow는 2026-10-15다. 월급날 25일이면 10/25(일)이 10/23(금)으로 당겨져 이번 달은 여전히 10월이다.
-      final ledgers = FakeLedgerRepository([calendar]);
       final entries = FakeEntriesRepository({
         october: MonthLedger(
           plannedExpenses: [
@@ -1138,6 +1412,7 @@ void main() {
           plannedExpenses: [unpaid(rent, DateTime(2026, 12, 24))],
         ),
       });
+      final ledgers = linkedLedgers(entries, const [rent, phone, salary]);
 
       final problem = await useCasesOf(ledgers: ledgers, entries: entries)
           .setMonthStartDay(
@@ -1149,7 +1424,7 @@ void main() {
 
       expect(problem, isNull);
       expect(ledgers.monthStartDays.single.startDay, 25);
-      expect(entries.redated.map((r) => r.month), [october, november]);
+      expect(ledgers.redates.single.months, [october, november]);
       // 10월 가계부(9/25~10/22)의 매달 25일은 9/25(금)이다.
       final octoberNow = entries.monthOf(october);
       expect(
@@ -1200,7 +1475,7 @@ void main() {
         ),
       );
       expect(ledgers.monthStartDays, isEmpty);
-      expect(entries.redated, isEmpty);
+      expect(ledgers.redates, isEmpty);
     });
   });
 }

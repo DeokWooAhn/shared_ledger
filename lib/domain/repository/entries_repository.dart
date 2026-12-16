@@ -26,6 +26,17 @@ class EntryWriteException implements Exception {
   String toString() => 'EntryWriteException($reason)';
 }
 
+/// 반복 설정으로 채우는 사이 관리자가 가계부의 한 달의 시작일을 바꿨다([EntriesRepository.fillPlanned]).
+/// 아무것도 쓰지 않았다. [startDay]는 채우기 트랜잭션이 읽은 서버의 지금 시작일이다.
+class MonthStartDayChangedException implements Exception {
+  const MonthStartDayChangedException(this.startDay);
+
+  final int startDay;
+
+  @override
+  String toString() => 'MonthStartDayChangedException($startDay)';
+}
+
 /// 서버가 받지 않은 새 항목. 기다리지 않고 기기 캐시에 넣었던 것이라 목록에서 다시 빠진다.
 /// 어느 항목인지 알릴 수 있게 [title](카드 지출은 빈 문자열)과 [amount]를 같이 담는다.
 typedef RejectedEntry = ({
@@ -42,7 +53,7 @@ typedef RejectedEntry = ({
 /// 연결이 없으면 [EntryWriteException]([EntryWriteFailure.offline])으로 실패한다.
 ///
 /// 쓸 때마다 변경 기록(`activity`)을 같은 일괄 쓰기·트랜잭션으로 남긴다. 반복 설정으로 채우기([fillPlanned]),
-/// 예정일 자동 완료([autoSettle]), 한 달의 시작일을 바꿀 때 예정일 다시 정하기([redateFixed])는 남기지 않는다.
+/// 예정일 자동 완료([autoSettle])는 남기지 않는다.
 abstract interface class EntriesRepository {
   /// [month] 한 달의 항목. 휴지통에 넣은 항목은 목록에서 빼고 [MonthLedger.trashed]에 따로 모은다.
   ///
@@ -128,7 +139,9 @@ abstract interface class EntriesRepository {
   /// [recordMonth]면 가계부의 항목 있는 달 목록에 그달을 같은 트랜잭션으로 더한다. 반복 설정이 없거나 다 있어도 더해서,
   /// 달력에서 그달 가계부를 새로 만들 때도 쓴다.
   /// 그달 예정일은 [holidays]와 가계부의 한 달의 시작일 [startDay]로 정한 기간 안에서 정한다(쉬는 날이면 반복 설정의
-  /// 쉬는 날 처리대로 옮긴다, [dueDateIn]).
+  /// 쉬는 날 처리대로 옮긴다, [dueDateIn]). 같은 트랜잭션에서 가계부를 읽어, 그사이 관리자가 시작일을 바꿔 [startDay]와
+  /// 다르면 아무것도 쓰지 않고 [MonthStartDayChangedException](서버의 지금 시작일)을 던진다. 옛 기준 예정일로 새 항목을
+  /// 만들지 않게 하려는 것이다(시작일 바꾸기는 이미 끝나 다시 정해 주지 않는다).
   Future<int> fillPlanned({
     required String ledgerId,
     required YearMonth month,
@@ -137,20 +150,6 @@ abstract interface class EntriesRepository {
     required String uid,
     bool recordMonth = false,
     int startDay = ledgerCalendarStartDay,
-  });
-
-  /// [month]의 고정 지출·고정 수입 [dueOns](종류와 id → 새 예정일)의 예정일만 바꾸고, 바꾼 개수를 돌려준다. 고친 사람은 [uid]다.
-  ///
-  /// 한 달의 시작일을 바꿀 때 지급 전·받기 전 항목의 예정일을 새 기준으로 다시 정하는 데 쓴다(2026-12-15).
-  /// 서버의 지금 문서를 트랜잭션에서 다시 읽어, 없거나 휴지통에 있거나 이미 지급·받음 완료했거나 자동 완료된 적이 있거나
-  /// (`autoSettled`) 예정일이 이미 같은 항목은 건너뛴다. 다른 칸은 건드리지 않는다.
-  /// 변경 기록(`activity`)은 남기지 않는다(반복 설정으로 채우기와 같다).
-  /// 온라인에서만 되고, 연결이 없으면 [EntryWriteException]([EntryWriteFailure.offline])으로 실패한다.
-  Future<int> redateFixed({
-    required String ledgerId,
-    required YearMonth month,
-    required Map<AutoSettleTarget, DateTime> dueOns,
-    required String uid,
   });
 
   /// [month]의 [targets](고정 지출·고정 수입)를 예정일이 되어 저절로 완료하고, 완료한 개수를 돌려준다(2026-12-11).

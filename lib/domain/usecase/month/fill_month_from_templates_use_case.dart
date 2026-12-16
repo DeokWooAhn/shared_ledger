@@ -11,6 +11,10 @@ import 'plan_month_fill_use_case.dart';
 /// (쉬는 날이면 반복 설정대로 옮긴다, [dueDateIn]). 공휴일을 연결이 없어 읽지 못하면 쓰기와 같은
 /// [EntryWriteException]([EntryWriteFailure.offline])을 던지고, 그 밖의 읽기 실패는 그 예외를 그대로 던진다.
 /// 이미 있는 것(휴지통 포함)은 저장소가 건너뛴다. 온라인에서만 되고, 연결이 없으면 [EntryWriteException]을 던진다.
+///
+/// 그사이 관리자가 시작일을 바꿨으면 저장소가 쓰지 않고 [MonthStartDayChangedException]을 던지고, 여기서도 **다시 채우지 않고**
+/// 그대로 던진다. 채우기 요청은 화면이 가계부를 지켜보며 만들어서, 새 시작일로 그달을 채울지부터 다시 정해야 한다
+/// (`MonthFillNotifier`). 여기서 새 시작일로 다시 채우면 새 기준으로는 지난 달이 된 달에도 만들 수 있다.
 class FillMonthFromTemplatesUseCase {
   const FillMonthFromTemplatesUseCase(this._entries, this._holidays);
 

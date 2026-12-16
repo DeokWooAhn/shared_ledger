@@ -14,6 +14,9 @@ import '../holiday/load_holidays_use_case.dart';
 /// 그달 예정일은 공휴일을 보고 기간 안에서 정한다(쉬는 날이면 반복 설정대로 옮긴다, [dueDateIn]). 공휴일을 연결이 없어 읽지 못하면 쓰기와 같은
 /// [EntryWriteException]([EntryWriteFailure.offline])을 던지고, 그 밖의 읽기 실패는 그 예외를 그대로 던진다.
 /// 한 트랜잭션이라 온라인에서만 되고, 연결이 없으면 [EntryWriteException]을 던진다.
+///
+/// 그사이 관리자가 시작일을 바꿨으면 저장소가 쓰지 않고 [MonthStartDayChangedException]으로 알린다. 그러면 그 시작일로
+/// 이번 달·채울지·공휴일을 다시 정해 **한 번만** 다시 한다. 다시 할 때도 또 바뀌었으면 그 예외를 그대로 던진다.
 class AddMonthUseCase {
   const AddMonthUseCase(this._entries, this._holidays, this._now);
 
@@ -22,6 +25,32 @@ class AddMonthUseCase {
   final DateTime Function() _now;
 
   Future<void> call({
+    required String ledgerId,
+    required YearMonth month,
+    required String uid,
+    required Future<List<ExpenseTemplate>> Function() templates,
+    required int startDay,
+  }) async {
+    try {
+      await _add(
+        ledgerId: ledgerId,
+        month: month,
+        uid: uid,
+        templates: templates,
+        startDay: startDay,
+      );
+    } on MonthStartDayChangedException catch (e) {
+      await _add(
+        ledgerId: ledgerId,
+        month: month,
+        uid: uid,
+        templates: templates,
+        startDay: e.startDay,
+      );
+    }
+  }
+
+  Future<void> _add({
     required String ledgerId,
     required YearMonth month,
     required String uid,

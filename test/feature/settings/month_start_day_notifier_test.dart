@@ -26,18 +26,17 @@ void main() {
     final hold = Completer<void>();
     final ledgers = FakeLedgerRepository([
       const Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me'),
-    ]);
+    ])..holdMonthStartDay = hold.future;
     final container = createContainer(
       auth: FakeAuthRepository(signedIn: me),
       ledgers: ledgers,
-      entries: FakeEntriesRepository()..holdRedate = hold.future,
       templates: FakeTemplatesRepository(const [rent]),
     );
     await loadSignedInUser(container);
     container.listen(myLedgersProvider, (_, _) {});
     await container.read(myLedgersProvider.future);
 
-    // 시트를 열고 25일로 저장한다. 예정일 다시 정하기에서 붙잡힌다.
+    // 시트를 열고 25일로 저장한다. 시작일·예정일을 쓰는 저장소에서 붙잡힌다.
     final sheet = container.listen(monthStartDayNotifierProvider, (_, _) {});
     final first = container
         .read(monthStartDayNotifierProvider.notifier)

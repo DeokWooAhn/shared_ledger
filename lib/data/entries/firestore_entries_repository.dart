@@ -100,20 +100,11 @@ class FirestoreEntriesRepository implements EntriesRepository {
   DocumentReference<Map<String, dynamic>> _ledger(String ledgerId) =>
       _firestore.collection('ledgers').doc(ledgerId);
 
-  DocumentReference<Map<String, dynamic>> _month(
-    String ledgerId,
-    YearMonth month,
-  ) => _firestore
-      .collection('ledgers')
-      .doc(ledgerId)
-      .collection('months')
-      .doc(month.id);
-
   CollectionReference<Map<String, dynamic>> _entries(
     String ledgerId,
     YearMonth month,
     EntryKind kind,
-  ) => _month(ledgerId, month).collection(entryCollection(kind));
+  ) => entriesCollectionOf(_ledger(ledgerId), month, kind);
 
   @override
   Stream<MonthLedger> watchMonth(String ledgerId, YearMonth month) {
@@ -334,6 +325,13 @@ class FirestoreEntriesRepository implements EntriesRepository {
         transaction,
       ) async {
         // 트랜잭션은 읽기를 모두 마친 뒤에 써야 한다.
+        // 그사이 관리자가 시작일을 바꿨으면 옛 기준 예정일로 만들지 않게 쓰지 않고 알린다(시작일 바꾸기는 이미 끝나
+        // 이 항목들을 다시 정해 주지 않는다). 가계부가 없으면 지금처럼 둔다(쓰기는 규칙이 막는다).
+        final ledger = (await transaction.get(_ledger(ledgerId))).data();
+        if (ledger != null) {
+          final current = ledgerFromFirestore(ledgerId, ledger).monthStartDay;
+          if (current != startDay) throw MonthStartDayChangedException(current);
+        }
         final missing =
             <(ExpenseTemplate, DocumentReference<Map<String, dynamic>>)>[];
         for (final template in templates) {
@@ -411,45 +409,6 @@ class FirestoreEntriesRepository implements EntriesRepository {
           transaction.update(doc, autoSettleUpdate(kind, dueOn, uid: uid));
         }
         return due.length;
-      });
-    } on FirebaseException catch (e) {
-      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
-        throw const EntryWriteException(EntryWriteFailure.offline);
-      }
-      rethrow;
-    }
-  }
-
-  @override
-  Future<int> redateFixed({
-    required String ledgerId,
-    required YearMonth month,
-    required Map<AutoSettleTarget, DateTime> dueOns,
-    required String uid,
-  }) async {
-    if (dueOns.isEmpty) return 0;
-    try {
-      return await _firestore.runTransaction(timeout: _onlineTimeout, (
-        transaction,
-      ) async {
-        // 트랜잭션은 읽기를 모두 마친 뒤에 써야 한다.
-        final changed = <(DateTime, DocumentReference<Map<String, dynamic>>)>[];
-        for (final MapEntry(key: target, value: dueOn) in dueOns.entries) {
-          final doc = _entries(ledgerId, month, target.kind).doc(target.id);
-          // 그달에 없는 반복 설정이거나 그사이 상대가 완료·휴지통에 넣었으면 서버의 지금 값으로 건너뛴다.
-          final data = (await transaction.get(doc)).data();
-          if (data == null || entryIsTrashed(data, hasPendingWrites: false)) {
-            continue;
-          }
-          if (entryFromFirestore(target.kind, target.id, data) case final entry?
-              when redatesFixed(entry, dueOn)) {
-            changed.add((dueOn, doc));
-          }
-        }
-        for (final (dueOn, doc) in changed) {
-          transaction.update(doc, redateFixedUpdate(dueOn, uid: uid));
-        }
-        return changed.length;
       });
     } on FirebaseException catch (e) {
       if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
@@ -541,6 +500,15 @@ class FirestoreEntriesRepository implements EntriesRepository {
   // 연결이 끊긴 채로 오래 기다리지 않게 한다. 기본값은 30초다.
   static const _onlineTimeout = Duration(seconds: 10);
 }
+
+/// [ledger] 가계부 문서 아래 [month]의 [kind] 항목 컬렉션(`ledgers/{id}/months/{달}/{종류}`).
+/// 가계부 시작일을 바꾸며 예정일을 같은 트랜잭션에서 다시 정하는 가계부 저장소도 쓴다.
+CollectionReference<Map<String, dynamic>> entriesCollectionOf(
+  DocumentReference<Map<String, dynamic>> ledger,
+  YearMonth month,
+  EntryKind kind,
+) =>
+    ledger.collection('months').doc(month.id).collection(entryCollection(kind));
 
 /// [kind] 항목의 Firestore 컬렉션 이름.
 String entryCollection(EntryKind kind) => switch (kind) {

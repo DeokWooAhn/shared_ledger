@@ -6,6 +6,7 @@ import '../../core/providers/usecases.dart';
 import '../../domain/model/invite.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/year_month.dart';
+import '../../domain/usecase/ledger/create_ledger_use_case.dart';
 
 /// 진행 중인 동작.
 enum LedgerStartAction { create, join }
@@ -68,7 +69,7 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
       codeProblem: state.codeProblem,
     );
     try {
-      await ref
+      final result = await ref
           .read(ledgerUseCasesProvider)
           .createLedger(
             name: name,
@@ -78,7 +79,17 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
             monthStartDay: monthStartDay,
           );
       if (!ref.mounted) return;
-      state = LedgerStartState(codeProblem: state.codeProblem);
+      switch (result) {
+        case LedgerCreated():
+          state = LedgerStartState(codeProblem: state.codeProblem);
+        case LedgerCreateRejected(:final problem):
+          // 화면은 고를 수 있는 시작일만 보여서 보통은 오지 않는다. 오면 만들기 실패와 같게 알린다.
+          debugPrint('가계부 만들기 거절: $problem');
+          state = LedgerStartState(
+            codeProblem: state.codeProblem,
+            failure: LedgerStartFailure.create,
+          );
+      }
     } on Exception catch (e) {
       debugPrint('가계부 만들기 실패: $e');
       if (!ref.mounted) return;

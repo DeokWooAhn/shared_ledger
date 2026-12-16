@@ -64,7 +64,7 @@ users/{uid}
 가계부 시작일(`monthStartDay`)도 관리자만 바꾼다(규칙의 `ownerManages`·`validMonthStartDay`, 앱의 `Ledger.canChangeMonthStartDay`·`monthStartDayProblemOf`).
 앱은 시작일과 `updatedAt`만 쓰고, 달력대로(1)로 돌릴 때는 필드를 지운다(`ledgerMonthStartDayUpdate`). 만들 때는 월급날부터일 때만 넣는다(`newLedgerData`,
 규칙의 create가 받는 필드에 들어 있다). 바꾼 뒤 이번 달·다음 달의 지급 전·받기 전 고정 항목(자동 완료한 적 없는 것)의 `dueOn`만 새 기준으로 다시 정한다
-(`EntriesRepository.redateFixed`, 항목의 `dueOn`·`updatedBy`·`updatedAt`만 쓰는 트랜잭션, 변경 기록 없음). 이미 적은 날짜는 옮기지 않는다.
+(`LedgerRepository.setMonthStartDay`가 한 트랜잭션에서 예정일 다시 정하기와 시작일을 함께 쓴다. 항목은 `dueOn`·`updatedBy`·`updatedAt`만 쓰고, 변경 기록 없음). 이미 적은 날짜는 옮기지 않는다.
 
 `months`(가계부가 있는 달 목록)는 관리자·편집자가 달을 더하기만 한다(규칙의 `recordsMonths`). 빼거나 다른 칸과 같이 고칠 수 없고,
 값은 겹치지 않는 `yyyy-MM`이며 1,200개까지다. `updatedAt`은 바꾸지 않는다.

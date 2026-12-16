@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/providers.dart';
 import '../../core/providers/usecases.dart';
-import '../../domain/repository/entries_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 
 /// 가계부 시작일을 바꾸지 못한 이유. 시트 안에 바로 보여 준다.
@@ -13,10 +12,6 @@ enum MonthStartDayFailure {
 
   /// 그사이 가계부가 없어졌다.
   gone,
-
-  /// 이번 달·다음 달 고정 항목의 예정일을 다시 정하지 못해 가계부 시작일은 바꾸지 않았다.
-  /// 한 달만 다시 정했을 수 있다. 같은 값으로 다시 저장하면 처음부터 다시 한다.
-  redate,
   save,
 }
 
@@ -59,13 +54,14 @@ final monthStartDayNotifierProvider =
 /// 가계부 시작일 시트의 Notifier. 가계부의 한 달의 시작일을 바꾼다(2026-12-15). 관리자만, 온라인에서만 된다.
 ///
 /// 이미 적은 날짜는 옮기지 않고, 이번 달·다음 달의 지급 전·받기 전 고정 항목(자동 완료한 것 제외)의 예정일만
-/// 새 기준으로 다시 정한다(`SetMonthStartDayUseCase`). 바꾼 값은 구독 중인 가계부로 모든 탭에 바로 보인다.
+/// 새 기준으로 다시 정한다(`SetMonthStartDayUseCase`). 시작일과 예정일은 한 트랜잭션이라 실패하면 아무것도 바뀌지 않는다.
+/// 바꾼 값은 구독 중인 가계부로 모든 탭에 바로 보인다.
 class MonthStartDayNotifier extends Notifier<MonthStartDayState> {
   @override
   MonthStartDayState build() => const MonthStartDayState();
 
-  /// 한 달의 시작일을 [startDay](1이면 달력대로, 2~28이면 월급날부터)로 바꾼다. 이번 달·다음 달 예정일을 먼저 다시 정하고
-  /// 시작일은 마지막에 쓴다. 다시 정하기가 실패하면([MonthStartDayFailure.redate]) 시작일은 그대로라 다시 저장하면 된다.
+  /// 한 달의 시작일을 [startDay](1이면 달력대로, 2~28이면 월급날부터)로 바꾸고 이번 달·다음 달 예정일을 같은 트랜잭션에서
+  /// 다시 정한다. 실패하면 시작일도 예정일도 그대로라 다시 저장하면 된다.
   /// 지금 값과 같으면 가계부는 쓰지 않고 예정일 다시 정하기만 한다. 관리자가 아니면 아무것도 하지 않는다(시트를 열 수 없다).
   Future<void> save(int startDay) async {
     final uid = ref.read(authUserProvider).value?.uid;
@@ -99,10 +95,6 @@ class MonthStartDayNotifier extends Notifier<MonthStartDayState> {
           SettingsWriteFailure.notFound => MonthStartDayFailure.gone,
         },
       );
-    } on EntryWriteException catch (e) {
-      debugPrint('가계부 시작일 전 예정일 다시 정하기 실패: ${e.reason}');
-      if (!ref.mounted) return;
-      state = const MonthStartDayState(failure: MonthStartDayFailure.redate);
     } on Exception catch (e) {
       debugPrint('가계부 시작일 바꾸기 실패: $e');
       if (!ref.mounted) return;

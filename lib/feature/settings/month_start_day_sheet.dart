@@ -20,9 +20,6 @@ String monthStartDayFailureMessage(MonthStartDayFailure failure) =>
       MonthStartDayFailure.offline =>
         '인터넷에 연결된 뒤에 다시 시도해 주세요.\n설정은 연결돼 있을 때만 바꿀 수 있어요.',
       MonthStartDayFailure.gone => '그사이 가계부가 없어져서 바꾸지 못했어요.',
-      MonthStartDayFailure.redate =>
-        '고정 항목의 예정일을 다시 정하지 못해 가계부 시작일을 바꾸지 않았어요.\n'
-            '연결된 뒤에 다시 저장해 주세요.',
       MonthStartDayFailure.save => '저장하지 못했어요.\n잠시 후 다시 시도해 주세요.',
     };
 
