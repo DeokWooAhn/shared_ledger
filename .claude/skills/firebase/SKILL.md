@@ -50,9 +50,12 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 
 ## 보안 규칙 배포
 
-저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-14, PR #74의 예정일 자동 완료
-(`fixedIncomes`·`planned` 항목에 참·거짓만 받는 선택 필드 `autoSettled`)이다. 받는 필드를 하나 늘리는 넓히는 변경이라 옛 앱은 그대로 돈다.
+저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-16, PR #78의 가계부 시작일
+(가계부 문서의 선택 필드 `monthStartDay`(1~28, 관리자만 바꿈, `validMonthStartDay`)와 반복 설정의 쉬는 날 처리 `dueDayOff`)이다.
+받는 필드를 늘리는 넓히는 변경이라 옛 앱은 그대로 돈다. 합친 뒤에 배포해서, 그 사이 새 빌드에서 시작일·쉬는 날 처리를 저장하면 거부됐다.
 `firestore.rules`만 올라갔다(`storage.rules`는 바뀌지 않아 CLI가 건너뛰었다).
+그 전에는 2026-12-14, PR #74의 예정일 자동 완료
+(`fixedIncomes`·`planned` 항목에 참·거짓만 받는 선택 필드 `autoSettled`)이다. 받는 필드를 하나 늘리는 넓히는 변경이라 옛 앱은 그대로 돈다.
 그 전에는 2026-12-10, PR #66의 알림 토큰
 (`users/{uid}`, 본인만 읽고 쓰고 토큰은 다섯 개까지)이다. 새 컬렉션을 여는 넓히는 변경이라 옛 앱은 그대로 돈다.
 `firestore.rules`만 배포했다(`storage.rules`는 바뀌지 않았다).
