@@ -1029,6 +1029,29 @@ void main() {
   });
 
   group('결제수단·카드', () {
+    testWidgets('새 결제수단의 종류는 현금·계좌이체와 신용카드 둘뿐이다', (tester) async {
+      await pumpSettings(
+        tester,
+        settings: settingsOf(paymentMethods: const [account]),
+      );
+      await openMethods(tester);
+
+      await tapShown(tester, find.byKey(const Key('add-payment-method')));
+      expect(
+        inSheet(find.byKey(const Key('method-kind-account'))),
+        findsOneWidget,
+      );
+      expect(inSheet(find.text('현금·계좌이체')), findsOneWidget);
+      expect(
+        inSheet(find.byKey(const Key('method-kind-card'))),
+        findsOneWidget,
+      );
+      expect(
+        inSheet(find.byKey(const Key('method-kind-autoTransfer'))),
+        findsNothing,
+      );
+    });
+
     testWidgets('카드를 추가하면 그 카드로 카드 지출과 카드로 쓴 돈을 적고, 요약에 카드별로 보인다', (
       tester,
     ) async {

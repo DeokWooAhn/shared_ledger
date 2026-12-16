@@ -36,13 +36,13 @@ void main() {
       );
     });
 
-    test('결제수단은 공동 통장과 자동이체이고, 카드는 넣지 않는다', () {
+    test('결제수단은 현금·계좌이체 하나이고, 카드는 넣지 않는다', () {
       expect(
         [
           for (final data in dataIn('paymentMethods'))
             (data['name'], data['kind'], data['order']),
         ],
-        [('공동 통장', 'account', 0), ('자동이체', 'autoTransfer', 1)],
+        [('현금·계좌이체', 'account', 0)],
       );
     });
 

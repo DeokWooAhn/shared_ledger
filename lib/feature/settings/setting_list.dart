@@ -162,7 +162,7 @@ class SettingLinkRow extends StatelessWidget {
   final IconData icon;
   final String title;
 
-  /// 이름 아래 작게 보일 설명. 예: '4개', '공동 통장 · 공용 카드'
+  /// 이름 아래 작게 보일 설명. 예: '4개', '현금·계좌이체 · 공용 카드'
   final String? subtitle;
   final VoidCallback onTap;
 
