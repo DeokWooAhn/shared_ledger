@@ -11,7 +11,7 @@ import 'setting_sheet.dart';
 
 /// 화면에 보이는 결제수단 종류 이름.
 String paymentKindLabel(PaymentKind kind) => switch (kind) {
-  PaymentKind.account => '계좌·현금',
+  PaymentKind.account => '현금·계좌이체',
   PaymentKind.autoTransfer => '자동이체',
   PaymentKind.card => '신용카드',
 };
@@ -106,7 +106,7 @@ class _PaymentMethodSheetState extends ConsumerState<PaymentMethodSheet> {
                 : null,
             noteKey: const Key('method-card-note'),
             children: [
-              for (final kind in PaymentKind.values)
+              for (final kind in newPaymentKinds)
                 ChoicePill(
                   key: Key('method-kind-${kind.name}'),
                   label: paymentKindLabel(kind),
