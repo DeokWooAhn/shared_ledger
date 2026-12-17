@@ -50,7 +50,11 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 
 ## 보안 규칙 배포
 
-저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-16, PR #78의 가계부 시작일
+저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-17, PR #80의 결제수단 지우기
+(설정 지우기 대상에 `paymentMethods`를 더함, 쓸 수 있는 구성원만)이다. 어디에도 쓰지 않았는지는 규칙이 보지 못해 앱이 지우기 전에 확인한다.
+지우기를 하나 더 여는 넓히는 변경이라 옛 앱은 그대로 돈다. 합친 뒤에 배포해서, 그 사이 새 빌드에서 결제수단을 지우면 거부됐다.
+`firestore.rules`만 올라갔다(`storage.rules`는 바뀌지 않아 CLI가 건너뛰었다).
+그 전에는 2026-12-16, PR #78의 가계부 시작일
 (가계부 문서의 선택 필드 `monthStartDay`(1~28, 관리자만 바꿈, `validMonthStartDay`)와 반복 설정의 쉬는 날 처리 `dueDayOff`)이다.
 받는 필드를 늘리는 넓히는 변경이라 옛 앱은 그대로 돈다. 합친 뒤에 배포해서, 그 사이 새 빌드에서 시작일·쉬는 날 처리를 저장하면 거부됐다.
 `firestore.rules`만 올라갔다(`storage.rules`는 바뀌지 않아 CLI가 건너뛰었다).
