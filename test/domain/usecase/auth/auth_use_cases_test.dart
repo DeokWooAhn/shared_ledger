@@ -231,6 +231,98 @@ void main() {
     });
   });
 
+  group('회원가입 취소', () {
+    test('이번 실행의 로그인으로 다시 로그인 없이 지우고, 그 전에 알림 토큰을 지운다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final push = FakePushRepository()..seedTokens('me', ['device-token-1']);
+      final useCases = AuthUseCases(auth, FakeLedgerRepository(), push);
+
+      final cancelled = await useCases.cancelSignUp(uid: 'me');
+
+      expect(cancelled, isTrue);
+      expect(auth.recentDeleteCalls, 1);
+      expect((auth.reauthCalls, auth.deleteCalls), (0, 0));
+      expect(push.hasTokenDoc('me'), isFalse);
+      expect(push.forgets, 1);
+      expect(await useCases.watchAuthUser().first, isNull);
+    });
+
+    test('다시 로그인이 필요하면 한 번 더 로그인한 뒤 지운다', () async {
+      final auth = FakeAuthRepository(signedIn: me)..needsReauthToDelete = true;
+      final useCases = AuthUseCases(
+        auth,
+        FakeLedgerRepository(),
+        FakePushRepository(),
+      );
+
+      final cancelled = await useCases.cancelSignUp(uid: 'me');
+
+      expect(cancelled, isTrue);
+      expect(
+        (auth.recentDeleteCalls, auth.reauthCalls, auth.deleteCalls),
+        (1, 1, 1),
+      );
+      expect(await useCases.watchAuthUser().first, isNull);
+    });
+
+    test('다시 로그인을 취소하면 false이고 계정은 남는다', () async {
+      final auth = FakeAuthRepository(signedIn: me)
+        ..needsReauthToDelete = true
+        ..cancelNextReauth = true;
+
+      final cancelled = await AuthUseCases(
+        auth,
+        FakeLedgerRepository(),
+        FakePushRepository(),
+      ).cancelSignUp(uid: 'me');
+
+      expect(cancelled, isFalse);
+      expect(auth.deleteCalls, 0);
+      expect(await auth.authStateChanges().first, me);
+    });
+
+    test('다른 계정으로 다시 로그인하면 계정을 지우지 않고 실패한다', () async {
+      final auth = FakeAuthRepository(signedIn: me)
+        ..needsReauthToDelete = true
+        ..wrongAccountOnReauth = true;
+
+      await expectLater(
+        AuthUseCases(
+          auth,
+          FakeLedgerRepository(),
+          FakePushRepository(),
+        ).cancelSignUp(uid: 'me'),
+        throwsA(
+          isA<AccountDeletionException>().having(
+            (e) => e.reason,
+            'reason',
+            AccountDeletionFailure.wrongAccount,
+          ),
+        ),
+      );
+      expect(auth.deleteCalls, 0);
+      expect(await auth.authStateChanges().first, me);
+    });
+
+    test('알림 토큰 목록을 지우지 못하면 계정을 지우지 않는다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final push = FakePushRepository()
+        ..seedTokens('me', ['device-token-1'])
+        ..online = false;
+
+      await expectLater(
+        AuthUseCases(
+          auth,
+          FakeLedgerRepository(),
+          push,
+        ).cancelSignUp(uid: 'me'),
+        throwsA(isA<FakeFailure>()),
+      );
+      expect(auth.recentDeleteCalls, 0);
+      expect(await auth.authStateChanges().first, me);
+    });
+  });
+
   group('닉네임', () {
     test('앞뒤 공백을 빼고 표시 이름으로 저장하면, 로그인 상태가 새 이름으로 바뀐다', () async {
       final auth = FakeAuthRepository(signedIn: me);

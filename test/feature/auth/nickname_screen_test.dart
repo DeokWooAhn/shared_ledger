@@ -7,6 +7,7 @@ import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/member.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
 import 'package:shared_ledger/feature/auth/nickname_screen.dart';
+import 'package:shared_ledger/feature/auth/sign_in_screen.dart';
 import 'package:shared_ledger/feature/home/home_shell.dart';
 import 'package:shared_ledger/feature/ledger/create_ledger_screen.dart';
 import 'package:shared_ledger/feature/ledger/join_ledger_screen.dart';
@@ -146,6 +147,138 @@ void main() {
     expect(find.textContaining('로그아웃'), findsNothing);
     expect(find.textContaining('탈퇴'), findsNothing);
     expect(find.byKey(const Key('start-settings')), findsNothing);
+  });
+
+  group('회원가입 취소', () {
+    Finder inDialog(Finder finder) =>
+        find.descendant(of: find.byType(AlertDialog), matching: finder);
+
+    testWidgets('뒤로 단추를 누르면 확인 창을 띄우고, 가입 취소하면 계정을 지워 로그인 화면으로 간다', (
+      tester,
+    ) async {
+      final auth = FakeAuthRepository(signedIn: const AuthUser(uid: 'me'));
+      await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+
+      await tester.tap(find.byKey(const Key('nickname-back')));
+      await settle(tester);
+      expect(inDialog(findSentence('회원가입을 취소할까요?')), findsOneWidget);
+      expect(
+        inDialog(findSentence('방금 만든 계정이 지워지고 로그인 화면으로 돌아가요.')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('nickname-cancel-confirm')));
+      await settleRoute(tester);
+
+      expect(auth.recentDeleteCalls, 1);
+      expect(auth.reauthCalls, 0);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.byType(NicknameScreen), findsNothing);
+    });
+
+    testWidgets('계속 가입하기를 누르면 닉네임 화면에 남는다', (tester) async {
+      final auth = FakeAuthRepository(signedIn: const AuthUser(uid: 'me'));
+      await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+
+      await tester.tap(find.byKey(const Key('nickname-back')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('nickname-cancel-dismiss')));
+      await settle(tester);
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(NicknameScreen), findsOneWidget);
+      expect(auth.recentDeleteCalls, 0);
+    });
+
+    testWidgets('Android 뒤로가기도 앱을 닫지 않고 같은 확인 창을 띄운다', (tester) async {
+      final auth = FakeAuthRepository(signedIn: const AuthUser(uid: 'me'));
+      await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+
+      final handled = await tester.binding.handlePopRoute();
+      await settle(tester);
+
+      expect(handled, isTrue);
+      expect(inDialog(findSentence('회원가입을 취소할까요?')), findsOneWidget);
+      expect(find.byType(NicknameScreen), findsOneWidget);
+    });
+
+    testWidgets('다시 로그인이 필요해도 한 번 더 로그인한 뒤 로그인 화면으로 간다', (tester) async {
+      final auth = FakeAuthRepository(signedIn: const AuthUser(uid: 'me'))
+        ..needsReauthToDelete = true;
+      await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+
+      await tester.tap(find.byKey(const Key('nickname-back')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('nickname-cancel-confirm')));
+      await settleRoute(tester);
+
+      expect((auth.reauthCalls, auth.deleteCalls), (1, 1));
+      expect(find.byType(SignInScreen), findsOneWidget);
+    });
+
+    testWidgets('지우는 동안에는 진행 표시를 보이고 입력란·저장을 막는다', (tester) async {
+      final hold = Completer<void>();
+      final auth = FakeAuthRepository(signedIn: const AuthUser(uid: 'me'))
+        ..holdDelete = hold.future;
+      await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+
+      await tester.tap(find.byKey(const Key('nickname-back')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('nickname-cancel-confirm')));
+      await settle(tester);
+
+      expect(find.byKey(const Key('nickname-cancelling')), findsOneWidget);
+      expect(find.byKey(const Key('nickname-back')), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('nickname-field')))
+            .enabled,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('nickname-save')))
+            .onPressed,
+        isNull,
+      );
+
+      hold.complete();
+      await settleRoute(tester);
+      expect(find.byType(SignInScreen), findsOneWidget);
+    });
+
+    testWidgets('지우지 못하면 알리고 닉네임 화면에 남는다', (tester) async {
+      final auth = FakeAuthRepository(signedIn: const AuthUser(uid: 'me'))
+        ..failNextDelete = true;
+      await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+
+      await tester.tap(find.byKey(const Key('nickname-back')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('nickname-cancel-confirm')));
+      await settle(tester);
+
+      expect(
+        findSentence('회원가입을 취소하지 못했어요.\n잠시 후 다시 시도해 주세요.'),
+        findsOneWidget,
+      );
+      expect(find.byType(NicknameScreen), findsOneWidget);
+      expect(find.byKey(const Key('nickname-back')), findsOneWidget);
+    });
+
+    testWidgets('다른 계정으로 다시 로그인하면 처음 계정으로 다시 하라고 알린다', (tester) async {
+      final auth = FakeAuthRepository(signedIn: const AuthUser(uid: 'me'))
+        ..needsReauthToDelete = true
+        ..wrongAccountOnReauth = true;
+      await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+
+      await tester.tap(find.byKey(const Key('nickname-back')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('nickname-cancel-confirm')));
+      await settle(tester);
+
+      expect(findSentence('처음 로그인한 계정으로 다시 로그인해 주세요.'), findsOneWidget);
+      expect(find.byType(NicknameScreen), findsOneWidget);
+      expect(auth.deleteCalls, 0);
+    });
   });
 
   testWidgets('이미 가계부가 있으면 닉네임 화면 없이 홈으로 간다', (tester) async {

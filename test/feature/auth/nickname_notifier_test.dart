@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
@@ -114,6 +115,108 @@ void main() {
 
     expect(container.read(myLedgersProvider).value, isEmpty);
     expect(container.read(nicknameSessionProvider).hadLedger, isTrue);
+  });
+
+  group('회원가입 취소', () {
+    /// 로그인 상태와 내 가계부 목록을 받아 두고 닉네임 화면 상태를 기록한다.
+    Future<(ProviderContainer, List<NicknameState>)> prepare(
+      FakeAuthRepository auth, {
+      FakeLedgerRepository? ledgers,
+    }) async {
+      final container = createContainer(auth: auth, ledgers: ledgers);
+      await loadSignedInUser(container);
+      container.listen(myLedgersProvider, (_, _) {});
+      await container.read(myLedgersProvider.future);
+      return (container, recordStates(container, nicknameNotifierProvider));
+    }
+
+    test('취소하면 계정을 지워 로그아웃된다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final (container, states) = await prepare(auth);
+
+      await container.read(nicknameNotifierProvider.notifier).cancelSignUp();
+      await pumpEventQueue();
+
+      expect(auth.recentDeleteCalls, 1);
+      expect(auth.reauthCalls, 0);
+      expect(container.read(authUserProvider).value, isNull);
+      expect(states, [
+        const NicknameState(cancelling: true),
+        const NicknameState(),
+      ]);
+    });
+
+    test('가계부가 있으면 아무것도 하지 않는다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final (container, states) = await prepare(
+        auth,
+        ledgers: FakeLedgerRepository([
+          const Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me'),
+        ]),
+      );
+
+      await container.read(nicknameNotifierProvider.notifier).cancelSignUp();
+
+      expect((auth.recentDeleteCalls, auth.reauthCalls), (0, 0));
+      expect(states, isEmpty);
+      expect(container.read(authUserProvider).value, me);
+    });
+
+    test('다시 로그인을 취소하면 조용히 원래대로 둔다', () async {
+      final auth = FakeAuthRepository(signedIn: me)
+        ..needsReauthToDelete = true
+        ..cancelNextReauth = true;
+      final (container, states) = await prepare(auth);
+
+      await container.read(nicknameNotifierProvider.notifier).cancelSignUp();
+
+      expect(states, [
+        const NicknameState(cancelling: true),
+        const NicknameState(),
+      ]);
+      expect(container.read(authUserProvider).value, me);
+    });
+
+    test('지우지 못하면 스낵바로 알릴 실패를 켜고, 알린 뒤 끈다', () async {
+      final auth = FakeAuthRepository(signedIn: me)..failNextDelete = true;
+      final (container, _) = await prepare(auth);
+      final notifier = container.read(nicknameNotifierProvider.notifier);
+
+      await notifier.cancelSignUp();
+      expect(
+        container.read(nicknameNotifierProvider),
+        const NicknameState(failure: NicknameFailure.cancel),
+      );
+      expect(container.read(authUserProvider).value, me);
+
+      notifier.failureShown();
+      expect(container.read(nicknameNotifierProvider), const NicknameState());
+    });
+
+    test('다른 계정으로 다시 로그인하면 처음 계정으로 다시 하라는 실패를 켠다', () async {
+      final auth = FakeAuthRepository(signedIn: me)
+        ..needsReauthToDelete = true
+        ..wrongAccountOnReauth = true;
+      final (container, _) = await prepare(auth);
+
+      await container.read(nicknameNotifierProvider.notifier).cancelSignUp();
+
+      expect(
+        container.read(nicknameNotifierProvider),
+        const NicknameState(failure: NicknameFailure.cancelWrongAccount),
+      );
+      expect(auth.deleteCalls, 0);
+    });
+
+    test('취소하는 중에 두 번 눌러도 한 번만 지운다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final (container, _) = await prepare(auth);
+      final notifier = container.read(nicknameNotifierProvider.notifier);
+
+      await Future.wait([notifier.cancelSignUp(), notifier.cancelSignUp()]);
+
+      expect(auth.recentDeleteCalls, 1);
+    });
   });
 
   test('가계부 없이 로그인했으면 가계부를 가졌던 기록이 없다', () async {
