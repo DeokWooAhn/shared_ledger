@@ -1177,10 +1177,21 @@ void main() {
       );
     });
 
-    testWidgets('카드를 숨기면 새 항목에서 고를 수 없지만 그 카드로 쓴 돈은 카드 사용분 그대로다', (
+    testWidgets('예전에 숨긴 카드는 새 항목에서 고를 수 없지만 그 카드로 쓴 돈은 카드 사용분 그대로다', (
       tester,
     ) async {
-      final settings = settingsOf();
+      // 결제수단은 이제 새로 숨기지 않는다(2026-12-16). 예전에 숨긴 문서만 남아 있다.
+      final settings = settingsOf(
+        paymentMethods: const [
+          account,
+          PaymentMethod(
+            id: 'p-shared',
+            name: '공용 카드',
+            kind: PaymentKind.card,
+            hidden: true,
+          ),
+        ],
+      );
       await pumpSettings(
         tester,
         settings: settings,
@@ -1188,11 +1199,6 @@ void main() {
       );
       await openMethods(tester);
 
-      await tapShown(
-        tester,
-        inMethods(find.byKey(const ValueKey('method-p-shared'))),
-      );
-      await tapShown(tester, inSheet(find.byKey(const Key('setting-hide'))));
       expect(
         find.descendant(
           of: find.byKey(const Key('hidden-payment-methods')),
@@ -1222,12 +1228,137 @@ void main() {
       );
     });
 
+    testWidgets('보이는 결제수단에는 숨기기가 없고, 예전에 숨긴 것은 다시 보이게만 한다', (tester) async {
+      final settings = settingsOf(
+        paymentMethods: const [
+          account,
+          PaymentMethod(
+            id: 'p-shared',
+            name: '공용 카드',
+            kind: PaymentKind.card,
+            hidden: true,
+          ),
+        ],
+      );
+      await pumpSettings(tester, settings: settings);
+      await openMethods(tester);
+
+      await tapShown(
+        tester,
+        inMethods(find.byKey(const ValueKey('method-p-account'))),
+      );
+      expect(inSheet(find.byKey(const Key('setting-hide'))), findsNothing);
+      expect(inSheet(find.byKey(const Key('setting-show'))), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await settleRoute(tester);
+
+      await tapShown(
+        tester,
+        inMethods(find.byKey(const ValueKey('method-p-shared'))),
+      );
+      await tapShown(tester, inSheet(find.byKey(const Key('setting-show'))));
+
+      expect(find.byKey(const Key('hidden-payment-methods')), findsNothing);
+      expect(
+        inMethods(find.byKey(const ValueKey('method-p-shared'))),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('보기 전용은 결제수단을 보기만 한다', (tester) async {
       await pumpSettings(tester, ledger: asViewer);
       await openMethods(tester);
 
       expect(find.byKey(const Key('view-only-notice')), findsOneWidget);
       expect(find.byKey(const Key('add-payment-method')), findsNothing);
+    });
+
+    group('지우기', () {
+      // 항목 있는 달 목록을 모은 가계부. 지우기 전에 이 달들의 항목을 확인한다.
+      final collected = Ledger(
+        id: 'l1',
+        name: '우리 가계부',
+        ownerUid: 'me',
+        roles: const {'partner-uid': MemberRole.editor},
+        months: {october},
+      );
+
+      Future<void> openSharedCard(WidgetTester tester) => tapShown(
+        tester,
+        inMethods(find.byKey(const ValueKey('method-p-shared'))),
+      );
+
+      testWidgets('쓰지 않은 결제수단은 확인을 거쳐 지우고, 목록에서 사라지며 지웠다고 알린다', (tester) async {
+        final settings = settingsOf();
+        await pumpSettings(tester, ledger: collected, settings: settings);
+        await openMethods(tester);
+        await openSharedCard(tester);
+
+        // 취소하면 지우지 않고 시트에 남는다.
+        await tapShown(tester, inSheet(find.byKey(const Key('method-delete'))));
+        expect(find.text('공용 카드'), findsWidgets);
+        await tapShown(tester, find.byKey(const Key('method-delete-cancel')));
+        expect(settings.deletedPaymentMethods, isEmpty);
+        expect(inSheet(find.byKey(const Key('method-delete'))), findsOneWidget);
+
+        await tapShown(tester, inSheet(find.byKey(const Key('method-delete'))));
+        await tapShown(tester, find.byKey(const Key('method-delete-confirm')));
+
+        expect(settings.deletedPaymentMethods, [
+          (ledgerId: 'l1', id: 'p-shared', uid: 'me'),
+        ]);
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(
+          inMethods(find.byKey(const ValueKey('method-p-shared'))),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('setting-outcome')), findsOneWidget);
+        expect(findSentence('지웠어요.'), findsOneWidget);
+      });
+
+      testWidgets('이 결제수단으로 쓴 항목이 있으면 지우지 않고 이유를 알린다', (tester) async {
+        final settings = settingsOf();
+        await pumpSettings(
+          tester,
+          ledger: collected,
+          settings: settings,
+          entries: FakeEntriesRepository({october: cardMonth}),
+        );
+        await openMethods(tester);
+        await openSharedCard(tester);
+
+        await tapShown(tester, inSheet(find.byKey(const Key('method-delete'))));
+        await tapShown(tester, find.byKey(const Key('method-delete-confirm')));
+
+        expect(settings.deletedPaymentMethods, isEmpty);
+        expect(
+          inSheet(find.byKey(const Key('method-delete-problem'))),
+          findsOneWidget,
+        );
+        expect(
+          findSentence('쓴 곳이 있어 지울 수 없어요.\n항목·고정 지출·할부를 보고, 휴지통에 든 항목도 세요.'),
+          findsOneWidget,
+        );
+        // 결제수단은 새로 숨기지 않는다(2026-12-16).
+        expect(inSheet(find.byKey(const Key('setting-hide'))), findsNothing);
+        expect(
+          inMethods(find.byKey(const ValueKey('method-p-shared'))),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('보기 전용은 결제수단 시트를 열 수 없어 지우기 단추도 없다', (tester) async {
+        await pumpSettings(tester, ledger: asViewer);
+        await openMethods(tester);
+
+        await tester.tap(
+          inMethods(find.byKey(const ValueKey('method-p-shared'))),
+        );
+        await settle(tester);
+
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(find.byKey(const Key('method-delete')), findsNothing);
+      });
     });
   });
 

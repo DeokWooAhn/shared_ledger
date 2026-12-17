@@ -37,7 +37,9 @@ class PaymentMethod {
   final PaymentKind kind;
 
   /// 숨긴 결제수단. 새 항목·고정 지출에서 고를 수 없지만, 지난 항목과 합계에는 그대로 쓰인다.
-  /// 지우면 그 신용카드로 쓴 돈이 현금 유출로 바뀌어서 지우지 않고 숨긴다.
+  /// 쓴 적이 있는 결제수단은 지우면 그 신용카드로 쓴 돈이 현금 유출로 바뀌어서 지우지 않는다.
+  /// 어디에도 쓰지 않은 것만 지울 수 있다([PaymentMethodDeleteProblem]). 앱은 2026-12-16부터 새로 숨기지 않고,
+  /// 예전에 숨긴 것을 다시 보이게만 한다.
   final bool hidden;
 
   @override
@@ -50,6 +52,18 @@ class PaymentMethod {
 
   @override
   int get hashCode => Object.hash(id, name, kind, hidden);
+}
+
+/// 결제수단을 지우지 않은 이유(`DeletePaymentMethodUseCase`).
+///
+/// 쓴 적이 있는 결제수단을 지우면 지난 항목이 없는 결제수단을 가리켜 지난 달 숫자가 바뀐다. 그래서 어디에도 쓰지 않았을 때만 지운다.
+/// 쓴 적이 있는지는 보안 규칙이 볼 수 없어서 앱이 확인한다(2026-12-16).
+enum PaymentMethodDeleteProblem {
+  /// 반복 설정·할부나 그달 항목(휴지통에 든 것 포함)이 이 결제수단을 가리킨다. 지우지 않고 숨기기를 쓴다.
+  inUse,
+
+  /// 가계부의 항목 있는 달 목록(`Ledger.months`)을 아직 모으지 않아 어느 달을 봐야 할지 모른다.
+  monthsUnknown,
 }
 
 /// 새로 고를 수 있는 결제수단. 숨긴 결제수단은 빼되, [keep]에 있는 id(고치는 항목이 처음부터 쓰던 것)는 남긴다.

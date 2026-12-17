@@ -8,6 +8,7 @@ import '../../domain/model/holidays.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../domain/model/month_ledger.dart';
+import '../../domain/model/payment_method.dart';
 import '../../domain/model/trashed_entry.dart';
 import '../../domain/model/year_month.dart';
 import '../activity/firestore_activity_repository.dart';
@@ -448,6 +449,64 @@ class FirestoreEntriesRepository implements EntriesRepository {
     }
   }
 
+  @override
+  Future<PaymentMethodDeleteProblem?> paymentMethodInUse(
+    String ledgerId,
+    String paymentMethodId,
+  ) async {
+    // 같음 조건 하나에 limit(1)이라 단일 필드 색인으로 된다(복합 색인이 필요 없다). 휴지통 항목도 걸린다.
+    Future<bool> anyIn(
+      Iterable<(CollectionReference<Map<String, dynamic>>, String)> places,
+    ) async {
+      final found = await Future.wait([
+        for (final (collection, field) in places)
+          collection
+              .where(field, isEqualTo: paymentMethodId)
+              .limit(1)
+              .get(const GetOptions(source: Source.server))
+              .then((snapshot) => snapshot.docs.isNotEmpty),
+      ]);
+      return found.contains(true);
+    }
+
+    final ledger = _ledger(ledgerId);
+    try {
+      // 화면이 구독한 값은 상대가 새 달에 적은 것을 아직 모를 수 있어서, 볼 달 목록을 서버에서 다시 읽는다.
+      final data = (await ledger.get(
+        const GetOptions(source: Source.server),
+      )).data();
+      if (data == null) {
+        throw const EntryWriteException(EntryWriteFailure.notFound);
+      }
+      final months = ledgerFromFirestore(ledgerId, data).months;
+      if (months == null) return PaymentMethodDeleteProblem.monthsUnknown;
+      if (await anyIn([
+        for (final (name, field) in paymentMethodSettingFields)
+          (ledger.collection(name), field),
+      ])) {
+        return PaymentMethodDeleteProblem.inUse;
+      }
+      for (final month in months) {
+        if (await anyIn([
+          for (final (kind, field) in paymentMethodEntryFields)
+            (_entries(ledgerId, month, kind), field),
+        ])) {
+          return PaymentMethodDeleteProblem.inUse;
+        }
+      }
+      return null;
+    } on FirebaseException catch (e) {
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw const EntryWriteException(EntryWriteFailure.offline);
+      }
+      // 가계부 문서가 없어졌거나 내가 더는 구성원이 아니면 규칙이 읽기를 거부한다(`data == null`까지 오지 않는다).
+      if (e.code == 'permission-denied') {
+        throw const EntryWriteException(EntryWriteFailure.notFound);
+      }
+      rethrow;
+    }
+  }
+
   // 트랜잭션은 서버에서 문서를 읽어야 해서 오프라인이면 실패한다. 그래서 온라인에서만 고치는 데 쓴다.
   // 읽은 문서가 없거나 휴지통 상태가 [trashed]와 다르면(그사이 상대가 바꿈) 고치지 않는다.
   // [write]는 읽은 항목(모양이 잘못됐으면 null)으로 문서를 고치고 남길 변경 기록을 돌려준다. 기록도 같은 트랜잭션에 쓴다.
@@ -518,6 +577,19 @@ String entryCollection(EntryKind kind) => switch (kind) {
   EntryKind.extra => 'extras',
   EntryKind.cardBill => 'cardBills',
 };
+
+/// 결제수단을 가리키는 설정 컬렉션과 필드(`docs/firestore.md`). 결제수단을 지우기 전에 본다([FirestoreEntriesRepository.paymentMethodInUse]).
+const paymentMethodSettingFields = [
+  ('templates', 'paymentMethodId'),
+  ('installments', 'paymentMethodId'),
+];
+
+/// 결제수단을 가리키는 항목 종류와 필드. 수입(추가 수입·고정 수입)은 결제수단이 없다.
+const paymentMethodEntryFields = [
+  (EntryKind.planned, 'paymentMethodId'),
+  (EntryKind.extra, 'paymentMethodId'),
+  (EntryKind.cardBill, 'cardId'),
+];
 
 /// [kind] 항목의 날짜 필드 이름.
 String entryDateField(EntryKind kind) => switch (kind) {

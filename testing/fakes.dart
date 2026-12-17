@@ -660,6 +660,9 @@ class FakeSettingsRepository with LogsActivity implements SettingsRepository {
   final hiddenChanges =
       <({String collection, String id, bool hidden, String uid})>[];
 
+  /// 지운 결제수단 기록.
+  final deletedPaymentMethods = <({String ledgerId, String id, String uid})>[];
+
   /// true면 연결이 없는 것처럼 모든 쓰기가 실패한다.
   bool offline = false;
 
@@ -971,6 +974,27 @@ class FakeSettingsRepository with LogsActivity implements SettingsRepository {
     _putMethod(
       PaymentMethod(id: id, name: old.name, kind: old.kind, hidden: hidden),
     );
+  }
+
+  /// 실제처럼 없는 결제수단이면 notFound로 실패한다. 쓴 적이 있는지는 보지 않는다(UseCase가 먼저 본다).
+  @override
+  Future<void> deletePaymentMethod({
+    required String ledgerId,
+    required String id,
+    required String uid,
+  }) async {
+    _checkOnline();
+    final old = _existing(_paymentMethods, (m) => m.id == id);
+    deletedPaymentMethods.add((ledgerId: ledgerId, id: id, uid: uid));
+    logActivity(
+      paymentMethodActivity(
+        ActivityAction.paymentMethodDelete,
+        old.name,
+        old.kind,
+      ),
+      uid,
+    );
+    put(paymentMethods: [..._paymentMethods.where((m) => m.id != id)]);
   }
 
   void _putMethod(PaymentMethod changed) => put(
@@ -1315,7 +1339,15 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
   FakeLedgerRepository? _linkedLedgers;
 
   /// 자동 채우기가 지금 값을 다시 읽을 가짜 반복 설정 저장소. [linkActivity]가 잇는다.
+  /// 결제수단을 쓴 적이 있는지([paymentMethodInUse])도 여기서 본다.
   FakeTemplatesRepository? templateSource;
+
+  /// 결제수단을 쓴 적이 있는지([paymentMethodInUse]) 볼 가짜 할부 저장소. 할부 저장소의 `entries`를 이으면 거꾸로 이어진다.
+  FakeInstallmentsRepository? installmentSource;
+
+  /// 결제수단을 쓴 적이 있는지 물어 달마다 본 기록. 가계부 저장소에서 읽어 실제로 본 달도 남긴다.
+  final inUseChecks =
+      <({String ledgerId, String paymentMethodId, List<YearMonth> months})>[];
 
   void _recordMonth(String ledgerId, YearMonth month) {
     recordedMonths.add(month);
@@ -1663,6 +1695,52 @@ class FakeEntriesRepository with LogsActivity implements EntriesRepository {
                 ledger.trashed.isNotEmpty)
           month,
     };
+  }
+
+  /// 실제처럼 온라인에서만 답하고([offline]이면 [EntryWriteFailure.offline]), 볼 달은 잇는 가짜 가계부 저장소([ledgers])에
+  /// 지금 있는 그 가계부의 달 목록에서 읽는다(실제의 '서버에서 다시 읽은 값'). 이은 가계부 저장소가 없거나 그 가계부가 없으면
+  /// 실제처럼 [EntryWriteFailure.notFound]로, 달 목록이 없으면 더 보지 않고 [PaymentMethodDeleteProblem.monthsUnknown]이다.
+  /// 반복 설정([templateSource])·할부([installmentSource])와 그 달들 각각의 고정 지출·추가 지출·신용카드 지출(휴지통 포함)을 본다.
+  /// [inUseChecks]에는 달 목록을 읽어 실제로 본 달을 남긴다(달 목록이 없어 보지 않았으면 남기지 않는다).
+  @override
+  Future<PaymentMethodDeleteProblem?> paymentMethodInUse(
+    String ledgerId,
+    String paymentMethodId,
+  ) async {
+    _checkOnline();
+    final ledger = ledgers?._ledgers.where((l) => l.id == ledgerId).firstOrNull;
+    if (ledger == null) {
+      throw const EntryWriteException(EntryWriteFailure.notFound);
+    }
+    final months = ledger.months;
+    if (months == null) return PaymentMethodDeleteProblem.monthsUnknown;
+    inUseChecks.add((
+      ledgerId: ledgerId,
+      paymentMethodId: paymentMethodId,
+      months: [...months],
+    ));
+    bool uses(LedgerEntry entry) => switch (entry) {
+      PlannedExpense(paymentMethodId: final id) ||
+      ExtraExpense(paymentMethodId: final id) => id == paymentMethodId,
+      CardBill(:final cardId) => cardId == paymentMethodId,
+      Income() || FixedIncome() => false,
+    };
+    final templates = templateSource?.templates ?? const <ExpenseTemplate>[];
+    final installments =
+        installmentSource?.installments ?? const <Installment>[];
+    final inUse =
+        templates.any((t) => t.paymentMethodId == paymentMethodId) ||
+        installments.any((i) => i.paymentMethodId == paymentMethodId) ||
+        months.any((month) {
+          final entries = monthOf(month);
+          return [
+            ...entries.plannedExpenses,
+            ...entries.extraExpenses,
+            ...entries.cardBills,
+            for (final item in entries.trashed) item.entry,
+          ].any(uses);
+        });
+    return inUse ? PaymentMethodDeleteProblem.inUse : null;
   }
 
   void _failIfAsked() {
@@ -2210,8 +2288,15 @@ class FakeInstallmentsRepository
   final List<Installment> _installments;
   final _changes = StreamController<void>.broadcast();
 
-  /// 그달 항목을 같이 바꿀 가짜 항목 저장소. `linkActivity`가 잇는다.
-  FakeEntriesRepository? entries;
+  /// 그달 항목을 같이 바꿀 가짜 항목 저장소. `linkActivity`가 잇는다. 이으면 그 항목 저장소에도 이 저장소를
+  /// 거꾸로 잇는다(`FakeEntriesRepository.installmentSource`, 결제수단을 쓴 적이 있는지 볼 때 할부를 본다).
+  FakeEntriesRepository? get entries => _linkedEntries;
+  set entries(FakeEntriesRepository? value) {
+    _linkedEntries = value;
+    value?.installmentSource ??= this;
+  }
+
+  FakeEntriesRepository? _linkedEntries;
 
   /// 쓴 기록.
   final added =

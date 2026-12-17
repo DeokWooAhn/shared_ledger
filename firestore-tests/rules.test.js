@@ -1460,7 +1460,7 @@ describe('분류와 결제수단', () => {
     await assertSucceeds(edit(OWNER, 'paymentMethods', { hidden: true }, { ledger: VIEWER_LEDGER, id: 'p1' }));
   });
 
-  test('이름표·분류·결제수단은 지울 수 없다 (숨기기만 한다)', async () => {
+  test('이름표·분류는 지울 수 없다 (숨기기만 한다)', async () => {
     await seedSettings();
     await seed((db) =>
       setDoc(doc(db, 'ledgers', LEDGER, 'members', 'partner'), {
@@ -1474,8 +1474,46 @@ describe('분류와 결제수단', () => {
     for (const uid of [OWNER, EDITOR]) {
       const db = firestoreAs(uid);
       await assertFails(deleteDoc(settingRef(db, 'categories', { id: 'c1' })));
-      await assertFails(deleteDoc(settingRef(db, 'paymentMethods', { id: 'p1' })));
       await assertFails(deleteDoc(settingRef(db, 'members', { id: 'partner' })));
+    }
+  });
+
+  // 어디에도 쓰지 않았는지는 규칙이 볼 수 없어서 앱이 확인한 뒤 지운다(2026-12-16).
+  test('관리자와 편집자는 결제수단을 지울 수 있다', async () => {
+    await seedSettings();
+    await assertSucceeds(deleteDoc(settingRef(firestoreAs(EDITOR), 'paymentMethods', { id: 'p1' })));
+    await assertSucceeds(
+      deleteDoc(settingRef(firestoreAs(OWNER), 'paymentMethods', { ledger: VIEWER_LEDGER, id: 'p1' })),
+    );
+  });
+
+  test('보기 전용과 다른 가계부 사람은 결제수단을 지울 수 없다', async () => {
+    await seedSettings();
+    await assertFails(
+      deleteDoc(settingRef(firestoreAs(VIEWER), 'paymentMethods', { ledger: VIEWER_LEDGER, id: 'p1' })),
+    );
+    await assertFails(deleteDoc(settingRef(firestoreAs(OUTSIDER), 'paymentMethods', { id: 'p1' })));
+    await assertFails(deleteDoc(settingRef(firestoreAs(null), 'paymentMethods', { id: 'p1' })));
+  });
+
+  // 앱이 결제수단을 지우기 전에 쓴 적이 있는지 서버에 묻는 질의(EntriesRepository.paymentMethodInUse).
+  test('구성원은 결제수단을 쓴 반복 설정·할부·그달 항목을 질의할 수 있고, 다른 사람은 못 한다', async () => {
+    function usedBy(db, ledger, path, field) {
+      return getDocs(
+        query(collection(db, 'ledgers', ledger, ...path), where(field, '==', 'p1'), limit(1)),
+      );
+    }
+    const places = [
+      [['templates'], 'paymentMethodId'],
+      [['installments'], 'paymentMethodId'],
+      [['months', MONTH, 'planned'], 'paymentMethodId'],
+      [['months', MONTH, 'extras'], 'paymentMethodId'],
+      [['months', MONTH, 'cardBills'], 'cardId'],
+    ];
+    for (const [path, field] of places) {
+      await assertSucceeds(usedBy(firestoreAs(EDITOR), LEDGER, path, field));
+      await assertSucceeds(usedBy(firestoreAs(VIEWER), VIEWER_LEDGER, path, field));
+      await assertFails(usedBy(firestoreAs(OUTSIDER), LEDGER, path, field));
     }
   });
 });

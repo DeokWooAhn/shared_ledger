@@ -422,6 +422,24 @@ void main() {
       );
     });
 
+    test('결제수단을 지운 기록은 삭제로 표시하고, 요약에는 종류와 이름을 적는다', () {
+      expect(activityActionLabel(ActivityAction.paymentMethodDelete), '삭제');
+      expect(
+        paymentMethodActivity(
+          ActivityAction.paymentMethodDelete,
+          '하늘 카드',
+          PaymentKind.card,
+        ).summary,
+        "신용카드 '하늘 카드'",
+      );
+      // Firestore action 값은 규칙의 '영문.영문' 형식이다.
+      expect(ActivityAction.paymentMethodDelete.code, 'paymentMethod.delete');
+      expect(
+        ActivityAction.fromCode('paymentMethod.delete'),
+        ActivityAction.paymentMethodDelete,
+      );
+    });
+
     test('모르는 동작은 변경으로 표시한다', () {
       expect(activityActionLabel(null), '변경');
       expect(activityActionLabel(ActivityAction.entryPurge), '완전 삭제');

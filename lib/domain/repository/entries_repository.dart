@@ -5,6 +5,7 @@ import '../model/holidays.dart';
 import '../model/ledger.dart';
 import '../model/ledger_entries.dart';
 import '../model/month_ledger.dart';
+import '../model/payment_method.dart';
 import '../model/trashed_entry.dart';
 import '../model/year_month.dart';
 
@@ -176,5 +177,24 @@ abstract interface class EntriesRepository {
   Future<Set<YearMonth>> monthsWithEntries(
     String ledgerId,
     Iterable<YearMonth> months,
+  );
+
+  /// [paymentMethodId] 결제수단을 쓴 적이 있으면 그 이유를, 없으면 null을 돌려준다. 결제수단을 지우기 전에 확인한다
+  /// (`DeletePaymentMethodUseCase`).
+  ///
+  /// 볼 달은 화면이 받아 둔 값이 아니라 **가계부 문서를 서버에서 다시 읽은** 항목 있는 달 목록(`Ledger.months`)이다.
+  /// 상대가 새 달에 적은 항목을 내 기기의 구독이 아직 모를 수 있어서다. 그 목록이 아직 없으면(모으지 않은 옛 가계부)
+  /// 볼 달을 몰라 더 묻지 않고 [PaymentMethodDeleteProblem.monthsUnknown]이다.
+  /// 반복 설정(`templates`)·할부(`installments`)의 결제수단과, 그 달들 각각의 고정 지출·추가 지출의 결제수단과
+  /// 신용카드 지출의 카드를 보고, 하나라도 쓰면 [PaymentMethodDeleteProblem.inUse]다.
+  /// 휴지통에 넣은 항목도 센다(되살리면 다시 그 결제수단을 가리킨다).
+  /// 반복 설정·할부도 항목과 함께 움직여서 이 저장소가 같이 묻는다.
+  /// 가계부 문서를 한 번 읽고, 곳마다 서버에서 한 건씩만 읽고(가계부에 둘 + 달마다 셋), 하나라도 찾으면 나머지는 읽지 않는다.
+  /// 캐시로 답하면 '안 씀'으로 잘못 볼 수 있어서 온라인에서만 되고, 연결이 없으면
+  /// [EntryWriteException]([EntryWriteFailure.offline])으로, 가계부 문서가 없거나 내가 더는 구성원이 아니면
+  /// [EntryWriteException]([EntryWriteFailure.notFound])으로 실패한다.
+  Future<PaymentMethodDeleteProblem?> paymentMethodInUse(
+    String ledgerId,
+    String paymentMethodId,
   );
 }
