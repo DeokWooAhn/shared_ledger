@@ -173,7 +173,7 @@ class _CancelSignUpDialog extends StatelessWidget {
     return AlertDialog(
       title: Text(keepAll('회원가입을 취소할까요?')),
       content: Text(
-        keepAll('방금 만든 계정이 지워지고 로그인 화면으로 돌아가요.'),
+        keepAll('지금 로그인한 계정이 지워지고 로그인 화면으로 돌아가요.'),
         style: theme.textTheme.bodyMedium,
       ),
       actions: [

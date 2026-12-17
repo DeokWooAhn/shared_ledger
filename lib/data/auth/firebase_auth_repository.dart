@@ -186,9 +186,11 @@ class FirebaseAuthRepository implements AuthRepository {
         case SignInMethod.google:
           await _googleSignIn.disconnect();
       }
-    } on FirebaseAuthException {
-      // 코드가 만료됐거나 오래된 로그인이라 거부됐다. 계정은 그대로 두고 다시 로그인하는 길로 넘긴다.
-      return false;
+    } on FirebaseAuthException catch (e) {
+      // 코드가 만료됐거나 오래된 로그인이라 거부됐으면 계정은 그대로 두고 다시 로그인하는 길로 넘긴다.
+      // 그 밖의 실패(연결 등)는 다시 로그인해도 풀리지 않으니 그대로 던져 화면이 알리게 한다.
+      if (_staleSignInCodes.contains(e.code)) return false;
+      rethrow;
     }
     try {
       await user.delete();
@@ -215,6 +217,13 @@ class FirebaseAuthRepository implements AuthRepository {
     await _auth.signOut();
   }
 }
+
+/// 다시 로그인하면 풀리는 토큰 취소 실패 코드. 인증 코드가 만료됐거나 로그인이 오래됐다.
+const _staleSignInCodes = {
+  'invalid-credential',
+  'requires-recent-login',
+  'user-token-expired',
+};
 
 /// Firebase 로그인 제공자 id(`google.com`, `apple.com`)로 로그인 방법을 정한다. 아는 것이 없으면 null.
 SignInMethod? signInMethodOf(List<String> providerIds) {

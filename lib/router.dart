@@ -275,7 +275,18 @@ final appGateProvider = Provider<AppGate>(
 
 final routerProvider = Provider<GoRouter>((ref) {
   final gate = ValueNotifier(AppGate.loading);
+  // 초대 링크로 들어왔을 때 들고 있는 초대 코드. 로그인을 거치는 동안 남아 있다가 입장 화면에서 쓰고 비운다.
+  // 화면이 그리는 상태가 아니라 이동 중에만 쓰는 값이라 공급자로 두지 않는다.
+  String? pendingInvite;
   ref
+    // 로그인했던 계정이 로그아웃하면(회원가입 취소·탈퇴 포함) 그 계정이 받은 초대 코드를 버린다.
+    // 남겨 두면 이어서 로그인한 다른 계정이 그 코드로 저절로 들어간다. 로그인 전에 받은 코드는 로그인을 거쳐 남는다.
+    ..listen(authUserProvider.select((user) => user.value?.uid), (
+      previous,
+      next,
+    ) {
+      if (previous != null && next == null) pendingInvite = null;
+    })
     ..listen(appGateProvider, (_, next) {
       // 탈퇴하는 동안에는 가계부에서 모두 나가도 시작 화면(닉네임 화면)으로 옮기지 않는다. 계정이 지워지면 로그인 화면으로 간다.
       final leftAll = next == AppGate.noLedger || next == AppGate.needsNickname;
@@ -287,10 +298,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (!deleting) gate.value = ref.read(appGateProvider);
     });
   ref.onDispose(gate.dispose);
-
-  // 초대 링크로 들어왔을 때 들고 있는 초대 코드. 로그인을 거치는 동안 남아 있다가 입장 화면에서 쓰고 비운다.
-  // 화면이 그리는 상태가 아니라 이동 중에만 쓰는 값이라 공급자로 두지 않는다.
-  String? pendingInvite;
 
   final router = GoRouter(
     initialLocation: Routes.loading,

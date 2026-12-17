@@ -163,7 +163,7 @@ void main() {
       await settle(tester);
       expect(inDialog(findSentence('회원가입을 취소할까요?')), findsOneWidget);
       expect(
-        inDialog(findSentence('방금 만든 계정이 지워지고 로그인 화면으로 돌아가요.')),
+        inDialog(findSentence('지금 로그인한 계정이 지워지고 로그인 화면으로 돌아가요.')),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('nickname-cancel-confirm')));
@@ -328,6 +328,40 @@ void main() {
     expect(settings.renamedMembers.single.name, '구름');
     expect(find.byType(JoinLedgerScreen), findsNothing);
     expect(find.byType(HomeShell), findsOneWidget);
+  });
+
+  testWidgets('초대 링크로 로그인한 뒤 회원가입을 취소하면, 이어서 로그인한 다른 계정은 그 코드로 들어가지 않는다', (
+    tester,
+  ) async {
+    final auth = FakeAuthRepository();
+    final ledgers = FakeLedgerRepository()
+      ..joinable['ABCDEFGH23'] = (
+        ledger: partnerLedger,
+        role: MemberRole.editor,
+      );
+    await pumpApp(tester, auth: auth, ledgers: ledgers);
+
+    await tester.binding.handlePushRoute('/invite/ABCDEFGH23');
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('sign-in-google')));
+    await settle(tester);
+    expect(find.byType(NicknameScreen), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('nickname-back')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('nickname-cancel-confirm')));
+    await settleRoute(tester);
+    expect(find.byType(SignInScreen), findsOneWidget);
+
+    auth.signInAs = const AuthUser(uid: 'other');
+    await tester.tap(find.byKey(const Key('sign-in-google')));
+    await settle(tester);
+    await saveNickname(tester, '바람');
+    await settleRoute(tester);
+
+    expect(ledgers.joins, isEmpty);
+    expect(find.byType(JoinLedgerScreen), findsNothing);
+    expect(find.byType(LedgerStartScreen), findsOneWidget);
   });
 
   testWidgets('표시 이름 변경이 늦게 와도 닉네임 저장 직후 시작한 자동 입장이 정한 이름으로 이름표를 바꾼다', (
