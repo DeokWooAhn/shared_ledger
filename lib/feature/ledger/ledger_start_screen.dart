@@ -5,7 +5,6 @@ import '../../domain/model/invite.dart';
 import '../../domain/model/ledger.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widget/keep_all.dart';
-import '../../core/widget/sign_out.dart';
 import 'ledger_start_notifier.dart';
 
 /// 가계부 이름 검사. 통과하면 null, 아니면 안내 문구.
@@ -48,21 +47,22 @@ void listenLedgerStartFailure(BuildContext context, WidgetRef ref) => ref
 /// '가계부 만들기'와 '초대 코드로 입장' 두 길만 크게 보여 주고, 고르면 각자의 화면에서 입력한다(02a·02b).
 /// 둘 중 하나만 하면 된다. 만든 사람이 관리자가 되고, 초대 코드로 들어온 사람은 초대에 정해진 역할을 받는다.
 /// 가계부에서 나오면 다시 여기로 와서 초대 코드로 다른 가계부에 들어갈 수 있다.
-/// 맨 아래에는 로그아웃과, 가계부가 없어도 탈퇴할 수 있게 계정 화면으로 가는 '탈퇴하기'를 둔다.
+/// 오른쪽 위 톱니바퀴는 가계부 없이 쓸 수 있는 설정(앱 테마, 맨 아래 작은 '계정')을 연다.
+/// 로그아웃·탈퇴는 이탈하는 길이라 이 화면에 드러내지 않고 그 안의 계정 화면에 둔다(2026-12-17, 사용자 결정).
 /// 화면 이동은 router.dart가 정해서 넘겨준다.
 class LedgerStartScreen extends ConsumerWidget {
   const LedgerStartScreen({
     required this.openCreate,
     required this.openJoin,
-    required this.openAccount,
+    required this.openSettings,
     super.key,
   });
 
   final void Function(BuildContext context) openCreate;
   final void Function(BuildContext context) openJoin;
 
-  /// 계정 화면(로그인 방법·로그아웃·탈퇴)을 연다.
-  final void Function(BuildContext context) openAccount;
+  /// 가계부 없이 쓰는 설정 화면(앱 테마·계정)을 연다.
+  final void Function(BuildContext context) openSettings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -85,17 +85,25 @@ class LedgerStartScreen extends ConsumerWidget {
                       spacing: 12,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          padding: const EdgeInsets.fromLTRB(4, 0, 0, 8),
+                          child: Row(
                             spacing: 8,
                             children: [
-                              Semantics(
-                                header: true,
-                                child: Text(
-                                  keepAll('함께 쓸 가계부를 정해요'),
-                                  style: theme.textTheme.headlineSmall,
+                              Expanded(
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    keepAll('함께 쓸 가계부를 정해요'),
+                                    style: theme.textTheme.headlineSmall,
+                                  ),
                                 ),
+                              ),
+                              IconButton(
+                                key: const Key('start-settings'),
+                                tooltip: '설정',
+                                color: theme.colorScheme.onSurfaceVariant,
+                                onPressed: () => openSettings(context),
+                                icon: const Icon(Icons.settings_outlined),
                               ),
                             ],
                           ),
@@ -127,30 +135,6 @@ class LedgerStartScreen extends ConsumerWidget {
                             iconColor: colors.accentText,
                             onTap: () => openJoin(context),
                           ),
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            TextButton(
-                              key: const Key('sign-out'),
-                              style: TextButton.styleFrom(
-                                foregroundColor:
-                                    theme.colorScheme.onSurfaceVariant,
-                              ),
-                              onPressed: () =>
-                                  signOutWithFeedback(context, ref),
-                              child: const Text('로그아웃'),
-                            ),
-                            TextButton(
-                              key: const Key('start-account'),
-                              style: TextButton.styleFrom(
-                                foregroundColor:
-                                    theme.colorScheme.onSurfaceVariant,
-                              ),
-                              onPressed: () => openAccount(context),
-                              child: const Text('탈퇴하기'),
-                            ),
-                          ],
                         ),
                       ],
                     ),

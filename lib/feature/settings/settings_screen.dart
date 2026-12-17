@@ -22,7 +22,7 @@ import 'setting_sheet.dart';
 typedef OpenSettingPage = void Function(BuildContext context);
 
 /// 설정 탭(design/app/07). 내 프로필, 함께 쓰는 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단·가계부 시작일),
-/// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 가계부 나가기, 맨 아래에 계정 화면으로 가는 '계정 · 로그아웃'.
+/// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 가계부 나가기, 맨 아래에 계정 화면으로 가는 작은 '계정'.
 ///
 /// 묶음 제목은 카드 밖에 굵게 두고, 다른 화면으로 가는 줄은 이름 아래에 작은 설명을 단다([SettingLinkRow]).
 /// 가계부 이름은 관리자만, 이름표 이름은 관리자·편집자가 시트에서 바꾼다. 분류와 결제수단은 목록 화면에서 고친다.
@@ -95,11 +95,11 @@ class SettingsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 24),
         // 이 기기에만 적용된다. 가계부 역할과 상관없이 고를 수 있다.
-        const SettingGroup(title: '내 기기 설정', children: [_ThemeModeRow()]),
+        const SettingGroup(title: '내 기기 설정', children: [ThemeModeRow()]),
         const SizedBox(height: 24),
         _LeaveLedgerCard(ledger: ledger, uid: user.uid, members: members),
         const SizedBox(height: 12),
-        _AccountLink(onTap: () => openAccount(context)),
+        AccountLink(onTap: () => openAccount(context)),
       ],
     );
   }
@@ -190,8 +190,8 @@ String themeModeFailureMessage(ThemeModeFailure failure) => switch (failure) {
 /// '앱 테마' 줄. 라이트·다크·시스템 가운데 하나를 바로 고른다. 고르면 앱 전체에 바로 반영되고 이 기기에 저장된다.
 ///
 /// 폭이 좁거나 글자가 커서 세 선택지가 한 줄에 들어가지 않으면 위아래로 놓는다.
-class _ThemeModeRow extends ConsumerWidget {
-  const _ThemeModeRow();
+class ThemeModeRow extends ConsumerWidget {
+  const ThemeModeRow({super.key});
 
   // 고르고 저장한다. 저장하지 못하면 앞의 값으로 돌아가고 스낵바로 알린다.
   // 기다리는 동안 스크롤해 이 줄이 목록에서 버려질 수 있으므로 알림은 미리 잡은 messenger로 띄운다.
@@ -439,10 +439,13 @@ class _LeaveLedgerDialog extends StatelessWidget {
   }
 }
 
-/// 맨 아래의 작은 '계정 · 로그아웃'. 누르면 계정 화면(로그인 방법·로그아웃)으로 간다.
-class _AccountLink extends StatelessWidget {
-  const _AccountLink({required this.onTap});
+/// 설정 맨 아래의 작은 '계정'. 누르면 계정 화면(로그인 방법·로그아웃·탈퇴)으로 간다.
+///
+/// 로그아웃·탈퇴는 이탈하는 길이라 이름에 드러내지 않는다(2026-12-17, 사용자 결정). 가계부 없을 때의 설정 화면도 같이 쓴다.
+class AccountLink extends StatelessWidget {
+  const AccountLink({required this.onTap, super.key});
 
+  /// 계정 화면을 연다.
   final VoidCallback onTap;
 
   @override
@@ -459,7 +462,7 @@ class _AccountLink extends StatelessWidget {
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 4),
         ),
-        child: const Text('계정 · 로그아웃'),
+        child: const Text('계정'),
       ),
     );
   }

@@ -32,6 +32,7 @@ class AppPalette {
     required this.avatar,
     required this.income,
     required this.danger,
+    required this.dangerSoft,
     required this.onDanger,
     required this.track,
     required this.segmentOn,
@@ -65,6 +66,9 @@ class AppPalette {
   final Color avatar;
   final Color income;
   final Color danger;
+
+  /// 위험한 동작 아이콘 칸의 연한 빨강 바탕(가계부 나가기). 그 위 아이콘은 [danger]다.
+  final Color dangerSoft;
 
   /// 디자인에는 오류 색으로 채운 버튼이 없다. [ColorScheme.onError]를 채우려고 둔다.
   final Color onDanger;
@@ -103,6 +107,7 @@ class AppPalette {
     avatar: Color(0xFFE4E8F0),
     income: Color(0xFF3366FF),
     danger: Color(0xFFD93A3F),
+    dangerSoft: Color(0xFFFDECEC),
     onDanger: Color(0xFFFFFFFF),
     track: Color(0xFFE9EDF5),
     segmentOn: Color(0xFFFFFFFF),
@@ -140,6 +145,7 @@ class AppPalette {
     avatar: Color(0xFF2A2F3B),
     income: Color(0xFF7C9BFF),
     danger: Color(0xFFFF6B6B),
+    dangerSoft: Color(0xFF3A1D22),
     onDanger: Color(0xFF121212),
     track: Color(0xFF222632),
     segmentOn: Color(0xFF2E3443),
@@ -384,6 +390,9 @@ ThemeData buildAppTheme([Brightness brightness = Brightness.light]) {
     onTertiary: p.onAccent,
     error: p.danger,
     onError: p.onDanger,
+    // 위험한 동작의 아이콘 칸. 정하지 않으면 Flutter가 error를 그대로 써서 빨간 칸에 빨간 아이콘이 묻혔다(2026-12-17).
+    errorContainer: p.dangerSoft,
+    onErrorContainer: p.danger,
     // 화면 바탕은 bg-app, 카드·시트·입력란은 card.
     surface: p.bgApp,
     onSurface: p.textPrimary,

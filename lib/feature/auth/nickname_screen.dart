@@ -24,12 +24,9 @@ String nicknameFailureMessage(NicknameFailure failure) => switch (failure) {
 ///
 /// 로그인 이름(10자로 자른 것)을 미리 채운다. 정한 이름은 새 가계부나 초대로 들어간 가계부의 내 이름표가 된다.
 /// 저장하면 화면 이동 규칙(router.dart)이 가계부 시작 화면으로 옮긴다.
-/// 닉네임을 정하지 않고도 계정 화면([openAccount])에서 로그아웃하거나 탈퇴할 수 있다.
+/// 로그아웃·탈퇴는 여기 두지 않는다. 이탈하는 길이라 첫 화면에 드러내지 않는다(2026-12-17, 사용자 결정).
 class NicknameScreen extends ConsumerStatefulWidget {
-  const NicknameScreen({required this.openAccount, super.key});
-
-  /// 계정 화면(로그인 방법·로그아웃·탈퇴)을 연다. 뒤로 가면 이 화면으로 돌아온다.
-  final void Function(BuildContext context) openAccount;
+  const NicknameScreen({super.key});
 
   @override
   ConsumerState<NicknameScreen> createState() => _NicknameScreenState();
@@ -110,17 +107,6 @@ class _NicknameScreenState extends ConsumerState<NicknameScreen> {
                   key: const Key('nickname-save'),
                   onPressed: state.saving ? null : _save,
                   child: const Text('저장'),
-                ),
-                const SizedBox(height: 12),
-                Center(
-                  child: TextButton(
-                    key: const Key('nickname-account'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    onPressed: () => widget.openAccount(context),
-                    child: const Text('로그아웃·탈퇴하기'),
-                  ),
                 ),
               ],
             ),

@@ -104,7 +104,7 @@ users/{uid}
   `recursiveDelete`로 하위 문서까지 지운다. 실패하면 다시 시도한다. 달 더하기·이름 바꾸기 같은 다른 고치기에서는 바로 끝난다.
 - **탈퇴**: 계정 화면의 '탈퇴하기'는 한 번 더 로그인한 뒤(Firebase가 최근 로그인을 요구) 내 가계부 모두에서 위처럼 나가고,
   Apple 로그인이면 Apple 토큰을 취소하고 Google이면 연결을 끊은 뒤 Firebase 계정을 지운다(`DeleteAccountUseCase`).
-  함께 쓰던 가계부와 그 안의 내 uid(`createdBy`·`actorUid` 등)·이름표는 상대의 가계부로 남는다. 가계부가 없어도 가계부 시작 화면의 '탈퇴하기'로 계정 화면을 연다.
+  함께 쓰던 가계부와 그 안의 내 uid(`createdBy`·`actorUid` 등)·이름표는 상대의 가계부로 남는다. 가계부가 없어도 가계부 시작 화면의 설정(톱니바퀴) → '계정'으로 계정 화면을 연다.
   탈퇴하는 동안에는 가계부에서 다 나가도 시작 화면으로 옮기지 않는다(`deletingAccountProvider`).
 
 ### `invites/{code}`

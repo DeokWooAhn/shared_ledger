@@ -8,6 +8,7 @@ import 'package:shared_ledger/feature/home/home_shell.dart';
 import 'package:shared_ledger/feature/ledger/ledger_start_screen.dart';
 import 'package:shared_ledger/feature/settings/account_screen.dart';
 import 'package:shared_ledger/feature/settings/settings_screen.dart';
+import 'package:shared_ledger/feature/settings/start_settings_screen.dart';
 
 import '../../../testing/app.dart';
 import '../../../testing/fakes.dart';
@@ -236,14 +237,16 @@ void main() {
       expect(find.byType(AccountScreen), findsOneWidget);
     });
 
-    testWidgets('가계부 없이 시작하면 닉네임 화면의 계정 진입으로 계정 화면을 열어 탈퇴한다', (tester) async {
+    testWidgets('가계부가 없으면 시작 화면의 설정에서 계정 화면을 열어 탈퇴한다', (tester) async {
       final auth = FakeAuthRepository(signedIn: me);
       await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+      await saveNickname(tester);
 
-      await tapVisible(tester, const Key('nickname-account'));
+      await tapVisible(tester, const Key('start-settings'));
       await settleRoute(tester);
+      expect(find.byType(StartSettingsScreen), findsOneWidget);
+      await openAccount(tester);
       expect(find.byType(AccountScreen), findsOneWidget);
-      expect(find.byTooltip('닉네임 설정으로 돌아가기'), findsOneWidget);
       await confirmDeleteAccount(tester);
       await settleRoute(tester);
 

@@ -17,6 +17,7 @@ import 'package:shared_ledger/domain/model/year_month.dart';
 import 'package:shared_ledger/core/widget/tab_page.dart';
 import 'package:shared_ledger/feature/home/home_shell.dart';
 import 'package:shared_ledger/feature/ledger/ledger_start_screen.dart';
+import 'package:shared_ledger/feature/settings/account_screen.dart';
 import 'package:shared_ledger/feature/settings/invite_sheet.dart';
 import 'package:shared_ledger/feature/summary/summary_screen.dart';
 import 'package:shared_ledger/feature/entries/entries_screen.dart';
@@ -31,6 +32,14 @@ const partnerLedger = Ledger(
   name: '바다네 가계부',
   ownerUid: 'partner',
 );
+
+/// 가계부 시작 화면에서 톱니바퀴 → 설정 → '계정'으로 계정 화면을 연다.
+Future<void> openStartAccount(WidgetTester tester) async {
+  await tapVisible(tester, const Key('start-settings'));
+  await settleRoute(tester);
+  await tapVisible(tester, const Key('open-account'));
+  await settleRoute(tester);
+}
 
 void main() {
   group('로그인', () {
@@ -366,11 +375,12 @@ void main() {
       final auth = FakeAuthRepository(signedIn: me)..failNextSignOut = true;
       await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
       await saveNickname(tester);
+      await openStartAccount(tester);
 
       await tapVisible(tester, const Key('sign-out'));
 
       expect(findSentence('로그아웃하지 못했어요.\n잠시 후 다시 시도해 주세요.'), findsOneWidget);
-      expect(find.byType(LedgerStartScreen), findsOneWidget);
+      expect(find.byType(AccountScreen), findsOneWidget);
     });
 
     testWidgets('화면 읽기 도구는 입력란을 이름표와 함께 읽는다', (tester) async {
@@ -407,15 +417,42 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('가계부 시작 화면에서 로그아웃하면 로그인 화면으로 간다', (tester) async {
+    testWidgets('가계부 시작 화면에는 로그아웃·탈퇴가 드러나지 않고, 설정 → 계정에서 로그아웃한다', (
+      tester,
+    ) async {
       final auth = FakeAuthRepository(signedIn: me);
       await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
       await saveNickname(tester);
 
+      // 이탈하는 길이라 시작 화면에 드러내지 않는다(2026-12-17).
+      expect(find.textContaining('로그아웃'), findsNothing);
+      expect(find.textContaining('탈퇴'), findsNothing);
+
+      await openStartAccount(tester);
       await tapVisible(tester, const Key('sign-out'));
 
       expect(auth.signOutCalls, 1);
       expect(find.byKey(const Key('sign-in-google')), findsOneWidget);
+    });
+
+    testWidgets('가계부가 없을 때의 설정은 앱 테마와 계정만 두고, 뒤로 가면 시작 화면이다', (tester) async {
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository(),
+      );
+      await saveNickname(tester);
+
+      await tapVisible(tester, const Key('start-settings'));
+      await settleRoute(tester);
+
+      expect(find.byKey(const Key('theme-mode')), findsOneWidget);
+      expect(find.byKey(const Key('open-account')), findsOneWidget);
+      expect(find.textContaining('로그아웃'), findsNothing);
+
+      await tester.tap(find.byTooltip('가계부 시작으로 돌아가기'));
+      await settleRoute(tester);
+      expect(find.byType(LedgerStartScreen), findsOneWidget);
     });
   });
 
@@ -667,7 +704,7 @@ void main() {
       expect(find.text('보기 전용'), findsOneWidget);
       expect(find.byKey(const Key('create-invite')), findsNothing);
 
-      // 로그아웃은 맨 아래 '계정 · 로그아웃'으로 여는 계정 화면에 있다.
+      // 로그아웃은 맨 아래 작은 '계정'으로 여는 계정 화면에 있다.
       await tapVisible(tester, const Key('open-account'));
       await settleRoute(tester);
       await tapVisible(tester, const Key('sign-out'));

@@ -11,7 +11,6 @@ import 'package:shared_ledger/feature/home/home_shell.dart';
 import 'package:shared_ledger/feature/ledger/create_ledger_screen.dart';
 import 'package:shared_ledger/feature/ledger/join_ledger_screen.dart';
 import 'package:shared_ledger/feature/ledger/ledger_start_screen.dart';
-import 'package:shared_ledger/feature/settings/account_screen.dart';
 
 import '../../../testing/app.dart';
 import '../../../testing/fakes.dart';
@@ -138,39 +137,15 @@ void main() {
     expect(find.byType(NicknameScreen), findsOneWidget);
   });
 
-  testWidgets('닉네임을 정하지 않고 계정 화면을 열었다가 뒤로 가면 시작 화면을 거치지 않고 닉네임 화면으로 돌아온다', (
-    tester,
-  ) async {
+  testWidgets('닉네임 화면에는 로그아웃·탈퇴로 가는 길을 두지 않는다', (tester) async {
     final auth = FakeAuthRepository(signedIn: const AuthUser(uid: 'me'));
     await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
 
-    await tester.tap(find.byKey(const Key('nickname-account')));
-    await settleRoute(tester);
-    expect(find.byType(AccountScreen), findsOneWidget);
-    expect(find.byKey(const Key('delete-account')), findsOneWidget);
-
-    await tester.tap(find.byTooltip('닉네임 설정으로 돌아가기'));
-    // 돌아가는 전환 내내 가계부 시작 화면이 한 번도 그려지지 않는다.
-    for (var i = 0; i < 24; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byType(LedgerStartScreen), findsNothing);
-    }
-    expect(find.byType(AccountScreen), findsNothing);
+    // 이탈하는 길이라 첫 화면에 드러내지 않는다(2026-12-17).
     expect(find.byType(NicknameScreen), findsOneWidget);
-    expect(auth.displayNames, isEmpty);
-  });
-
-  testWidgets('닉네임을 정하지 않고 계정 화면에서 로그아웃하면 로그인 화면으로 간다', (tester) async {
-    final auth = FakeAuthRepository(signedIn: const AuthUser(uid: 'me'));
-    await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
-
-    await tester.tap(find.byKey(const Key('nickname-account')));
-    await settleRoute(tester);
-    await tester.tap(find.byKey(const Key('sign-out')));
-    await settleRoute(tester);
-
-    expect(auth.signOutCalls, 1);
-    expect(find.byKey(const Key('sign-in-google')), findsOneWidget);
+    expect(find.textContaining('로그아웃'), findsNothing);
+    expect(find.textContaining('탈퇴'), findsNothing);
+    expect(find.byKey(const Key('start-settings')), findsNothing);
   });
 
   testWidgets('이미 가계부가 있으면 닉네임 화면 없이 홈으로 간다', (tester) async {
