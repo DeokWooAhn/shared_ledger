@@ -79,6 +79,15 @@ void main() {
           greaterThan(3),
         );
       });
+
+      // 가계부 나가기 아이콘이 빨간 칸에 묻혀 보이지 않았다(2026-12-17). 아이콘은 3:1이면 된다.
+      test('위험한 동작 아이콘은 그 칸 바탕과 3:1 이상 구분된다', () {
+        expect(scheme.errorContainer, isNot(scheme.error));
+        expect(
+          contrast(scheme.onErrorContainer, scheme.errorContainer),
+          greaterThan(3),
+        );
+      });
     });
   }
 }

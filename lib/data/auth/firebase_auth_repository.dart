@@ -21,6 +21,12 @@ class FirebaseAuthRepository implements AuthRepository {
   SignInMethod? _reauthenticatedWith;
   String? _appleAuthorizationCode;
 
+  /// 이번 앱 실행에서 [signInWithGoogle]·[signInWithApple]로 로그인한 방법과, Apple이면 그 로그인에서 받은 인증 코드.
+  /// 다시 로그인 없이 계정을 지울 때([deleteRecentlySignedInAccount]) 쓴다. 탈퇴 전 확인([reauthenticate])의 값과는 따로 둔다.
+  /// 로그아웃하거나 계정을 지우면 잊는다. 앱을 다시 켜 세션만 이어졌으면 null이다.
+  SignInMethod? _signedInWith;
+  String? _signInAppleCode;
+
   // authStateChanges()는 로그인·로그아웃 때만 값을 보낸다. 표시 이름을 바꾼 것까지 받으려고 userChanges()를 쓴다.
   @override
   Stream<AuthUser?> authStateChanges() => _auth.userChanges().map(
@@ -64,6 +70,8 @@ class FirebaseAuthRepository implements AuthRepository {
     await _auth.signInWithCredential(
       GoogleAuthProvider.credential(idToken: idToken),
     );
+    _signedInWith = SignInMethod.google;
+    _signInAppleCode = null;
     return true;
   }
 
@@ -72,13 +80,16 @@ class FirebaseAuthRepository implements AuthRepository {
     final provider = AppleAuthProvider()
       ..addScope('email')
       ..addScope('name');
+    final UserCredential credential;
     try {
-      await _auth.signInWithProvider(provider);
-      return true;
+      credential = await _auth.signInWithProvider(provider);
     } on FirebaseAuthException catch (e) {
       if (e.code == 'canceled') return false;
       rethrow;
     }
+    _signedInWith = SignInMethod.apple;
+    _signInAppleCode = credential.additionalUserInfo?.authorizationCode;
+    return true;
   }
 
   @override
@@ -149,16 +160,70 @@ class FirebaseAuthRepository implements AuthRepository {
         break;
     }
     await user.delete();
+    _forgetSignIn();
+  }
+
+  @override
+  Future<bool> deleteRecentlySignedInAccount() async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('로그인하지 않아 지울 계정이 없다');
+    final method = _signedInWith;
+    // 이번 실행에서 로그인하지 않았으면(세션만 이어짐) 최근 로그인이 아니라서 다시 로그인해야 한다.
+    if (method == null) return false;
+    final appleCode = _signInAppleCode;
+    // Apple인데 토큰을 취소할 인증 코드가 없으면 지우지 않는다. 계정을 지우고 나면 Apple 토큰을 취소할 길이 없다
+    // (App Store 심사 지침). false를 돌려주면 부르는 쪽이 다시 로그인해 새 코드를 받아 [deleteAccount]로 지운다.
+    if (method == SignInMethod.apple && appleCode == null) return false;
+    // 토큰 취소는 지금 로그인한 사용자로 하므로 계정을 지우기 전에 한다(App Store 심사 지침의 Apple 토큰 취소).
+    // Apple 인증 코드와 Firebase의 최근 로그인은 모두 약 5분이다. 지났으면 false를 돌려주고, 부르는 쪽이 다시 로그인해
+    // 새 코드로 다시 취소한다(두 번 취소해도 괜찮다).
+    try {
+      switch (method) {
+        case SignInMethod.apple:
+          if (appleCode != null) {
+            await _auth.revokeTokenWithAuthorizationCode(appleCode);
+          }
+        case SignInMethod.google:
+          await _googleSignIn.disconnect();
+      }
+    } on FirebaseAuthException catch (e) {
+      // 코드가 만료됐거나 오래된 로그인이라 거부됐으면 계정은 그대로 두고 다시 로그인하는 길로 넘긴다.
+      // 그 밖의 실패(연결 등)는 다시 로그인해도 풀리지 않으니 그대로 던져 화면이 알리게 한다.
+      if (_staleSignInCodes.contains(e.code)) return false;
+      rethrow;
+    }
+    try {
+      await user.delete();
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') return false;
+      rethrow;
+    }
+    _forgetSignIn();
+    return true;
+  }
+
+  // 로그아웃하거나 계정을 지우면 이번 실행의 로그인은 더 쓸 수 없다.
+  void _forgetSignIn() {
+    _signedInWith = null;
+    _signInAppleCode = null;
   }
 
   @override
   Future<void> signOut() async {
+    _forgetSignIn();
     if (_googleInitialization != null) {
       await _googleSignIn.signOut();
     }
     await _auth.signOut();
   }
 }
+
+/// 다시 로그인하면 풀리는 토큰 취소 실패 코드. 인증 코드가 만료됐거나 로그인이 오래됐다.
+const _staleSignInCodes = {
+  'invalid-credential',
+  'requires-recent-login',
+  'user-token-expired',
+};
 
 /// Firebase 로그인 제공자 id(`google.com`, `apple.com`)로 로그인 방법을 정한다. 아는 것이 없으면 null.
 SignInMethod? signInMethodOf(List<String> providerIds) {

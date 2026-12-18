@@ -22,10 +22,11 @@ String accountFailureMessage(AccountFailure failure) => switch (failure) {
   AccountFailure.failed => '탈퇴하지 못했어요.\n잠시 후 다시 시도해 주세요.',
 };
 
-/// 계정 화면. 설정 탭 맨 아래의 '계정 · 로그아웃'으로 들어온다(탭 막대는 그대로 보인다).
-/// 가계부가 없으면 가계부 시작 화면의 '탈퇴하기'로 들어온다.
+/// 계정 화면. 설정 탭 맨 아래의 작은 '계정'으로 들어온다(탭 막대는 그대로 보인다).
+/// 가계부가 없으면 가계부 시작 화면의 톱니바퀴 → 설정 → '계정'으로 들어온다.
 ///
-/// 로그인 방법, 로그아웃, 탈퇴하기(design/app/07). 탈퇴는 확인 창에서 한 번 더 묻고, 한 번 더 로그인한 뒤 내 가계부에서 모두 나가
+/// 카드에는 로그인 방법과 로그아웃을 두고, 탈퇴하기는 카드 밖 맨 아래에 작은 회색 글씨로 둔다
+/// (이탈하는 길이라 드러내지 않는다, 2026-12-17 사용자 결정). 탈퇴는 확인 창에서 한 번 더 묻고, 한 번 더 로그인한 뒤 내 가계부에서 모두 나가
 /// 계정을 지운다(`AccountNotifier`). 지우면 로그인 화면으로 간다.
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({this.backTooltip = '설정으로 돌아가기', super.key});
@@ -57,7 +58,8 @@ class AccountScreen extends ConsumerWidget {
     final deleting = ref.watch(
       accountNotifierProvider.select((s) => s.deleting),
     );
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     ref.listen(accountNotifierProvider.select((s) => s.failure), (_, failure) {
       if (failure == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -86,18 +88,26 @@ class AccountScreen extends ConsumerWidget {
               title: '로그아웃',
               onTap: deleting ? null : () => signOutWithFeedback(context, ref),
             ),
-            SettingRow(
-              key: const Key('delete-account'),
-              leading: const SettingIconTile(
-                Icons.person_remove_outlined,
-                danger: true,
-              ),
-              title: '탈퇴하기',
-              titleColor: scheme.error,
-              trailing: deleting ? const _Progress() : null,
-              onTap: deleting ? null : () => _confirmDelete(context, ref),
-            ),
           ],
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            key: const Key('delete-account'),
+            onPressed: deleting ? null : () => _confirmDelete(context, ref),
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onSurfaceVariant,
+              textStyle: theme.textTheme.labelMedium,
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [const Text('탈퇴하기'), if (deleting) const _Progress()],
+            ),
+          ),
         ),
       ],
     );

@@ -191,24 +191,18 @@ void main() {
       expect(redirectFor(AppGate.needsNickname, Routes.nickname), isNull);
     });
 
-    test('닉네임을 정하기 전에도 닉네임 화면 위의 계정 화면에 머물 수 있다', () {
-      expect(
-        redirectFor(AppGate.needsNickname, Routes.nicknameAccount),
-        isNull,
-      );
-      // 가계부 시작의 계정 화면으로는 가지 않는다. 뒤로 갈 때 시작 화면이 보이면 안 된다.
+    test('가계부가 없으면 시작 화면 위의 설정·계정 화면에 머물 수 있다', () {
+      expect(redirectFor(AppGate.noLedger, Routes.startSettings), isNull);
+      expect(redirectFor(AppGate.noLedger, Routes.startAccount), isNull);
+      // 닉네임을 정하기 전에는 가지 않는다. 닉네임 화면에는 로그아웃·탈퇴 진입을 두지 않는다(2026-12-17).
       expect(
         redirectFor(AppGate.needsNickname, Routes.startAccount),
         Routes.nickname,
       );
-      // 다른 단계가 되면 닉네임 쪽 계정 화면에서도 그 단계의 화면으로 옮긴다.
+      // 가계부가 생기거나 로그아웃하면 그 단계의 화면으로 옮긴다.
+      expect(redirectFor(AppGate.ready, Routes.startAccount), Routes.home);
       expect(
-        redirectFor(AppGate.noLedger, Routes.nicknameAccount),
-        Routes.start,
-      );
-      expect(redirectFor(AppGate.ready, Routes.nicknameAccount), Routes.home);
-      expect(
-        redirectFor(AppGate.signedOut, Routes.nicknameAccount),
+        redirectFor(AppGate.signedOut, Routes.startAccount),
         Routes.signIn,
       );
     });

@@ -76,6 +76,11 @@ class FakeAuthRepository implements AuthRepository {
   Future<void>? holdDelete;
   bool _reauthenticated = false;
 
+  /// true면 다시 로그인 없이 지우기([deleteRecentlySignedInAccount])가 계정을 그대로 두고 false다.
+  /// 앱을 다시 켜 세션만 이어졌거나 로그인이 오래된 경우를 흉내 낸다. 스위치가 아니라 상태라 저절로 꺼지지 않는다.
+  bool needsReauthToDelete = false;
+  int recentDeleteCalls = 0;
+
   /// 바꾼 표시 이름 기록(앞뒤 공백을 뺀 것).
   final displayNames = <String>[];
 
@@ -177,6 +182,22 @@ class FakeAuthRepository implements AuthRepository {
       throw FakeFailure('delete failed');
     }
     _set(null);
+  }
+
+  /// 실제처럼 로그인하지 않았으면 [StateError]다. [needsReauthToDelete]면 아무것도 하지 않고 false,
+  /// 아니면 [deleteAccount]처럼 [holdDelete]를 기다리고 [failNextDelete]면 실패하며, 지우면 로그아웃 상태가 된다.
+  @override
+  Future<bool> deleteRecentlySignedInAccount() async {
+    recentDeleteCalls++;
+    if (_user == null) throw StateError('로그인하지 않아 지울 계정이 없다');
+    if (needsReauthToDelete) return false;
+    await holdDelete;
+    if (failNextDelete) {
+      failNextDelete = false;
+      throw FakeFailure('delete failed');
+    }
+    _set(null);
+    return true;
   }
 
   void _set(AuthUser? user) {

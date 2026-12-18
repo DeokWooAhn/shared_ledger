@@ -339,7 +339,7 @@ class SettingIconTile extends StatelessWidget {
       child: Icon(
         icon,
         size: 20,
-        color: danger ? scheme.error : scheme.onSurfaceVariant,
+        color: danger ? scheme.onErrorContainer : scheme.onSurfaceVariant,
       ),
     );
   }
