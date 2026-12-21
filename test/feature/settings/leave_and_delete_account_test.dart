@@ -62,9 +62,16 @@ bool canConfirm(WidgetTester tester) => tester
     .widget<FilledButton>(find.byKey(const Key('delete-account-confirm')))
     .enabled;
 
+/// 회원 탈퇴 페이지의 펼침 목록에서 사유를 고른다.
+Future<void> chooseReason(WidgetTester tester, DeletionReason reason) async {
+  await tapVisible(tester, const Key('delete-reason'));
+  await tester.tap(find.byKey(Key('delete-reason-${reason.name}')));
+  await settle(tester);
+}
+
 /// 회원 탈퇴 페이지에서 사유(자주 쓰지 않아요)를 고르고 동의한 뒤 탈퇴하기를 누른다.
 Future<void> confirmDeleteAccount(WidgetTester tester) async {
-  await tapVisible(tester, const Key('delete-reason-rarelyUsed'));
+  await chooseReason(tester, DeletionReason.rarelyUsed);
   await tapVisible(tester, const Key('delete-agree'));
   await tapVisible(tester, const Key('delete-account-confirm'));
 }
@@ -182,7 +189,7 @@ void main() {
         await scrollTo(tester, const Key('delete-account-confirm'));
         expect(canConfirm(tester), isFalse);
 
-        await tapVisible(tester, const Key('delete-reason-other'));
+        await chooseReason(tester, DeletionReason.other);
         expect(find.byKey(const Key('delete-reason-detail')), findsOneWidget);
         await tapVisible(tester, const Key('delete-agree'));
         // 기타는 이유를 적어야 누를 수 있다.
@@ -224,10 +231,10 @@ void main() {
       );
       await openDeleteAccount(tester);
 
-      await tapVisible(tester, const Key('delete-reason-other'));
+      await chooseReason(tester, DeletionReason.other);
       await enterVisible(tester, const Key('delete-reason-detail'), '가상의 이유');
       await settle(tester);
-      await tapVisible(tester, const Key('delete-reason-switchedApp'));
+      await chooseReason(tester, DeletionReason.switchedApp);
       expect(find.byKey(const Key('delete-reason-detail')), findsNothing);
       await tapVisible(tester, const Key('delete-agree'));
       await tapVisible(tester, const Key('delete-account-confirm'));
@@ -241,12 +248,12 @@ void main() {
     testWidgets('기타 이유를 적다가 입력란 밖을 누르면 키보드를 내린다', (tester) async {
       await pumpSettings(tester, FakeLedgerRepository([shared]));
       await openDeleteAccount(tester);
-      await tapVisible(tester, const Key('delete-reason-other'));
+      await chooseReason(tester, DeletionReason.other);
       await enterVisible(tester, const Key('delete-reason-detail'), '가상의 이유');
       await settle(tester);
       expect(tester.testTextInput.isVisible, isTrue);
 
-      await tester.tap(findSentence('탈퇴하기를 누르면 확인을 위해 한 번 더 로그인해요.'));
+      await tester.tap(find.text('탈퇴 사유'));
       await settle(tester);
 
       expect(tester.testTextInput.isVisible, isFalse);
@@ -257,7 +264,7 @@ void main() {
     ) async {
       await pumpSettings(tester, FakeLedgerRepository([shared]));
       await openDeleteAccount(tester);
-      await tapVisible(tester, const Key('delete-reason-other'));
+      await chooseReason(tester, DeletionReason.other);
       await tapVisible(tester, const Key('delete-agree'));
 
       // 이모지는 한 개가 두 자다(UTF-16). 250개는 딱 500자다.
