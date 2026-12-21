@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
+import 'package:shared_ledger/domain/model/deletion_feedback.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/feature/home/home_shell.dart';
 import 'package:shared_ledger/feature/ledger/ledger_start_screen.dart';
-import 'package:shared_ledger/feature/settings/account_screen.dart';
+import 'package:shared_ledger/feature/settings/delete_account_screen.dart';
 import 'package:shared_ledger/feature/settings/settings_screen.dart';
 import 'package:shared_ledger/feature/settings/start_settings_screen.dart';
 
@@ -34,11 +37,13 @@ Future<void> pumpSettings(
   WidgetTester tester,
   FakeLedgerRepository ledgers, {
   FakeAuthRepository? auth,
+  FakeDeletionFeedbackRepository? deletionFeedback,
 }) async {
   await pumpApp(
     tester,
     auth: auth ?? FakeAuthRepository(signedIn: me),
     ledgers: ledgers,
+    deletionFeedback: deletionFeedback,
   );
   await openTab(tester, HomeTab.settings);
 }
@@ -46,17 +51,22 @@ Future<void> pumpSettings(
 Finder inDialog(Finder finder) =>
     find.descendant(of: find.byType(AlertDialog), matching: finder);
 
-Future<void> openAccount(WidgetTester tester) async {
-  await tapVisible(tester, const Key('open-account'));
+/// 설정의 '계정' 묶음에서 회원 탈퇴 페이지를 연다.
+Future<void> openDeleteAccount(WidgetTester tester) async {
+  await tapVisible(tester, const Key('open-delete-account'));
   await settleRoute(tester);
 }
 
-/// 계정 화면에서 탈퇴하기를 누르고 확인 창에서 탈퇴한다.
+/// 탈퇴하기 단추를 누를 수 있는지.
+bool canConfirm(WidgetTester tester) => tester
+    .widget<FilledButton>(find.byKey(const Key('delete-account-confirm')))
+    .enabled;
+
+/// 회원 탈퇴 페이지에서 사유(자주 쓰지 않아요)를 고르고 동의한 뒤 탈퇴하기를 누른다.
 Future<void> confirmDeleteAccount(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('delete-account')));
-  await settle(tester);
-  await tester.tap(find.byKey(const Key('delete-account-confirm')));
-  await settle(tester);
+  await tapVisible(tester, const Key('delete-reason-rarelyUsed'));
+  await tapVisible(tester, const Key('delete-agree'));
+  await tapVisible(tester, const Key('delete-account-confirm'));
 }
 
 void main() {
@@ -152,53 +162,161 @@ void main() {
   });
 
   group('탈퇴', () {
-    testWidgets('계정 화면에서 탈퇴하면 다시 로그인한 뒤 가계부에서 나가고 로그인 화면으로 간다', (tester) async {
-      final auth = FakeAuthRepository(signedIn: me);
-      final ledgers = FakeLedgerRepository([shared]);
-      await pumpSettings(tester, ledgers, auth: auth);
-      await openAccount(tester);
+    testWidgets(
+      '회원 탈퇴 페이지에서 사유를 고르고(기타면 적고) 동의해야 탈퇴할 수 있고, 탈퇴하면 사유를 남기고 로그인 화면으로 간다',
+      (tester) async {
+        final auth = FakeAuthRepository(signedIn: me);
+        final ledgers = FakeLedgerRepository([shared]);
+        final feedback = FakeDeletionFeedbackRepository();
+        await pumpSettings(
+          tester,
+          ledgers,
+          auth: auth,
+          deletionFeedback: feedback,
+        );
+        await openDeleteAccount(tester);
 
-      await tester.tap(find.byKey(const Key('delete-account')));
+        expect(find.byType(DeleteAccountScreen), findsOneWidget);
+        expect(findSentence('혼자 쓰는 가계부는 모든 내역과 함께 지워져요.'), findsOneWidget);
+        // 확인 창은 더 띄우지 않으니 사유와 동의 전에는 누를 수 없다.
+        await scrollTo(tester, const Key('delete-account-confirm'));
+        expect(canConfirm(tester), isFalse);
+
+        await tapVisible(tester, const Key('delete-reason-other'));
+        expect(find.byKey(const Key('delete-reason-detail')), findsOneWidget);
+        await tapVisible(tester, const Key('delete-agree'));
+        // 기타는 이유를 적어야 누를 수 있다.
+        expect(canConfirm(tester), isFalse);
+        await enterVisible(
+          tester,
+          const Key('delete-reason-detail'),
+          ' 가상의 이유 ',
+        );
+        await settle(tester);
+        expect(canConfirm(tester), isTrue);
+        // 동의를 끄면 다시 누를 수 없다.
+        await tapVisible(tester, const Key('delete-agree'));
+        expect(canConfirm(tester), isFalse);
+        await tapVisible(tester, const Key('delete-agree'));
+
+        await tapVisible(tester, const Key('delete-account-confirm'));
+        await settleRoute(tester);
+
+        expect((auth.reauthCalls, auth.deleteCalls), (1, 1));
+        expect(ledgers.leaves, [(ledgerId: 'l1', uid: 'me')]);
+        expect(feedback.saved, [
+          const DeletionFeedback(
+            reason: DeletionReason.other,
+            detail: '가상의 이유',
+          ),
+        ]);
+        expect(find.byKey(const Key('sign-in-google')), findsOneWidget);
+        expect(findSentence('탈퇴했어요.\n그동안 고마웠어요.'), findsOneWidget);
+      },
+    );
+
+    testWidgets('기타가 아닌 사유로 바꾸면 적었던 글은 남기지 않는다', (tester) async {
+      final feedback = FakeDeletionFeedbackRepository();
+      await pumpSettings(
+        tester,
+        FakeLedgerRepository([shared]),
+        deletionFeedback: feedback,
+      );
+      await openDeleteAccount(tester);
+
+      await tapVisible(tester, const Key('delete-reason-other'));
+      await enterVisible(tester, const Key('delete-reason-detail'), '가상의 이유');
       await settle(tester);
-      expect(inDialog(find.text('탈퇴할까요?')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('delete-account-confirm')));
+      await tapVisible(tester, const Key('delete-reason-switchedApp'));
+      expect(find.byKey(const Key('delete-reason-detail')), findsNothing);
+      await tapVisible(tester, const Key('delete-agree'));
+      await tapVisible(tester, const Key('delete-account-confirm'));
       await settleRoute(tester);
 
-      expect((auth.reauthCalls, auth.deleteCalls), (1, 1));
-      expect(ledgers.leaves, [(ledgerId: 'l1', uid: 'me')]);
-      expect(find.byKey(const Key('sign-in-google')), findsOneWidget);
-      expect(findSentence('탈퇴했어요.\n그동안 고마웠어요.'), findsOneWidget);
+      expect(feedback.saved, [
+        const DeletionFeedback(reason: DeletionReason.switchedApp),
+      ]);
+    });
+
+    testWidgets('기타 이유의 글자 수는 보안 규칙과 같은 단위로 세어 보여 주고, 넘으면 탈퇴하기를 끈다', (
+      tester,
+    ) async {
+      await pumpSettings(tester, FakeLedgerRepository([shared]));
+      await openDeleteAccount(tester);
+      await tapVisible(tester, const Key('delete-reason-other'));
+      await tapVisible(tester, const Key('delete-agree'));
+
+      // 이모지는 한 개가 두 자다(UTF-16). 250개는 딱 500자다.
+      await enterVisible(tester, const Key('delete-reason-detail'), '😀' * 250);
+      await settle(tester);
+      expect(find.text('500/500'), findsOneWidget);
+      expect(findSentence('500자까지 적을 수 있어요.'), findsNothing);
+      expect(canConfirm(tester), isTrue);
+
+      // 입력란이 자르지 않고, 넘친 것을 알리고 누를 수 없게 한다.
+      await enterVisible(tester, const Key('delete-reason-detail'), '😀' * 251);
+      await settle(tester);
+      expect(find.text('502/500'), findsOneWidget);
+      expect(findSentence('500자까지 적을 수 있어요.'), findsOneWidget);
+      expect(canConfirm(tester), isFalse);
     });
 
     testWidgets('탈퇴하는 동안에는 가계부에서 다 나가도 시작 화면으로 옮기지 않는다', (tester) async {
       final hold = Completer<void>();
       final auth = FakeAuthRepository(signedIn: me)..holdDelete = hold.future;
       await pumpSettings(tester, FakeLedgerRepository([solo]), auth: auth);
-      await openAccount(tester);
+      await openDeleteAccount(tester);
 
       await confirmDeleteAccount(tester);
       await settleRoute(tester);
 
       // 가계부에서는 나갔고 계정을 지우는 중이다.
       expect(find.byType(LedgerStartScreen), findsNothing);
-      expect(find.byType(AccountScreen), findsOneWidget);
+      expect(find.byType(DeleteAccountScreen), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byKey(const Key('delete-account')),
+          of: find.byKey(const Key('delete-account-confirm')),
           matching: find.byType(CircularProgressIndicator),
         ),
         findsOneWidget,
       );
+      // 지우는 동안에는 뒤로 가지 않는다. 머리말은 목록 맨 위라 거기까지 올라가서 누른다.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('sub-page-back')),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('sub-page-back')));
+      await settleRoute(tester);
+      expect(find.byType(DeleteAccountScreen), findsOneWidget);
 
       hold.complete();
       await settleRoute(tester);
       expect(find.byKey(const Key('sign-in-google')), findsOneWidget);
     });
 
+    testWidgets('탈퇴하는 동안 설정 첫 화면에 돌아와도 로그아웃·회원 탈퇴를 누를 수 없다', (tester) async {
+      // 다시 로그인 중처럼 아직 가계부가 남아 있는데 탈퇴 중인 때를, 탈퇴 중 표시를 직접 켜서 만든다.
+      final auth = FakeAuthRepository(signedIn: me);
+      await pumpSettings(tester, FakeLedgerRepository([shared]), auth: auth);
+      ProviderScope.containerOf(
+        tester.element(find.byType(SettingsScreen)),
+      ).read(deletingAccountProvider.notifier).start();
+      await settle(tester);
+
+      await tapVisible(tester, const Key('sign-out'));
+      expect(auth.signOutCalls, 0);
+      await tapVisible(tester, const Key('open-delete-account'));
+      await settleRoute(tester);
+      expect(find.byType(DeleteAccountScreen), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+    });
+
     testWidgets('가계부에서 나간 뒤 계정을 지우지 못하면 알리고 시작 화면으로 간다', (tester) async {
       final auth = FakeAuthRepository(signedIn: me)..failNextDelete = true;
       await pumpSettings(tester, FakeLedgerRepository([solo]), auth: auth);
-      await openAccount(tester);
+      await openDeleteAccount(tester);
 
       await confirmDeleteAccount(tester);
       await settleRoute(tester);
@@ -207,26 +325,35 @@ void main() {
       expect(find.byType(LedgerStartScreen), findsOneWidget);
     });
 
-    testWidgets('다시 로그인을 취소하면 계정 화면에 그대로 있다', (tester) async {
+    testWidgets('다시 로그인을 취소하면 회원 탈퇴 페이지에 그대로 있다', (tester) async {
       final auth = FakeAuthRepository(signedIn: me)..cancelNextReauth = true;
       final ledgers = FakeLedgerRepository([shared]);
-      await pumpSettings(tester, ledgers, auth: auth);
-      await openAccount(tester);
+      final feedback = FakeDeletionFeedbackRepository();
+      await pumpSettings(
+        tester,
+        ledgers,
+        auth: auth,
+        deletionFeedback: feedback,
+      );
+      await openDeleteAccount(tester);
 
       await confirmDeleteAccount(tester);
       await settleRoute(tester);
 
       expect(ledgers.leaves, isEmpty);
       expect(auth.deleteCalls, 0);
-      expect(find.byType(AccountScreen), findsOneWidget);
+      expect(feedback.saved, isEmpty);
+      expect(find.byType(DeleteAccountScreen), findsOneWidget);
       expect(find.byKey(const Key('account-failure')), findsNothing);
+      // 고른 것은 그대로라 바로 다시 누를 수 있다.
+      expect(canConfirm(tester), isTrue);
     });
 
-    testWidgets('다른 계정으로 다시 로그인하면 알리고 계정 화면에 남는다', (tester) async {
+    testWidgets('다른 계정으로 다시 로그인하면 알리고 회원 탈퇴 페이지에 남는다', (tester) async {
       final auth = FakeAuthRepository(signedIn: me)
         ..wrongAccountOnReauth = true;
       await pumpSettings(tester, FakeLedgerRepository([shared]), auth: auth);
-      await openAccount(tester);
+      await openDeleteAccount(tester);
 
       await confirmDeleteAccount(tester);
 
@@ -234,23 +361,32 @@ void main() {
         findSentence('지금 계정과 다른 계정으로 로그인했어요.\n탈퇴할 계정으로 다시 시도해 주세요.'),
         findsOneWidget,
       );
-      expect(find.byType(AccountScreen), findsOneWidget);
+      expect(find.byType(DeleteAccountScreen), findsOneWidget);
     });
 
-    testWidgets('가계부가 없으면 시작 화면의 설정에서 계정 화면을 열어 탈퇴한다', (tester) async {
+    testWidgets('가계부가 없으면 시작 화면의 설정에서 회원 탈퇴 페이지를 열어 탈퇴한다', (tester) async {
       final auth = FakeAuthRepository(signedIn: me);
-      await pumpApp(tester, auth: auth, ledgers: FakeLedgerRepository());
+      final feedback = FakeDeletionFeedbackRepository();
+      await pumpApp(
+        tester,
+        auth: auth,
+        ledgers: FakeLedgerRepository(),
+        deletionFeedback: feedback,
+      );
       await saveNickname(tester);
 
       await tapVisible(tester, const Key('start-settings'));
       await settleRoute(tester);
       expect(find.byType(StartSettingsScreen), findsOneWidget);
-      await openAccount(tester);
-      expect(find.byType(AccountScreen), findsOneWidget);
+      await openDeleteAccount(tester);
+      expect(find.byType(DeleteAccountScreen), findsOneWidget);
       await confirmDeleteAccount(tester);
       await settleRoute(tester);
 
       expect(auth.deleteCalls, 1);
+      expect(feedback.saved, [
+        const DeletionFeedback(reason: DeletionReason.rarelyUsed),
+      ]);
       expect(find.byKey(const Key('sign-in-google')), findsOneWidget);
     });
   });

@@ -6,13 +6,13 @@ import 'settings_screen.dart';
 
 /// 가계부가 없을 때의 설정 화면. 가계부 시작 화면 오른쪽 위 톱니바퀴로 들어온다.
 ///
-/// 가계부 없이 쓸 수 있는 것만 둔다: 내 기기 설정(앱 테마)과 맨 아래 작은 '계정'.
-/// 로그아웃·탈퇴는 그 계정 화면에 있다. 가계부가 없어도 탈퇴할 길은 남겨야 한다(앱 안 탈퇴, 2026-12-17).
+/// 가계부 없이 쓸 수 있는 것만 둔다: 내 기기 설정(앱 테마)과 그 아래 '계정' 묶음(로그아웃·회원 탈퇴, 2026-12-21).
+/// 가계부가 없어도 탈퇴할 길은 남겨야 한다(앱 안 탈퇴, 2026-12-17).
 class StartSettingsScreen extends StatelessWidget {
-  const StartSettingsScreen({required this.openAccount, super.key});
+  const StartSettingsScreen({required this.openDeleteAccount, super.key});
 
-  /// 계정 화면(로그인 방법·로그아웃·탈퇴)을 연다.
-  final OpenSettingPage openAccount;
+  /// 회원 탈퇴 페이지를 연다.
+  final OpenSettingPage openDeleteAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -21,8 +21,8 @@ class StartSettingsScreen extends StatelessWidget {
       children: [
         // 이 기기에만 적용된다.
         const SettingGroup(title: '내 기기 설정', children: [ThemeModeRow()]),
-        const SizedBox(height: 12),
-        AccountLink(onTap: () => openAccount(context)),
+        const SizedBox(height: 24),
+        AccountSection(openDeleteAccount: () => openDeleteAccount(context)),
       ],
     );
   }

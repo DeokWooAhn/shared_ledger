@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../core/widget/back_circle_button.dart';
 import '../../core/widget/keep_all.dart';
-import '../../core/widget/tab_page.dart';
 
 // 설정 탭과 분류·결제수단 목록 화면이 같이 쓰는 카드·줄. 디자인은 design/app/07.
 
-/// 설정 탭에서 들어가는 목록 화면의 머리말. 뒤로 가기 단추 아래에 제목과 설명을 둔다.
+/// 설정 탭에서 들어가는 화면의 머리말. 뒤로 가기 단추 오른쪽에 제목을 한 줄로 두고, 설명은 그 아래에 둔다.
+///
+/// 뒤로 단추 아래에 큰 제목을 두면 위 빈 공간이 커 보여 한 줄로 합쳤다(2026-12-21 사용자 결정).
+/// 제목이 길거나 글자가 크면 줄을 바꾼다.
 class SubPageTitle extends StatelessWidget {
   const SubPageTitle(
     this.title, {
@@ -18,22 +20,47 @@ class SubPageTitle extends StatelessWidget {
   final String title;
   final String? description;
 
-  /// 뒤로 단추의 설명. 설정 탭 밖(가계부 시작의 계정 화면)에서 열면 바꾼다.
+  /// 뒤로 단추의 설명. 설정 탭 밖(가계부 시작의 설정 화면)에서 열면 바꾼다.
   final String backTooltip;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final description = this.description;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: BackCircleButton(
-            key: const Key('sub-page-back'),
-            tooltip: backTooltip,
+          child: Row(
+            spacing: 8,
+            children: [
+              BackCircleButton(
+                key: const Key('sub-page-back'),
+                tooltip: backTooltip,
+              ),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    key: const Key('sub-page-title'),
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        TabTitle(title, description: description),
+        if (description != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            keepAll(description),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -164,7 +191,9 @@ class SettingLinkRow extends StatelessWidget {
 
   /// 이름 아래 작게 보일 설명. 예: '4개', '현금·계좌이체 · 공용 카드'
   final String? subtitle;
-  final VoidCallback onTap;
+
+  /// null이면 누를 수 없다(탈퇴하는 동안의 회원 탈퇴 줄).
+  final VoidCallback? onTap;
 
   /// 실제 기기의 접근성 계층에서 이동 단추를 찾을 식별자.
   final String? identifier;
@@ -174,11 +203,12 @@ class SettingLinkRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final subtitle = this.subtitle;
-    // 화면 읽기 도구가 이름과 설명을 한 줄의 버튼으로 읽게 한다.
+    // 화면 읽기 도구가 이름과 설명을 한 줄의 버튼으로 읽게 한다. 누를 수 없으면 꺼진 단추로 읽는다.
     return MergeSemantics(
       child: Semantics(
         identifier: identifier,
         button: true,
+        enabled: onTap == null ? false : null,
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(

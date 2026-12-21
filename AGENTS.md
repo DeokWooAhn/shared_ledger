@@ -101,7 +101,7 @@ lib/
     activity/             변경 기록 한 줄 요약 규칙
     format/               원 표기(won)
   data/<영역>/           domain의 저장소를 Firebase로 구현한다. Firestore 구현 + 문서 ↔ 모델 변환 함수
-                        영역: auth, ledger, settings, entries, templates, installments, activity, holidays, push
+                        영역: auth, ledger, settings, entries, templates, installments, activity, holidays, push, feedback
                         기기 저장(app_preferences)만 shared_preferences로 구현한다(앱 테마)
   core/                 여러 기능이 같이 쓰는 것. domain만 본다
     providers/            공급자: repositories.dart(저장소 자리), usecases.dart(UseCase 홀더), clock.dart(지금 시각),

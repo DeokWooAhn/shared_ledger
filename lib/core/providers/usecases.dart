@@ -25,6 +25,7 @@ final authUseCasesProvider = Provider<AuthUseCases>(
     ref.watch(authRepositoryProvider),
     ref.watch(ledgerRepositoryProvider),
     ref.watch(pushRepositoryProvider),
+    ref.watch(deletionFeedbackRepositoryProvider),
   ),
 );
 

@@ -1,4 +1,5 @@
 import '../../repository/auth_repository.dart';
+import '../../repository/deletion_feedback_repository.dart';
 import '../../repository/ledger_repository.dart';
 import '../../repository/push_repository.dart';
 import 'cancel_sign_up_use_case.dart';
@@ -10,18 +11,24 @@ import 'update_display_name_use_case.dart';
 import 'watch_auth_user_use_case.dart';
 
 /// 로그인·로그아웃·탈퇴·닉네임·회원가입 취소 UseCase 묶음. 로그인 상태 공급자, 로그인 화면,
-/// 닉네임 화면(닉네임 저장·회원가입 취소), 로그아웃 도우미, 계정 화면이 읽는다.
+/// 닉네임 화면(닉네임 저장·회원가입 취소), 로그아웃 도우미, 회원 탈퇴 화면이 읽는다.
 class AuthUseCases {
   AuthUseCases(
     AuthRepository auth,
     LedgerRepository ledgers,
     PushRepository push,
+    DeletionFeedbackRepository deletionFeedback,
   ) : watchAuthUser = WatchAuthUserUseCase(auth),
       signInWithGoogle = SignInWithGoogleUseCase(auth),
       signInWithApple = SignInWithAppleUseCase(auth),
       updateDisplayName = UpdateDisplayNameUseCase(auth),
       signOut = SignOutUseCase(auth, push),
-      deleteAccount = DeleteAccountUseCase(auth, ledgers, push),
+      deleteAccount = DeleteAccountUseCase(
+        auth,
+        ledgers,
+        push,
+        deletionFeedback,
+      ),
       cancelSignUp = CancelSignUpUseCase(auth, push);
 
   final WatchAuthUserUseCase watchAuthUser;

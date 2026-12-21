@@ -34,6 +34,7 @@ ledgers/{ledgerId}
 invites/{code}
 holidays/{yyyy}
 users/{uid}
+deletionFeedback/{id}
 ```
 
 ### `ledgers/{ledgerId}`
@@ -500,6 +501,22 @@ users/{uid}
 - FCM이 등록되지 않은 토큰이라고 하면 함수가 관리자 권한으로 지운다. 로그아웃하면 앱이 기기 토큰을 없애므로(FCM `deleteToken`)
   그 기기의 옛 토큰도 다음에 보낼 때 지워진다. 탈퇴하면 계정을 지우기 전에 앱이 이 문서를 지운다.
 - 앱을 보고 있을 때는 알림이 화면에 뜨지 않는다(Android·iOS 기본값). 초대 시트를 띄워 둔 채 상대가 들어오면 시트가 닫히며 알린다.
+
+### `deletionFeedback/{id}`: 탈퇴 사유 (2026-12-21)
+
+회원 탈퇴 페이지에서 고른 이유를 모은다. 탈퇴할 때 앱이 자동 id로 문서 하나를 만든다(`FirestoreDeletionFeedbackRepository`).
+
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| `reason` | string | `rarelyUsed`(자주 쓰지 않아요), `partnerStopped`(함께 쓰던 사람이 쓰지 않아요), `hardToUse`(쓰기 불편해요), `missingFeature`(필요한 기능이 없어요), `switchedApp`(다른 가계부로 옮겨요), `tooManyErrors`(오류가 잦아요), `other`(기타). 앱의 `DeletionReason` 이름과 같다 |
+| `detail` | string (1~500자) | `other`일 때만 있다. 직접 적은 이유(앞뒤 공백을 뺀 것) |
+| `createdAt` | timestamp | 서버 시간 |
+
+- **uid·이메일·이름을 넣지 않는다.** 누가 남겼는지 알 수 없게 익명으로 모은다. 탈퇴하면 계정이 지워지므로 이어 볼 사람도 없고,
+  이유만 알면 되기 때문이다. 규칙은 위 세 필드만 받는다(`hasOnly`).
+- 쓰기: 로그인한 사람이 만들기만 한다. 앱에서는 읽기·목록·고치기·지우기를 모두 막고, 읽기는 Firebase 콘솔에서 한다.
+- 탈퇴 순서에서 토큰 정리 뒤, 계정을 지우기 바로 전에 쓴다(`DeleteAccountUseCase`). 앞 단계가 실패해 다시 시도할 때 두 번 쌓이지 않게 하고,
+  계정을 지우면 쓸 권한(`signedIn()`)도 없어지기 때문이다. 남기지 못해도(연결 문제·10초 초과) 탈퇴는 이어 간다.
 
 ## 비용 메모
 
