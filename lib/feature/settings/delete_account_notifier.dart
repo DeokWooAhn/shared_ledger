@@ -6,6 +6,7 @@ import '../../core/providers/usecases.dart';
 import '../../domain/model/deletion_feedback.dart';
 import '../../domain/repository/auth_repository.dart';
 import '../../domain/repository/settings_repository.dart';
+import '../../domain/usecase/auth/delete_account_use_case.dart';
 
 /// 탈퇴하지 못한 이유. 스낵바로 한 번 알린다.
 enum DeleteAccountFailure {
@@ -130,7 +131,7 @@ class DeleteAccountNotifier extends Notifier<DeleteAccountState> {
     // 지우면 이 Notifier가 먼저 해제될 수 있어서 미리 잡아 둔다(로그인한 사람이 바뀌면 저절로 꺼진다).
     final deletingAccount = ref.read(deletingAccountProvider.notifier)..start();
     try {
-      final deleted = await ref
+      final result = await ref
           .read(authUseCasesProvider)
           .deleteAccount(
             uid: uid,
@@ -138,7 +139,11 @@ class DeleteAccountNotifier extends Notifier<DeleteAccountState> {
             feedback: feedback,
           );
       if (ref.mounted) state = state._copyWith(deleting: false);
-      return deleted;
+      // 사유 문제는 화면이 먼저 막아서(canSubmit) 여기까지 오지 않는다. 오면 아무것도 바꾸지 않은 것이다.
+      return switch (result) {
+        AccountDeleted() => true,
+        ReauthCancelled() || FeedbackRejected() => false,
+      };
     } on AccountDeletionException catch (e) {
       if (!ref.mounted) return false;
       _fail(switch (e.reason) {

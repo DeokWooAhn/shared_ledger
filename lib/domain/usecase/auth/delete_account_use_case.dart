@@ -5,9 +5,40 @@ import '../../repository/ledger_repository.dart';
 import '../../repository/push_repository.dart';
 import '../../repository/settings_repository.dart';
 
-/// 탈퇴한다. 다시 로그인을 취소하면 아무것도 바꾸지 않고 false를 돌려준다.
+/// 탈퇴한 결과. 실패는 예외로 던지고, 여기에는 끝까지 간 경우와 시작하지 않은 경우만 담는다.
+sealed class DeleteAccountResult {
+  const DeleteAccountResult();
+}
+
+/// 계정을 지웠다.
+final class AccountDeleted extends DeleteAccountResult {
+  const AccountDeleted();
+}
+
+/// 다시 로그인을 취소해 아무것도 바꾸지 않았다.
+final class ReauthCancelled extends DeleteAccountResult {
+  const ReauthCancelled();
+}
+
+/// 탈퇴 사유에 [problem]이 있어 다시 로그인도 하지 않았다. 화면이 먼저 막으므로 보통은 오지 않는다.
+final class FeedbackRejected extends DeleteAccountResult {
+  const FeedbackRejected(this.problem);
+
+  final DeletionFeedbackProblem problem;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FeedbackRejected && other.problem == problem;
+
+  @override
+  int get hashCode => problem.hashCode;
+}
+
+/// 탈퇴하고 결과([DeleteAccountResult])를 돌려준다.
 ///
-/// 0. 탈퇴 사유 [feedback]을 검사한다. 화면이 올바른 사유만 넘기므로 걸리면 아무것도 하지 않고 [ArgumentError]를 던진다.
+/// 0. 탈퇴 사유 [feedback]을 검사한다([deletionFeedbackProblemOf]). 문제가 있으면 아무것도 하지 않고 [FeedbackRejected]다.
+///    남길 값은 [deletionFeedbackOf]로 다시 만든다(기타가 아니면 글을 버리고, 기타면 앞뒤 공백을 뺀다).
+///    다시 로그인을 취소하면 아무것도 바꾸지 않고 [ReauthCancelled]다.
 /// 1. 지금 로그인 방법으로 한 번 더 로그인해 본인인지 확인한다(Firebase가 최근 로그인을 요구한다).
 /// 2. 내 가계부([ledgerIds]) 모두에서 나간다(`LeaveLedgerUseCase`와 같다). 함께 쓰는 가계부는 상대가 이어 쓰고
 ///    (관리자였으면 상대가 관리자가 된다), 혼자 쓰던 가계부는 모든 내역과 함께 지워진다. 그사이 이미 나간 가계부는 건너뛴다.
@@ -32,20 +63,17 @@ class DeleteAccountUseCase {
   final PushRepository _push;
   final DeletionFeedbackRepository _feedback;
 
-  Future<bool> call({
+  Future<DeleteAccountResult> call({
     required String uid,
     required Iterable<String> ledgerIds,
     required DeletionFeedback feedback,
   }) async {
-    // 기타가 아닌데 글이 있거나 글 앞뒤에 공백이 있으면 규칙이 받지 않으니, 남길 값 그대로인지도 본다.
     final detail = feedback.detail ?? '';
     final problem = deletionFeedbackProblemOf(feedback.reason, detail);
-    if (problem != null ||
-        feedback != deletionFeedbackOf(feedback.reason, detail)) {
-      // 사유 글은 오류 내용에 넣지 않는다.
-      throw ArgumentError('탈퇴 사유가 올바르지 않다: ${problem ?? 'detail'}');
-    }
-    if (!await _auth.reauthenticate()) return false;
+    if (problem != null) return FeedbackRejected(problem);
+    // 기타가 아닌데 글이 있거나 글 앞뒤에 공백이 있으면 규칙이 받지 않으니, 남길 모양으로 다시 만든다.
+    final normalized = deletionFeedbackOf(feedback.reason, detail);
+    if (!await _auth.reauthenticate()) return const ReauthCancelled();
     for (final ledgerId in ledgerIds) {
       try {
         await _ledgers.leave(ledgerId: ledgerId, uid: uid);
@@ -57,9 +85,9 @@ class DeleteAccountUseCase {
     // 계정을 지우면 내 문서를 지울 권한도 없어지니 그 전에 지운다.
     await _push.deleteTokens(uid);
     await _push.forgetDevice();
-    await _saveFeedback(feedback);
+    await _saveFeedback(normalized);
     await _auth.deleteAccount();
-    return true;
+    return const AccountDeleted();
   }
 
   // 사유를 남기고, 남겼으면 true. 남기지 못해도 탈퇴는 이어 가므로 그 실패만 false로 바꾼다.

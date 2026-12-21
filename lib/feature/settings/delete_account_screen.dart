@@ -137,6 +137,11 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                         keyboardType: TextInputType.multiline,
                         decoration: InputDecoration(
                           hintText: '탈퇴하는 이유를 알려 주세요',
+                          // 적은 글은 계정과 따로 남고 탈퇴 뒤에는 지울 수 없어서, 개인 정보를 적지 않게 알린다.
+                          helperText: keepAll(
+                            '이름이나 연락처는 적지 말아 주세요. 적은 내용은 누가 썼는지 모르게 따로 보관돼요.',
+                          ),
+                          helperMaxLines: 4,
                           // maxLength의 글자 수(보이는 글자 단위) 대신 검사·보안 규칙과 같은 단위로 센다.
                           // 이모지는 한 개가 두 자다. 넘으면 자르지 않고 아래 안내와 꺼진 단추로 알린다.
                           counterText:

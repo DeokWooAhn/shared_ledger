@@ -8,6 +8,7 @@ import 'package:shared_ledger/domain/model/name_problem.dart';
 import 'package:shared_ledger/domain/repository/auth_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
 import 'package:shared_ledger/domain/usecase/auth/auth_use_cases.dart';
+import 'package:shared_ledger/domain/usecase/auth/delete_account_use_case.dart';
 
 import '../../../../testing/fakes.dart';
 
@@ -127,7 +128,7 @@ void main() {
         feedback: rarelyUsed,
       );
 
-      expect(deleted, isTrue);
+      expect(deleted, const AccountDeleted());
       expect((auth.reauthCalls, auth.deleteCalls), (1, 1));
       expect(ledgers.leaves.map((l) => l.ledgerId), [
         'solo',
@@ -155,7 +156,7 @@ void main() {
         FakeDeletionFeedbackRepository(),
       ).deleteAccount(uid: 'me', ledgerIds: ['shared'], feedback: rarelyUsed);
 
-      expect(deleted, isFalse);
+      expect(deleted, const ReauthCancelled());
       expect(ledgers.leaves, isEmpty);
       expect(auth.deleteCalls, 0);
     });
@@ -200,7 +201,7 @@ void main() {
             feedback: rarelyUsed,
           );
 
-      expect(deleted, isTrue);
+      expect(deleted, const AccountDeleted());
       expect(ledgers.leaves.map((l) => l.ledgerId), ['solo']);
       expect(auth.deleteCalls, 1);
     });
@@ -217,7 +218,7 @@ void main() {
         FakeDeletionFeedbackRepository(),
       ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
 
-      expect(deleted, isTrue);
+      expect(deleted, const AccountDeleted());
       expect(push.hasTokenDoc('me'), isFalse);
       expect((push.forgets, auth.deleteCalls), (1, 1));
     });
@@ -289,7 +290,7 @@ void main() {
         expect(await auth.authStateChanges().first, me);
 
         hold.complete();
-        expect(await deleting, isTrue);
+        expect(await deleting, const AccountDeleted());
         expect(auth.deleteCalls, 1);
       });
 
@@ -304,7 +305,7 @@ void main() {
           feedback,
         ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
 
-        expect(deleted, isTrue);
+        expect(deleted, const AccountDeleted());
         expect(feedback.saved, isEmpty);
         expect(auth.deleteCalls, 1);
         expect(await auth.authStateChanges().first, isNull);
@@ -322,7 +323,7 @@ void main() {
           feedback,
         ).deleteAccount(uid: 'me', ledgerIds: ['shared'], feedback: rarelyUsed);
 
-        expect(deleted, isFalse);
+        expect(deleted, const ReauthCancelled());
         expect(feedback.saved, isEmpty);
         expect(ledgers.leaves, isEmpty);
         expect(auth.deleteCalls, 0);
@@ -349,28 +350,30 @@ void main() {
         expect(auth.deleteCalls, 0);
       });
 
-      test('사유가 올바르지 않으면 다시 로그인도 하지 않고 ArgumentError다', () async {
-        for (final wrong in const [
+      test('사유에 문제가 있으면 다시 로그인도 하지 않고 그 문제를 돌려준다', () async {
+        for (final (wrong, problem) in const [
           // 기타인데 이유가 없다.
-          DeletionFeedback(reason: DeletionReason.other),
-          DeletionFeedback(reason: DeletionReason.other, detail: '  '),
-          // 기타가 아닌데 글이 있다(규칙이 받지 않는다).
-          DeletionFeedback(reason: DeletionReason.hardToUse, detail: '가상'),
-          // 앞뒤 공백을 빼지 않았다.
-          DeletionFeedback(reason: DeletionReason.other, detail: ' 가상 '),
+          (
+            DeletionFeedback(reason: DeletionReason.other),
+            DeletionFeedbackProblem.missingDetail,
+          ),
+          (
+            DeletionFeedback(reason: DeletionReason.other, detail: '  '),
+            DeletionFeedbackProblem.missingDetail,
+          ),
         ]) {
           final auth = FakeAuthRepository(signedIn: me);
           final ledgers = FakeLedgerRepository([solo]);
           final feedback = FakeDeletionFeedbackRepository();
 
-          await expectLater(
-            AuthUseCases(
+          expect(
+            await AuthUseCases(
               auth,
               ledgers,
               FakePushRepository(),
               feedback,
             ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: wrong),
-            throwsA(isA<ArgumentError>()),
+            FeedbackRejected(problem),
           );
           expect(auth.reauthCalls, 0);
           expect(ledgers.leaves, isEmpty);
@@ -378,7 +381,34 @@ void main() {
         }
       });
 
-      test('기타 사유 501자는 ArgumentError, 500자는 남긴다', () async {
+      test('기타가 아닌 사유의 글은 버리고, 기타 글은 앞뒤 공백을 빼서 남긴다', () async {
+        // 규칙이 받는 모양으로 다시 만들어 남긴다.
+        for (final (given, saved) in const [
+          (
+            DeletionFeedback(reason: DeletionReason.hardToUse, detail: '가상'),
+            DeletionFeedback(reason: DeletionReason.hardToUse),
+          ),
+          (
+            DeletionFeedback(reason: DeletionReason.other, detail: ' 가상 '),
+            DeletionFeedback(reason: DeletionReason.other, detail: '가상'),
+          ),
+        ]) {
+          final feedback = FakeDeletionFeedbackRepository();
+
+          expect(
+            await AuthUseCases(
+              FakeAuthRepository(signedIn: me),
+              FakeLedgerRepository([solo]),
+              FakePushRepository(),
+              feedback,
+            ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: given),
+            const AccountDeleted(),
+          );
+          expect(feedback.saved, [saved]);
+        }
+      });
+
+      test('기타 사유 501자는 남기지 않고, 500자는 남긴다', () async {
         final feedback = FakeDeletionFeedbackRepository();
         AuthUseCases useCases() => AuthUseCases(
           FakeAuthRepository(signedIn: me),
@@ -387,8 +417,8 @@ void main() {
           feedback,
         );
 
-        await expectLater(
-          useCases().deleteAccount(
+        expect(
+          await useCases().deleteAccount(
             uid: 'me',
             ledgerIds: ['solo'],
             feedback: DeletionFeedback(
@@ -396,7 +426,7 @@ void main() {
               detail: '가' * 501,
             ),
           ),
-          throwsA(isA<ArgumentError>()),
+          const FeedbackRejected(DeletionFeedbackProblem.detailTooLong),
         );
         final longest = DeletionFeedback(
           reason: DeletionReason.other,
@@ -408,7 +438,7 @@ void main() {
             ledgerIds: ['solo'],
             feedback: longest,
           ),
-          isTrue,
+          const AccountDeleted(),
         );
         expect(feedback.saved, [longest]);
       });
