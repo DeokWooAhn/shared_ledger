@@ -372,7 +372,11 @@ class _LeaveLedgerCard extends ConsumerWidget {
       children: [
         SettingRow(
           key: const Key('leave-ledger'),
-          leading: const SettingIconTile(Icons.logout, danger: true),
+          // 계정 묶음의 로그아웃(Icons.logout)과 헷갈리지 않게 방에서 나가는 문 모양을 쓴다.
+          leading: const SettingIconTile(
+            Icons.meeting_room_outlined,
+            danger: true,
+          ),
           title: '가계부 나가기',
           titleColor: scheme.error,
           trailing: leaving

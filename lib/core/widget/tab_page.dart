@@ -17,6 +17,7 @@ class TabPage extends StatelessWidget {
     required this.header,
     this.children = const [],
     this.maxWidth = tabPageMaxWidth,
+    this.dismissKeyboardOnDrag = false,
     super.key,
   });
 
@@ -25,6 +26,9 @@ class TabPage extends StatelessWidget {
 
   /// 본문의 최대 폭. 두 칸으로 놓는 화면(월 요약)만 넓힌다.
   final double maxWidth;
+
+  /// 본문을 밀면 키보드를 내린다. 입력란이 있는 화면(회원 탈퇴)만 켠다.
+  final bool dismissKeyboardOnDrag;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +43,9 @@ class TabPage extends StatelessWidget {
               double.infinity,
             );
             return ListView(
+              keyboardDismissBehavior: dismissKeyboardOnDrag
+                  ? ScrollViewKeyboardDismissBehavior.onDrag
+                  : ScrollViewKeyboardDismissBehavior.manual,
               padding: EdgeInsets.fromLTRB(side, 4, side, 24 + bottom),
               children: [header, const SizedBox(height: 16), ...children],
             );

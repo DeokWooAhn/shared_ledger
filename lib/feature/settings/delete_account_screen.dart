@@ -102,6 +102,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       // 지우는 동안에는 뒤로 가지 않는다.
       canPop: !deleting,
       child: TabPage(
+        dismissKeyboardOnDrag: true,
         header: SubPageTitle('회원 탈퇴', backTooltip: widget.backTooltip),
         children: [
           Text(
@@ -137,11 +138,6 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                         keyboardType: TextInputType.multiline,
                         decoration: InputDecoration(
                           hintText: '탈퇴하는 이유를 알려 주세요',
-                          // 적은 글은 계정과 따로 남고 탈퇴 뒤에는 지울 수 없어서, 개인 정보를 적지 않게 알린다.
-                          helperText: keepAll(
-                            '이름이나 연락처는 적지 말아 주세요. 적은 내용은 누가 썼는지 모르게 따로 보관돼요.',
-                          ),
-                          helperMaxLines: 4,
                           // maxLength의 글자 수(보이는 글자 단위) 대신 검사·보안 규칙과 같은 단위로 센다.
                           // 이모지는 한 개가 두 자다. 넘으면 자르지 않고 아래 안내와 꺼진 단추로 알린다.
                           counterText:
@@ -153,6 +149,22 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                               : null,
                         ),
                         onChanged: notifier.setDetail,
+                        // 휴대폰에서는 바깥을 눌러도 키보드가 그대로라, 입력란 밖을 누르면 내린다.
+                        onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                      ),
+                    ),
+                  ),
+                if (state.reason == DeletionReason.other)
+                  // 적은 글은 계정과 따로 남고 탈퇴 뒤에는 지울 수 없어서, 개인 정보를 적지 않게 알린다.
+                  // 입력란의 도움말 자리는 글자 수와 나눠 써서 큰 글자에서 잘리므로 따로 둔다.
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 8),
+                    child: Text(
+                      keepAll(
+                        '이름이나 연락처는 적지 말아 주세요. 적은 내용은 누가 썼는지 모르게 따로 보관돼요.',
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -179,18 +191,19 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          CheckboxListTile(
-            key: const Key('delete-agree'),
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: state.agreed,
-            onChanged: deleting
-                ? null
-                : (agreed) => notifier.setAgreed(agreed ?? false),
-            title: Text(
-              keepAll('위 내용을 모두 확인했고 탈퇴에 동의해요.'),
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.w600,
+          // 사유 묶음(SettingGroup)과 같은 여백 없는 카드·같은 글자로 두어 체크 상자와 글이 위 라디오와 나란히 선다.
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: CheckboxListTile(
+              key: const Key('delete-agree'),
+              controlAffinity: ListTileControlAffinity.leading,
+              value: state.agreed,
+              onChanged: deleting
+                  ? null
+                  : (agreed) => notifier.setAgreed(agreed ?? false),
+              title: Text(
+                keepAll('위 내용을 모두 확인했고 탈퇴에 동의해요.'),
+                style: theme.textTheme.bodyLarge,
               ),
             ),
           ),

@@ -238,6 +238,20 @@ void main() {
       ]);
     });
 
+    testWidgets('기타 이유를 적다가 입력란 밖을 누르면 키보드를 내린다', (tester) async {
+      await pumpSettings(tester, FakeLedgerRepository([shared]));
+      await openDeleteAccount(tester);
+      await tapVisible(tester, const Key('delete-reason-other'));
+      await enterVisible(tester, const Key('delete-reason-detail'), '가상의 이유');
+      await settle(tester);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      await tester.tap(findSentence('탈퇴하기를 누르면 확인을 위해 한 번 더 로그인해요.'));
+      await settle(tester);
+
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
     testWidgets('기타 이유의 글자 수는 보안 규칙과 같은 단위로 세어 보여 주고, 넘으면 탈퇴하기를 끈다', (
       tester,
     ) async {
