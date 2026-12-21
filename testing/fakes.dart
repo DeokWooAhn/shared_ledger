@@ -356,7 +356,12 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
         changes = _changes.stream.listen((_) => controller.add(_of(uid)));
         controller.add(_of(uid));
       },
-      onCancel: () => changes?.cancel(),
+      // 취소를 기다리게 하지 않는다. 방송 구독의 취소 Future는 위젯 테스트의 가짜 시간 밖에서 끝나서
+      // 돌려주면 `.first`(탈퇴 직전에 가계부 목록 다시 읽기)가 테스트 안에서 끝나지 않는다.
+      onCancel: () {
+        final subscription = changes;
+        if (subscription != null) unawaited(subscription.cancel());
+      },
     );
     return controller.stream;
   }

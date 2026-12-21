@@ -45,7 +45,9 @@ final class FeedbackRejected extends DeleteAccountResult {
 /// 3. 내 알림 토큰 목록을 지우고 이 기기 토큰을 없앤다. 기기 토큰은 못 없애도 넘어간다(로그아웃과 같다).
 /// 4. 탈퇴 사유를 익명으로 남긴다. 앞 단계가 실패해 다시 시도할 때 두 번 쌓이지 않게 계정을 지우기 바로 전에 남기고,
 ///    남기지 못해도(`DeletionFeedbackWriteException`) 탈퇴는 이어 간다(사유는 부가 정보다).
-/// 5. 계정을 지운다. 성공하면 로그아웃 상태가 되어 화면 이동 규칙(router.dart)이 로그인 화면으로 옮긴다.
+/// 5. 지우기 바로 전에 내 가계부 목록을 한 번 더 읽어, 그사이 같은 계정으로 다른 기기에서 만들거나 들어간 가계부에서도 나간다.
+///    시작할 때 받은 [ledgerIds]만 보고 지우면 그 가계부에는 지워진 계정이 유일한 관리자로 남아 아무도 쓸 수 없다.
+/// 6. 계정을 지운다. 성공하면 로그아웃 상태가 되어 화면 이동 규칙(router.dart)이 로그인 화면으로 옮긴다.
 ///
 /// 다른 계정으로 다시 로그인하면 `AccountDeletionException`, 가계부에서 나가지 못하면 `SettingsWriteException`을 던진다.
 /// 토큰 목록을 지우지 못하면 저장소의 실패를 그대로 던진다.
@@ -74,6 +76,19 @@ class DeleteAccountUseCase {
     // 기타가 아닌데 글이 있거나 글 앞뒤에 공백이 있으면 규칙이 받지 않으니, 남길 모양으로 다시 만든다.
     final normalized = deletionFeedbackOf(feedback.reason, detail);
     if (!await _auth.reauthenticate()) return const ReauthCancelled();
+    await _leaveAll(uid, ledgerIds);
+    // 계정을 지우면 내 문서를 지울 권한도 없어지니 그 전에 지운다.
+    await _push.deleteTokens(uid);
+    await _push.forgetDevice();
+    await _saveFeedback(normalized);
+    final left = await _ledgers.watchMyLedgers(uid).first;
+    await _leaveAll(uid, [for (final ledger in left) ledger.id]);
+    await _auth.deleteAccount();
+    return const AccountDeleted();
+  }
+
+  // [ledgerIds]에서 모두 나간다.
+  Future<void> _leaveAll(String uid, Iterable<String> ledgerIds) async {
     for (final ledgerId in ledgerIds) {
       try {
         await _ledgers.leave(ledgerId: ledgerId, uid: uid);
@@ -82,12 +97,6 @@ class DeleteAccountUseCase {
         if (e.reason != SettingsWriteFailure.notFound) rethrow;
       }
     }
-    // 계정을 지우면 내 문서를 지울 권한도 없어지니 그 전에 지운다.
-    await _push.deleteTokens(uid);
-    await _push.forgetDevice();
-    await _saveFeedback(normalized);
-    await _auth.deleteAccount();
-    return const AccountDeleted();
   }
 
   // 사유를 남기고, 남겼으면 true. 남기지 못해도 탈퇴는 이어 가므로 그 실패만 false로 바꾼다.

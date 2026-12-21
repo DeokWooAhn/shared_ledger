@@ -145,6 +145,25 @@ void main() {
       expect(await useCases.watchAuthUser().first, isNull);
     });
 
+    test('시작할 때 받은 목록에 없던 내 가계부(그사이 다른 기기에서 만든 것)에서도 나간 뒤 계정을 지운다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      // 탈퇴를 시작할 때는 solo만 알았고, 그사이 같은 계정으로 다른 기기에서 shared를 만들었다.
+      final ledgers = FakeLedgerRepository([solo, shared]);
+
+      final deleted = await AuthUseCases(
+        auth,
+        ledgers,
+        FakePushRepository(),
+        FakeDeletionFeedbackRepository(),
+      ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
+
+      expect(deleted, const AccountDeleted());
+      expect(ledgers.leaves.map((l) => l.ledgerId), ['solo', 'shared']);
+      // 지워진 계정이 유일한 관리자로 남은 가계부가 없다.
+      expect(await ledgers.watchMyLedgers('me').first, isEmpty);
+      expect(auth.deleteCalls, 1);
+    });
+
     test('다시 로그인을 취소하면 가계부에서 나가지도, 계정을 지우지도 않는다', () async {
       final auth = FakeAuthRepository(signedIn: me)..cancelNextReauth = true;
       final ledgers = FakeLedgerRepository([shared]);
