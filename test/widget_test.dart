@@ -570,6 +570,33 @@ void main() {
       expect(mark.left - title.right, lessThan(8));
     });
 
+    testWidgets('홈과 내역을 오가면 추가 버튼의 접근성 노드를 새 식별자로 교체한다', (tester) async {
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([
+          const Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me'),
+        ]),
+      );
+      await settleRoute(tester);
+
+      int buttonNode(String id) {
+        final button = find.bySemanticsIdentifier(id);
+        expect(button, findsOneWidget);
+        return tester.getSemantics(button).id;
+      }
+
+      final quick = buttonNode('home-add-entry');
+      await openTab(tester, HomeTab.entries);
+      final add = buttonNode('add-entry');
+      expect(find.bySemanticsIdentifier('home-add-entry'), findsNothing);
+      expect(add, isNot(quick));
+
+      await openTab(tester, HomeTab.home);
+      expect(buttonNode('home-add-entry'), isNot(add));
+      expect(find.bySemanticsIdentifier('add-entry'), findsNothing);
+    });
+
     testWidgets('홈과 내역의 + 버튼은 탭 옆에 있고 홈에서 바로 입력을 연다', (tester) async {
       await pumpApp(
         tester,

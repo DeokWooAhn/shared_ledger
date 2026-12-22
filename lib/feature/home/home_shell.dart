@@ -406,6 +406,8 @@ class _AddButton extends StatelessWidget {
       child: Tooltip(
         message: quick ? '일상 지출 추가' : '항목 추가',
         child: Semantics(
+          // 식별자만 바뀌면 기기에 이전 값이 남으므로 탭별로 접근성 노드를 분리한다.
+          key: ValueKey(quick),
           identifier: quick ? 'home-add-entry' : 'add-entry',
           button: true,
           child: Material(
