@@ -136,12 +136,12 @@ void main() {
         ),
         const ActivityDraft(
           ActivityAction.entryCreate,
-          "10월 추가 지출 '점심' 12,000원",
+          "10월 일상 지출 '점심' 12,000원",
         ),
       );
     });
 
-    test('신용카드 지출은 제목 없이, 금액 미정 고정 지출은 0원으로 적는다', () {
+    test('신용카드 대금은 제목 없이, 금액 미정 고정 지출은 미정으로 적는다', () {
       String summary(EntryDraft entry) => entryActivity(
         ActivityAction.entryTrash,
         month: october,
@@ -158,7 +158,7 @@ void main() {
             cardId: 'p-card',
           ),
         ),
-        '10월 신용카드 지출 500,000원',
+        '10월 신용카드 대금 500,000원',
       );
       expect(
         summary(
@@ -170,7 +170,7 @@ void main() {
             paymentMethodId: 'p1',
           ),
         ),
-        "10월 고정 지출 '관리비' 0원",
+        "10월 고정 지출 '관리비' 금액 미정",
       );
     });
 
@@ -193,7 +193,7 @@ void main() {
           entry: changed,
           before: lunch,
         ).summary,
-        "10월 추가 지출 · 제목 '점심' → '저녁', 금액 12,000원 → 15,000원, 누가, 쓴 날, 메모",
+        "10월 일상 지출 · 제목 '점심' → '저녁', 금액 12,000원 → 15,000원, 누가, 쓴 날, 메모",
       );
     });
 
@@ -222,7 +222,7 @@ void main() {
           entry: after,
           before: before,
         ).summary,
-        "10월 고정 지출 '관리비' · 금액 0원 → 210,000원",
+        "10월 고정 지출 '관리비' · 금액 미정 → 210,000원",
       );
     });
 
@@ -235,7 +235,7 @@ void main() {
           entry: lunch,
           before: lunch,
         ).summary,
-        "10월 추가 지출 '점심' 12,000원",
+        "10월 일상 지출 '점심' 12,000원",
       );
     });
 

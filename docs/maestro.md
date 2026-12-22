@@ -9,7 +9,7 @@
 | Flow | 확인하는 것 |
 | --- | --- |
 | `01_navigation.yaml` | 앱 실행, 홈·내역·통계·설정 이동, 수입·남는 현금 표시 |
-| `02_entry_save_edit.yaml` | 추가 지출 저장·수정, 목록·홈 요약 반영, 서버의 제목·금액·결제수단 |
+| `02_entry_save_edit.yaml` | 일상 지출 저장·수정, 목록·홈 요약 반영, 서버의 제목·금액·결제수단 |
 | `03_trash_restore.yaml` | 휴지통 이동·복원, 목록·합계 변화, 서버의 삭제 상태 |
 | `04_installment.yaml` | 신용카드 할부 입력·저장, 첫 회차 생성, 다음 달 회차 자동 생성, 부분 무이자 수수료 |
 
@@ -24,7 +24,8 @@ Flow가 `id`로 찾는 것은 Flutter의 `Key`가 아니라 접근성 식별자(
 화면 문구는 `keepAll`이 글자 사이에 보이지 않는 U+2060을 넣으므로 `text`로 맞출 수 없다.
 그런 문구 대신 저장된 값(목록의 금액, 서버 문서)으로 확인한다.
 
-숫자 입력란 뒤에는 `hideKeyboard`를 쓰지 않는다. iOS 숫자 자판에는 닫기 키가 없어서 실패한다.
+새 지출의 금액은 앱 키패드의 숫자 단추를 차례로 누른다. 지출 종류는 상단에서 한 번에 고른다.
+기본 숫자 입력란 뒤에는 `hideKeyboard`를 쓰지 않는다. iOS 숫자 자판에는 닫기 키가 없어서 실패한다.
 대신 입력 화면 맨 위 제목(`entry-form-title`)을 눌러 입력란의 `onTapOutside`로 초점을 푼다. 좌표로 누르지 않는다.
 글자 자판에서는 `hideKeyboard`가 된다.
 CI의 Android 기기는 화면이 짧아 접힌 칸이 접근성 트리에 없을 수 있다. 누르기 전에 `scrollUntilVisible`로 꺼내 온다.
@@ -49,8 +50,10 @@ CI의 Android 기기는 화면이 짧아 접힌 칸이 접근성 트리에 없�
 입력 화면을 오래 열어 두면 그사이 Firestore 리스너가 끊긴다. 캐시에 먼저 쓰는 항목 저장은 바로 보이지만,
 서버 트랜잭션으로 쓰는 할부는 쓰기가 성공해도 새 연결이 열릴 때까지 목록에 오지 않는다.
 2026-12-02 CI에서 통과한 실행도 93초가 걸렸고, 실패한 실행은 재연결이 기한보다 2초 늦었다.
-그래서 할부 Flow의 저장 뒤 첫 단언만 `SERVER_VERIFY_TIMEOUT_MS`의 두 배를 쓴다.
-Flow가 화면에 머무는 시간을 줄이는 것이 먼저다. 느린 CI 기기에서 폼 체류가 1분을 넘으면 이 문제를 만난다.
+그래서 할부 Flow의 첫 회차 목록 확인에만 `SERVER_VERIFY_TIMEOUT_MS`의 두 배를 쓴다.
+할부는 홈의 빠른 지출로 시작해 열린 금액 키패드와 고정 저장 버튼을 쓴다. 내역에서 지출 종류를 전환하는 경로는 02에서 검사한다.
+04에서는 저장 버튼이 사라진 직후 에뮬레이터 서버의 첫 회차를 먼저 검사한다. 이 단계가 통과한 뒤 목록 확인이 실패하면
+서버 저장과 화면 갱신을 나눠 조사할 수 있다. 목록, 홈 요약, 다음 달 회차와 서버 대조도 계속 검사한다.
 
 ## 준비
 
@@ -179,7 +182,9 @@ Android·iOS가 같은 식별자를 사용하며 좌표나 번역된 버튼 문�
 | --- | --- |
 | 하단·옆 탭 | `tab-home`, `tab-entries`, `tab-stats`, `tab-settings` |
 | 항목 추가 | `add-entry` |
-| 종류 칸·종류 시트 | `entry-kind`, `entry-kind-<종류>`(예: `entry-kind-extra`) |
+| 홈 빠른 지출 | `home-add-entry` |
+| 금액 키패드 | `amount-key-0`부터 `amount-key-9`, `amount-key-00`, `amount-key-delete` |
+| 종류 칸·지출 전환·수입 종류 시트 | `entry-kind`, `entry-kind-<종류>`(예: `entry-kind-extra`) |
 | 입력란·저장·휴지통 | `entry-amount`, `entry-title`, `entry-save`, `entry-trash` |
 | 입력 화면 결제수단 | `entry-method-<id>` |
 | 내역 제목·금액 | `entry-title-<id>`, `entry-amount-<id>` |

@@ -36,7 +36,8 @@ class FormNavBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Row(
         children: [
-          BackCircleButton(key: closeKey),
+          // 손을 떼기 전에 초점이 먼저 풀리면 한 번 눌러 자판과 화면이 함께 닫힌다.
+          TextFieldTapRegion(child: BackCircleButton(key: closeKey)),
           Expanded(
             child: Semantics(
               header: true,
@@ -61,13 +62,20 @@ class FormNavBar extends StatelessWidget {
 /// 초점이 아니라 키보드가 보이는지로 판단한다. 스크롤로 키보드만 내린 뒤에도 초점은 남아 있어서
 /// (WonAmountField의 _showKeyboard 참고), 초점으로 막으면 그 상태에서 뒤로가기가 먹히지 않는다.
 class DismissKeyboardOnBack extends StatelessWidget {
-  const DismissKeyboardOnBack({required this.child, super.key});
+  const DismissKeyboardOnBack({
+    required this.child,
+    this.keypadVisible = false,
+    super.key,
+  });
+
+  final bool keypadVisible;
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardUp =
+        keypadVisible || MediaQuery.viewInsetsOf(context).bottom > 0;
     return PopScope(
       canPop: !keyboardUp,
       onPopInvokedWithResult: (didPop, _) {
@@ -80,12 +88,12 @@ class DismissKeyboardOnBack extends StatelessWidget {
 }
 
 /// 큰 글자의 금액 입력란. 숫자만 받고 세 자리마다 쉼표를 넣는다.
-/// [optional]이면 비워 둘 수 있다(금액 미정으로 저장되고 화면에는 0원으로 보인다).
+/// [optional]이면 비워 둘 수 있다(명시한 0원과 구분해 금액 미정으로 저장한다).
 ///
 /// 디자인처럼 '원'을 숫자 바로 뒤에 붙이려고 입력란은 글자 폭만큼만 두고 밑줄은 줄 전체에 직접 그린다.
 /// (InputDecoration의 suffix는 초점이 있을 때만 나타나는데, LabeledField 안에서 나타났다 사라지면
 /// Flutter 3.47의 semantics 단언이 깨진다.)
-class WonAmountField extends StatefulWidget {
+class WonAmountField extends StatelessWidget {
   const WonAmountField({
     required this.controller,
     required this.fieldKey,
@@ -96,6 +104,8 @@ class WonAmountField extends StatefulWidget {
     required this.onChanged,
     this.textInputAction,
     this.onEditingComplete,
+    required this.focusNode,
+    this.useKeypad = false,
     this.identifier,
     super.key,
   });
@@ -105,6 +115,8 @@ class WonAmountField extends StatefulWidget {
   /// 테스트에서 입력란을 찾을 키.
   final Key fieldKey;
   final bool optional;
+  final FocusNode focusNode;
+  final bool useKeypad;
   final bool autofocus;
   final bool enabled;
   final String? errorText;
@@ -119,54 +131,32 @@ class WonAmountField extends StatefulWidget {
   /// 실제 기기의 접근성 계층에서 입력란을 찾을 식별자.
   final String? identifier;
 
-  @override
-  State<WonAmountField> createState() => _WonAmountFieldState();
-}
-
-class _WonAmountFieldState extends State<WonAmountField> {
-  // 초점에 따라 밑줄 색이 바뀌는 것은 이 칸에서만 쓰는 상태다.
-  final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(_focusChanged);
-  }
-
-  void _focusChanged() => setState(() {});
-
+  // 부모의 금액 초점 변경 시 이 칸의 밑줄과 키패드가 함께 갱신된다.
   // 줄 어디를 눌러도 입력을 받는다. 초점은 남은 채 키보드만 내려가 있으면 requestFocus가 아무것도 하지 않아서
   // 키보드를 직접 다시 띄운다.
   void _showKeyboard() {
-    if (_focus.hasFocus) {
+    if (focusNode.hasFocus) {
+      if (useKeypad) return;
       unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
     } else {
-      _focus.requestFocus();
+      focusNode.requestFocus();
     }
-  }
-
-  @override
-  void dispose() {
-    _focus
-      ..removeListener(_focusChanged)
-      ..dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final errorText = widget.errorText;
+    final errorText = this.errorText;
     final number = theme.textTheme.headlineMedium?.copyWith(fontSize: 36);
     final (lineColor, lineWidth) = errorText != null
-        ? (scheme.error, _focus.hasFocus ? 2.0 : 1.0)
-        : _focus.hasFocus
+        ? (scheme.error, focusNode.hasFocus ? 2.0 : 1.0)
+        : focusNode.hasFocus
         ? (scheme.tertiary, 2.0)
         : (scheme.outline, 1.0);
     return LabeledField(
       label: '금액',
-      identifier: widget.identifier,
+      identifier: identifier,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 6,
@@ -177,7 +167,7 @@ class _WonAmountFieldState extends State<WonAmountField> {
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
               excludeFromSemantics: true,
-              onTap: widget.enabled ? _showKeyboard : null,
+              onTap: enabled ? _showKeyboard : null,
               child: Container(
                 padding: EdgeInsets.only(bottom: 12 - (lineWidth - 1)),
                 decoration: BoxDecoration(
@@ -193,17 +183,19 @@ class _WonAmountFieldState extends State<WonAmountField> {
                     Flexible(
                       child: IntrinsicWidth(
                         child: TextField(
-                          key: widget.fieldKey,
-                          controller: widget.controller,
-                          focusNode: _focus,
-                          enabled: widget.enabled,
-                          autofocus: widget.autofocus,
-                          keyboardType: TextInputType.number,
-                          textInputAction: widget.textInputAction,
-                          onEditingComplete: widget.onEditingComplete,
+                          key: fieldKey,
+                          controller: controller,
+                          focusNode: focusNode,
+                          enabled: enabled,
+                          autofocus: autofocus,
+                          keyboardType: useKeypad
+                              ? TextInputType.none
+                              : TextInputType.number,
+                          textInputAction: textInputAction,
+                          onEditingComplete: onEditingComplete,
                           // 입력 중에 다른 곳을 누르거나 스크롤하면 키보드를 닫는다. 초점이 남으면 다음 그리기 때
                           // 입력란이 커서를 보이려고 화면을 되돌린다.
-                          onTapOutside: (_) => _focus.unfocus(),
+                          onTapOutside: (_) => focusNode.unfocus(),
                           inputFormatters: const [WonInputFormatter()],
                           style: number,
                           // 밑줄은 줄 전체에 직접 그리므로 테마의 바탕·테두리를 모두 끈다.
@@ -222,7 +214,7 @@ class _WonAmountFieldState extends State<WonAmountField> {
                               color: context.appColors.textMuted,
                             ),
                           ),
-                          onChanged: widget.onChanged,
+                          onChanged: onChanged,
                         ),
                       ),
                     ),
@@ -242,6 +234,13 @@ class _WonAmountFieldState extends State<WonAmountField> {
               ),
             ),
           ),
+          if (optional && controller.text.isEmpty)
+            Text(
+              keepAll('비워 두면 금액 미정으로 저장돼요.'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: context.appColors.warningText,
+              ),
+            ),
           if (errorText != null)
             Text(
               errorText,
@@ -263,6 +262,7 @@ class ChoiceGroup extends StatelessWidget {
     this.empty,
     this.note,
     this.noteKey,
+    this.compact = false,
     super.key,
   });
 
@@ -281,6 +281,7 @@ class ChoiceGroup extends StatelessWidget {
 
   /// 테스트에서 안내 상자를 찾을 키.
   final Key? noteKey;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -290,18 +291,28 @@ class ChoiceGroup extends StatelessWidget {
     final errorText = this.errorText;
     final empty = this.empty;
     final note = this.note;
+    final title = Semantics(
+      header: true,
+      child: Text(label, style: theme.textTheme.labelMedium),
+    );
+    final options = empty != null
+        ? Text(keepAll(empty), style: theme.textTheme.bodySmall)
+        : Wrap(spacing: 8, runSpacing: compact ? 2 : 8, children: children);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
+      spacing: compact ? 4 : 10,
       children: [
-        Semantics(
-          header: true,
-          child: Text(label, style: theme.textTheme.labelMedium),
-        ),
-        if (empty != null)
-          Text(keepAll(empty), style: theme.textTheme.bodySmall)
-        else
-          Wrap(spacing: 8, runSpacing: 8, children: children),
+        if (compact)
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [title, options],
+          )
+        else ...[
+          title,
+          options,
+        ],
         if (hint != null)
           Text(
             keepAll(hint),
@@ -354,12 +365,14 @@ class ChoicePill extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onSelected,
+    this.avatar,
     this.identifier,
     super.key,
   });
 
   final String label;
   final bool selected;
+  final Widget? avatar;
   final VoidCallback? onSelected;
 
   /// 실제 기기의 접근성 계층에서 선택 단추를 찾을 식별자.
@@ -371,6 +384,7 @@ class ChoicePill extends StatelessWidget {
     final fill = scheme.primary;
     final onSelected = this.onSelected;
     return ChoiceChip(
+      avatar: avatar,
       label: Text(label, semanticsIdentifier: identifier),
       selected: selected,
       onSelected: onSelected == null ? null : (_) => onSelected(),

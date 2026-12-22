@@ -4,6 +4,7 @@ import '../model/month_ledger.dart';
 import '../model/payment_method.dart';
 import 'budget_calculator.dart';
 import 'budget_summary.dart';
+import 'summary_entries.dart';
 
 /// 분류 하나의 고정 지출 소계. [category]가 null이면 설정에서 지워진 분류에 남은 지출을 모은 것이다.
 typedef CategoryTotal = ({Category? category, int amount});
@@ -15,6 +16,7 @@ typedef CardTotal = ({PaymentMethod card, int amount});
 class MonthSummary {
   const MonthSummary({
     required this.totals,
+    required this.entries,
     required this.categories,
     required this.cards,
     required this.showsCards,
@@ -44,6 +46,14 @@ class MonthSummary {
     final byCard = totals.cardUsageByCard;
     return MonthSummary(
       totals: totals,
+      entries: SummaryEntries(
+        ledger,
+        cards: byCard.keys.toSet(),
+        savings: {
+          for (final category in categories)
+            if (category.countsAsSaving) category.id,
+        },
+      ),
       categories: [
         for (final category in categories)
           // 숨긴 분류는 그달에 쓴 항목이 있을 때만 보인다.
@@ -82,6 +92,9 @@ class MonthSummary {
 
   /// 시트와 같은 계산 결과(남는 현금, 현금 유입·유출, 이번 달 지출, 저축, 카드, 소계).
   final BudgetSummary totals;
+
+  /// 각 숫자를 누르면 보여 줄 근거 목록.
+  final SummaryEntries entries;
 
   /// 고정 지출의 분류별 소계. 설정의 분류 순서대로 모두 넣고(0원 포함),
   /// 지워진 분류에 남은 지출이 있으면 맨 뒤에 하나로 모은다. 숨긴 분류는 그달에 쓴 항목이 있을 때만 넣는다.

@@ -42,7 +42,7 @@ String calendarDayTitle(DateTime date) =>
 /// 달력 화면(design/app/08). 보고 있는 달의 항목을 날짜별로 보여주고, 고른 날의 항목을 아래(넓으면 옆)에 둔다.
 ///
 /// 날짜 판은 손가락을 따라 밀리고 옆 달이 붙어 들어온다. 반 넘게 밀거나 빠르게 튕기면 그 달에 멈추고, 멈춘 달을 본다.
-/// 항목을 누르면 고치는 화면, 항목이 없는 날은 빈 칸 안내를 누르면 그날로 새 항목(추가 지출)을 연다.
+/// 항목을 누르면 고치는 화면, 항목이 없는 날은 빈 칸 안내를 누르면 그날로 새 항목(일상 지출)을 연다.
 /// 홈·내역 탭이 오가지 않는 달(항목이 없는 달)이면 그달 가계부를 새로 만들지 먼저 묻는다. 만들면 고정 지출이 그달에 채워진다
 /// (지난 달은 채우지 않는다).
 /// 그런 달을 보다가 닫으면 두 탭은 달력을 열었던 달로 돌아간다.
@@ -694,7 +694,10 @@ class _DayCell extends StatelessWidget {
       ?holiday,
       if (today) '오늘',
       if (day.income > 0) '들어온 돈 ${won(day.income)}',
-      if (day.spending > 0) '나간 돈 ${won(day.spending)}',
+      if (day.spending > 0) '지출과 신용카드 대금 ${won(day.spending)}',
+      if (day.entries.any((e) => e.amount == null) ||
+          day.scheduled.any((e) => e.amount == null))
+        '금액 미정',
       if (day.scheduled.isNotEmpty) '예정 ${day.scheduled.length}건',
     ].join(', ');
     // 칸 안의 숫자·금액 대신 한 문장으로 읽는다. excludeSemantics가 InkWell의 누르기 동작도 숨기므로
@@ -751,7 +754,7 @@ class _DayCell extends StatelessWidget {
                     if (day.income > 0)
                       amount(
                         calendarAmount(day.income),
-                        colors.income,
+                        colors.positiveText,
                         FontWeight.w600,
                       ),
                     if (day.spending > 0)
@@ -779,12 +782,11 @@ class _PlanTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.textMuted),
+        border: Border.all(color: colors.warningText),
       ),
       child: Text(
         '예정',
@@ -792,7 +794,7 @@ class _PlanTag extends StatelessWidget {
         style: TextStyle(
           fontSize: 9,
           fontWeight: FontWeight.w700,
-          color: scheme.onSurfaceVariant,
+          color: colors.warningText,
         ),
       ),
     );
@@ -825,17 +827,17 @@ class _Legend extends StatelessWidget {
       children: [
         item(
           '들어온 돈',
-          BoxDecoration(shape: BoxShape.circle, color: colors.income),
+          BoxDecoration(shape: BoxShape.circle, color: colors.positiveText),
         ),
         item(
-          '나간 돈',
+          '지출·신용카드 대금',
           BoxDecoration(shape: BoxShape.circle, color: scheme.onSurfaceVariant),
         ),
         item(
           '예정',
           BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(color: colors.textMuted, width: 1.5),
+            border: Border.all(color: colors.warningText, width: 1.5),
           ),
         ),
       ],
@@ -889,7 +891,11 @@ class _DayPanel extends ConsumerWidget {
       if (day.scheduled.isNotEmpty) '예정 ${day.scheduled.length}건',
     ].join(' · ');
     final String? total;
-    if (day.entries.isNotEmpty) {
+    // 합산할 금액이 하나도 없으면 실제로 쓴 0원과 구분한다.
+    final counted = day.entries.isEmpty ? day.scheduled : day.entries;
+    if (counted.isNotEmpty && counted.every((e) => e.amount == null)) {
+      total = '금액 미정';
+    } else if (day.entries.isNotEmpty) {
       total = day.net > 0 ? '+${won(day.net)}' : won(day.net);
     } else if (day.scheduled.isNotEmpty) {
       final scheduled = day.scheduledTotal;
@@ -950,13 +956,16 @@ class _DayPanel extends ConsumerWidget {
                   ),
                 ),
                 if (total != null)
-                  Text(
-                    total,
-                    key: const Key('calendar-day-total'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: day.entries.isEmpty ? colors.textMuted : null,
+                  Expanded(
+                    child: Text(
+                      total,
+                      textAlign: TextAlign.end,
+                      key: const Key('calendar-day-total'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: day.entries.isEmpty ? colors.textMuted : null,
+                      ),
                     ),
                   ),
               ],
@@ -1027,7 +1036,7 @@ String _scheduledHint(List<LedgerEntry> scheduled) {
   return '예정 항목을 누르면 $done 바꿀 수 있어요.';
 }
 
-// 그날로 추가 지출을 연다. [addMonth]가 있으면(그달 가계부가 없음) 새로 만들지 먼저 묻고, 만든다고 하면 그달 가계부를
+// 그날로 일상 지출을 연다. [addMonth]가 있으면(그달 가계부가 없음) 새로 만들지 먼저 묻고, 만든다고 하면 그달 가계부를
 // 만든 뒤(고정 지출이 채워진다) 연다. 취소하거나 만들지 못하면(실패는 Notifier가 알린다) 열지 않는다.
 Future<void> _addOn(
   BuildContext context,
@@ -1086,7 +1095,7 @@ class _AddMonthDialog extends StatelessWidget {
   }
 }
 
-/// 항목이 없는 날의 안내. 적을 수 있으면 안내 전체가 그날로 새 항목(추가 지출)을 여는 단추다.
+/// 항목이 없는 날의 안내. 적을 수 있으면 안내 전체가 그날로 새 항목(일상 지출)을 여는 단추다.
 class _EmptyDay extends StatelessWidget {
   const _EmptyDay({required this.onAdd});
 

@@ -19,9 +19,9 @@ import 'entry_tabs.dart';
 import 'entry_list.dart';
 import 'entry_row.dart';
 
-/// 내역 탭(design/app/04). 보고 있는 달의 항목을 세 칸(수입·지출·카드 지출)으로 나눠 보여준다.
+/// 내역 탭(design/app/04). 보고 있는 달의 항목을 세 칸(수입·지출·신용카드 대금)으로 나눠 보여준다.
 ///
-/// 수입 칸은 고정 수입과 추가 수입을, 지출 칸은 고정 지출과 추가 지출을 구역으로 나눈다. 고정 지출은 분류마다 묶는다.
+/// 수입 칸은 고정 수입과 추가 수입을, 지출 칸은 고정 지출과 일상 지출을 구역으로 나눈다. 고정 지출은 분류마다 묶는다.
 /// 지급 전 고정 지출과 받기 전 고정 수입에는 표시를 붙인다.
 /// 항목을 누르면 입력 화면에서 고친다(보기 전용은 못 고친다).
 class EntriesScreen extends ConsumerWidget {
@@ -96,6 +96,10 @@ class _EntriesBody extends ConsumerWidget {
       AsyncData(value: final paymentMethods),
     )) {
       return _EntriesContent(
+        key: ValueKey((
+          ref.watch(currentLedgerProvider)?.id,
+          ref.watch(selectedMonthProvider),
+        )),
         tab: tab,
         ledger: ledger,
         categories: categories,
@@ -107,8 +111,9 @@ class _EntriesBody extends ConsumerWidget {
   }
 }
 
-class _EntriesContent extends ConsumerWidget {
+class _EntriesContent extends ConsumerStatefulWidget {
   const _EntriesContent({
+    super.key,
     required this.tab,
     required this.ledger,
     required this.categories,
@@ -123,18 +128,29 @@ class _EntriesContent extends ConsumerWidget {
   final OpenEntryForm openForm;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_EntriesContent> createState() => _EntriesContentState();
+}
+
+class _EntriesContentState extends ConsumerState<_EntriesContent> {
+  bool _plannedExpanded = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final tab = widget.tab;
+    final ledger = widget.ledger;
     final month = ref.watch(selectedMonthProvider);
     final members = ref.watch(membersProvider).value ?? const [];
     final canWrite = ref.watch(myRoleProvider)?.canWrite ?? false;
     final lists = [
       for (final kind in tab.kinds)
-        (kind, EntryList.of(kind, ledger, categories: categories)),
+        (kind, EntryList.of(kind, ledger, categories: widget.categories)),
     ];
     if (lists.every((section) => section.$2.isEmpty)) {
       return _EmptyEntries(tab: tab);
     }
-    final methods = {for (final method in paymentMethods) method.id: method};
+    final methods = {
+      for (final method in widget.paymentMethods) method.id: method,
+    };
     // 종류가 둘인 칸(수입·지출)은 종류마다 제목·건수·합계를 단 구역으로 나누고, 맨 위에는 칸 전체의 건수와 합계를 둔다.
     final sectioned = lists.length > 1;
     return Column(
@@ -153,34 +169,39 @@ class _EntriesContent extends ConsumerWidget {
                 key: ValueKey('section-${kind.name}'),
                 kind: kind,
                 list: list,
+                expanded: _plannedExpanded,
+                onToggle: kind == EntryKind.planned
+                    ? () => setState(() => _plannedExpanded = !_plannedExpanded)
+                    : null,
               ),
-            for (final group in list.groups)
-              _GroupCard(
-                key: ValueKey('group-${kind.name}-${group.key}'),
-                group: group,
-                children: [
-                  for (final entry in group.entries)
-                    EntryRow(
-                      key: ValueKey('entry-${entry.id}'),
-                      entry: entry,
-                      month: month,
-                      member: memberIn(
-                        members,
-                        entryMemberSlot(entry.memberId),
+            if (kind != EntryKind.planned || _plannedExpanded)
+              for (final group in list.groups)
+                _GroupCard(
+                  key: ValueKey('group-${kind.name}-${group.key}'),
+                  group: group,
+                  children: [
+                    for (final entry in group.entries)
+                      EntryRow(
+                        key: ValueKey('entry-${entry.id}'),
+                        entry: entry,
+                        month: month,
+                        member: memberIn(
+                          members,
+                          entryMemberSlot(entry.memberId),
+                        ),
+                        methods: methods,
+                        unsent: ledger.unsentIds.contains(entry.id),
+                        onTap: canWrite
+                            ? () => editEntryWithUndo(
+                                context,
+                                widget.openForm,
+                                entry,
+                                month,
+                              )
+                            : null,
                       ),
-                      methods: methods,
-                      unsent: ledger.unsentIds.contains(entry.id),
-                      onTap: canWrite
-                          ? () => editEntryWithUndo(
-                              context,
-                              openForm,
-                              entry,
-                              month,
-                            )
-                          : null,
-                    ),
-                ],
-              ),
+                  ],
+                ),
           ],
       ],
     );
@@ -243,43 +264,78 @@ class _ListSummary extends StatelessWidget {
   }
 }
 
-/// 수입·지출 칸의 구역 제목(고정 수입·추가 수입, 고정 지출·추가 지출). 종류 이름, 건수, 합계를 달고,
+/// 수입·지출 칸의 구역 제목(고정 수입·추가 수입, 고정 지출·일상 지출). 종류 이름, 건수, 합계를 달고,
 /// 고정 지출은 지급 전 건수, 고정 수입은 받기 전 건수를 단다.
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.kind, required this.list, super.key});
+  const _SectionHeader({
+    required this.kind,
+    required this.list,
+    required this.expanded,
+    required this.onToggle,
+    super.key,
+  });
 
   final EntryKind kind;
   final EntryList list;
+  final bool expanded;
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-      child: Row(
-        spacing: 8,
+    final summary = Padding(
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
         children: [
-          Expanded(
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            spacing: 6,
+            children: [
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        entryKindLabel(kind),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 17,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${list.count}건',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  won(list.total),
+                  key: Key('section-total-${kind.name}'),
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontSize: 15, fontWeight: FontWeight.w700)
+                      .tabularFigures,
+                ),
+              ),
+              if (onToggle != null)
+                Icon(expanded ? Icons.expand_less : Icons.expand_more),
+            ],
+          ),
+          if (list.pendingCount > 0 || list.unpricedCount > 0)
+            Wrap(
               spacing: 8,
               runSpacing: 4,
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    entryKindLabel(kind),
-                    style: theme.textTheme.titleMedium?.copyWith(fontSize: 17),
-                  ),
-                ),
-                Text(
-                  '${list.count}건',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
                 if (list.pendingCount > 0)
                   kind == EntryKind.fixedIncome
                       ? StatusPill(
@@ -290,17 +346,24 @@ class _SectionHeader extends StatelessWidget {
                           '지급 전 ${list.pendingCount}건',
                           key: const Key('entries-unpaid'),
                         ),
+                if (list.unpricedCount > 0)
+                  StatusPill('금액 미정 ${list.unpricedCount}건'),
               ],
             ),
-          ),
-          Text(
-            won(list.total),
-            key: Key('section-total-${kind.name}'),
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontSize: 15, fontWeight: FontWeight.w700)
-                .tabularFigures,
-          ),
         ],
+      ),
+    );
+    if (onToggle == null) return summary;
+    return Semantics(
+      button: true,
+      expanded: expanded,
+      child: InkWell(
+        key: const Key('toggle-planned'),
+        onTap: onToggle,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: summary,
+        ),
       ),
     );
   }
@@ -339,18 +402,18 @@ class _GroupCard extends StatelessWidget {
                   spacing: 8,
                   children: [
                     Expanded(
-                      child: Row(
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 6,
+                        runSpacing: 4,
                         children: [
-                          Flexible(
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                title,
-                                overflow: TextOverflow.ellipsis,
-                                style: headerStyle?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              overflow: TextOverflow.ellipsis,
+                              style: headerStyle?.copyWith(
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -358,11 +421,14 @@ class _GroupCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Text(
-                      won(group.total),
-                      style: headerStyle
-                          ?.copyWith(fontWeight: FontWeight.w600)
-                          .tabularFigures,
+                    Expanded(
+                      child: Text(
+                        won(group.total),
+                        textAlign: TextAlign.end,
+                        style: headerStyle
+                            ?.copyWith(fontWeight: FontWeight.w600)
+                            .tabularFigures,
+                      ),
                     ),
                   ],
                 ),
@@ -383,19 +449,19 @@ class _SavingPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.appColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: scheme.primaryContainer,
+        color: colors.positiveSoft,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         '저축',
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: scheme.onPrimaryContainer,
+          color: colors.positiveText,
         ),
       ),
     );

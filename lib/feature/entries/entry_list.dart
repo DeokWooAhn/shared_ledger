@@ -33,6 +33,7 @@ class EntryList {
     required this.count,
     required this.total,
     this.pendingCount = 0,
+    this.unpricedCount = 0,
   });
 
   /// 한 달 항목에서 [kind] 종류의 목록을 만든다.
@@ -101,6 +102,7 @@ class EntryList {
       count: planned.length,
       total: total,
       pendingCount: planned.where((e) => !e.isPaid).length,
+      unpricedCount: planned.where((e) => e.amount == null).length,
     );
   }
 
@@ -110,6 +112,9 @@ class EntryList {
 
   /// 지급하지 않은 고정 지출이나 받지 않은 고정 수입 건수. 다른 종류는 0이다.
   final int pendingCount;
+
+  /// 금액이 정해지지 않은 고정 지출 건수. 이미 지급 처리된 항목도 포함한다.
+  final int unpricedCount;
 
   bool get isEmpty => count == 0;
 }

@@ -110,7 +110,7 @@ void main() {
       final activity = FakeActivityRepository();
       await pumpActivityApp(tester, activity: activity);
 
-      // 내역 탭에서 추가 지출을 더한다.
+      // 내역 탭에서 일상 지출을 더한다.
       await openTab(tester, HomeTab.entries);
       await tester.tap(
         find.descendant(
@@ -162,13 +162,13 @@ void main() {
       expect(
         inRow(
           updated.id,
-          findSentence("10월 추가 지출 '점심' · 금액 12,000원 → 15,000원"),
+          findSentence("10월 일상 지출 '점심' · 금액 12,000원 → 15,000원"),
         ),
         findsOneWidget,
       );
       expect(inRow(created.id, find.text('추가')), findsOneWidget);
       expect(
-        inRow(created.id, findSentence("10월 추가 지출 '점심' 12,000원")),
+        inRow(created.id, findSentence("10월 일상 지출 '점심' 12,000원")),
         findsOneWidget,
       );
       expect(
@@ -322,11 +322,13 @@ void main() {
     });
 
     testWidgets('기록을 불러오지 못하면 다시 열어 달라고 한다', (tester) async {
-      await pumpActivityApp(
-        tester,
-        activity: FakeActivityRepository()..failNextWatch = true,
-      );
-      await openActivity(tester);
+      final activity = FakeActivityRepository();
+      await pumpActivityApp(tester, activity: activity);
+      // 홈의 최근 기록 구독이 끝난 뒤 상세 화면의 새 구독만 실패시킨다.
+      await openTab(tester, HomeTab.settings);
+      activity.failNextWatch = true;
+      await tapShown(tester, find.byKey(const Key('open-activity')));
+      await settleRoute(tester);
       expect(
         inActivity(findSentence('변경 기록을 불러오지 못했어요.\n잠시 후 다시 열어 주세요.')),
         findsOneWidget,

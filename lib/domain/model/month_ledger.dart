@@ -79,10 +79,17 @@ typedef AutoSettleTarget = ({EntryKind kind, String id});
 ///
 /// 고정 지출·고정 수입 가운데 예정일(`dueOn`)이 있고, 그날이 오늘이거나 지났고, 아직 지급 전·받기 전이며,
 /// 한 번도 자동 완료한 적이 없는([PlannedExpense.autoSettled]) 항목이다. 날짜만 견주고 시각은 보지 않는다.
+/// 금액 미정인 고정 지출은 제외하고 직접 입력한 0원은 포함한다.
 /// 휴지통에 있는지는 보지 않는다. 부르는 쪽이 휴지통 밖의 항목만 넘긴다.
 bool autoSettlesOn(LedgerEntry entry, DateTime today) {
   final DateTime? dueOn = switch (entry) {
-    PlannedExpense(:final dueOn, isPaid: false, autoSettled: false) => dueOn,
+    PlannedExpense(
+      :final dueOn,
+      amount: int(),
+      isPaid: false,
+      autoSettled: false,
+    ) =>
+      dueOn,
     FixedIncome(:final dueOn, isReceived: false, autoSettled: false) => dueOn,
     PlannedExpense() ||
     FixedIncome() ||

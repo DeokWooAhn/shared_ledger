@@ -8,6 +8,7 @@ PlannedExpense plannedDue(
   String id,
   DateTime? dueOn, {
   DateTime? paidOn,
+  int? amount = 150000,
   bool autoSettled = false,
 }) => PlannedExpense(
   id: id,
@@ -15,7 +16,7 @@ PlannedExpense plannedDue(
   memberId: 'owner',
   title: '관리비',
   paymentMethodId: 'p-account',
-  amount: 150000,
+  amount: amount,
   paidOn: paidOn,
   dueOn: dueOn,
   autoSettled: autoSettled,
@@ -60,6 +61,20 @@ void main() {
         (EntryKind.planned, 'today'),
         (EntryKind.planned, 'past'),
       ]);
+    });
+
+    test('예정일이 지나도 금액 미정은 남기고 직접 입력한 0원은 자동 완료한다', () {
+      final due = DateTime(2026, 10, 10);
+      final month = MonthLedger(
+        plannedExpenses: [
+          plannedDue('unknown', due, amount: null),
+          plannedDue('zero', due, amount: 0),
+        ],
+      );
+
+      expect(autoSettleTargets(month, today).map((e) => e.id), ['zero']);
+      // 자동 완료 대상에서 빠져도 가계부 시작일을 바꾸면 예정일은 다시 맞춘다.
+      expect(redatesFixed(month.plannedExpenses.first, today), isTrue);
     });
 
     test('오늘 0시여도 예정일 당일은 대상이다(시각은 보지 않는다)', () {

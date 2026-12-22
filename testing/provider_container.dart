@@ -79,6 +79,7 @@ ProviderContainer createContainer({
   FakeInstallmentsRepository? installments,
   FakeActivityRepository? activity,
   FakeHolidaysRepository? holidays,
+  FakeEntryPreferencesRepository? entryPreferences,
   FakeThemeModeRepository? themeMode,
   FakePushRepository? push,
   FakeDeletionFeedbackRepository? deletionFeedback,
@@ -102,6 +103,9 @@ ProviderContainer createContainer({
       ledgerRepositoryProvider.overrideWithValue(ledgerFake),
       settingsRepositoryProvider.overrideWithValue(fakes.settings),
       memberPhotoRepositoryProvider.overrideWithValue(fakes.memberPhotos),
+      entryPreferencesRepositoryProvider.overrideWithValue(
+        entryPreferences ?? FakeEntryPreferencesRepository(),
+      ),
       entriesRepositoryProvider.overrideWithValue(fakes.entries),
       templatesRepositoryProvider.overrideWithValue(fakes.templates),
       installmentsRepositoryProvider.overrideWithValue(fakes.installments),

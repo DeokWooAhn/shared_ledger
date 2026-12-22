@@ -31,6 +31,35 @@ TextEditingValue type(String before, String after, {int? cursor}) =>
 }
 
 void main() {
+  group('금액 키패드', () {
+    test('선택한 숫자를 00으로 바꾸고 커서를 새 숫자 뒤에 둔다', () {
+      const old = TextEditingValue(
+        text: '12,345',
+        selection: TextSelection(baseOffset: 5, extentOffset: 3),
+      );
+      final value = editWonWithKey(old, '00');
+      expect(value.text, '12,005');
+      expect(value.selection.extentOffset, 5);
+    });
+
+    test('쉼표 바로 뒤에서 지우면 앞 숫자를 지운다', () {
+      const old = TextEditingValue(
+        text: '1,234',
+        selection: TextSelection.collapsed(offset: 2),
+      );
+      final value = editWonWithKey(old, '');
+      expect(value.text, '234');
+      expect(value.selection.extentOffset, 0);
+      expect(editWonWithKey(value, ''), value);
+    });
+
+    test('00을 붙여 12자리가 넘으면 그대로 두고 빈 칸에서는 0으로 시작한다', () {
+      const old = TextEditingValue(text: '99,999,999,999');
+      expect(editWonWithKey(old, '00'), old);
+      expect(editWonWithKey(TextEditingValue.empty, '00').text, '0');
+    });
+  });
+
   group('금액 글자 읽기', () {
     test('쉼표를 빼고 원 단위 정수로 읽고, 숫자가 없으면 null이다', () {
       expect(parseWon('186,000'), 186000);

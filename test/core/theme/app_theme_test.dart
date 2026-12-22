@@ -33,6 +33,10 @@ void main() {
 
       group('글자와 바탕의 대비가 4.5:1 이상이다', () {
         final pairs = <(String, Color, Color)>[
+          ('주의 글자 / 주의 바탕', colors.warningText, colors.warningSoft),
+          ('주의 글자 / 카드', colors.warningText, scheme.surfaceContainerLowest),
+          ('저축 글자 / 저축 바탕', colors.positiveText, colors.positiveSoft),
+          ('저축 글자 / 카드', colors.positiveText, scheme.surfaceContainerLowest),
           ('버튼 글자 / 버튼', scheme.onPrimary, scheme.primary),
           ('포인트 색 위 글자 / 포인트 색', scheme.onTertiary, scheme.tertiary),
           (

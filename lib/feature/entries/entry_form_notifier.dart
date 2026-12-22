@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/repository/entries_repository.dart';
 import '../../domain/repository/installments_repository.dart';
 import '../../domain/repository/templates_repository.dart';
+import '../../core/providers/entry_preferences_provider.dart';
 import '../../core/providers/providers.dart';
 import '../../core/providers/usecases.dart';
 import '../../domain/model/entry_edit.dart';
@@ -192,6 +195,7 @@ class EntryFormState {
     String? memberId,
     String? categoryId,
     String? paymentMethodId,
+    bool clearPayment = false,
     String? cardId,
     int? dueDay,
     DueDayOffShift? dayOff,
@@ -203,7 +207,9 @@ class EntryFormState {
     kind: kind,
     memberId: memberId ?? this.memberId,
     categoryId: categoryId ?? this.categoryId,
-    paymentMethodId: paymentMethodId ?? this.paymentMethodId,
+    paymentMethodId: clearPayment
+        ? null
+        : paymentMethodId ?? this.paymentMethodId,
     cardId: cardId ?? this.cardId,
     date: date,
     dueDay: dueDay ?? this.dueDay,
@@ -325,6 +331,7 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
 
   // 화면을 연 가계부. 저장·휴지통·그만하기는 이 가계부에만 한다.
   String? _ledgerId;
+  bool _pickedPayment = false;
 
   // 고치는 고정 지출·고정 수입의 반복 설정이 화면을 열 때(그때 목록을 아직 못 받았으면 목록을 처음 받았을 때) 가졌던
   // 매달 예정일. 저장할 때 그사이 상대가 매달 예정일을 바꿨는지 견주는 데 쓴다.
@@ -360,14 +367,64 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
         date: draft.date,
       );
     }
+    // 최근 수단과 목록은 어느 쪽이 먼저 도착해도 된다. 사용자가 고른 뒤에는 바꾸지 않는다.
+    if (args.kind == EntryKind.extra || args.kind == EntryKind.planned) {
+      ref.listen(lastPaymentMethodProvider, (_, _) => _suggestPayment());
+      ref.listen(paymentMethodsProvider, (_, next) {
+        if (next.asData == null || state.busy) return;
+        _clearUnavailablePayment();
+        _suggestPayment();
+      });
+    }
     // 누가는 처음에 나다. 관리자면 owner, 초대로 들어온 사람이면 partner.
     final uid = ref.read(authUserProvider).value?.uid;
     final ledger = ref.read(currentLedgerProvider);
     final mine = uid == null ? null : ledger?.slotOf(uid);
     return EntryFormState(
       kind: args.kind,
+      paymentMethodId: args.kind == EntryKind.extra ? _recentPayment() : null,
       memberId: (mine ?? MemberSlot.owner).name,
       date: _defaultDate(args.kind),
+    );
+  }
+
+  String? _recentPayment() {
+    if (_openedLedger() == null) return null;
+    final id = ref.read(lastPaymentMethodProvider).asData?.value;
+    final methods = ref.read(paymentMethodsProvider).asData?.value;
+    return methods != null && methods.any((m) => !m.hidden && m.id == id)
+        ? id
+        : null;
+  }
+
+  bool _unavailablePayment(String id) {
+    final methods = ref.read(paymentMethodsProvider).asData?.value;
+    return methods != null && !methods.any((m) => !m.hidden && m.id == id);
+  }
+
+  // 상대가 숨기거나 지운 수단은 다시 고르게 한다. 직접 고른 적이 있으면 추천으로 대체하지 않는다.
+  void _clearUnavailablePayment() {
+    final id = state.paymentMethodId;
+    if (id == null || !_unavailablePayment(id)) return;
+    state = state.copyWith(
+      clearPayment: true,
+      installment: false,
+      installmentProblems: const {},
+      problems: {...state.problems, EntryProblem.paymentMethodMissing},
+    );
+  }
+
+  void _suggestPayment() {
+    if (_pickedPayment || state.kind != EntryKind.extra || state.busy) return;
+    final id = _recentPayment();
+    if (id == state.paymentMethodId) return;
+    state = state.copyWith(
+      paymentMethodId: id,
+      clearPayment: id == null,
+      installment: false,
+      problems: id == null
+          ? state.problems
+          : ({...state.problems}..remove(EntryProblem.paymentMethodMissing)),
     );
   }
 
@@ -404,7 +461,12 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
   void selectKind(EntryKind kind) {
     if (args.entry != null || state.busy || kind == state.kind) return;
     final keepsPayment = kind == EntryKind.planned || kind == EntryKind.extra;
-    final paymentMethodId = keepsPayment ? state.paymentMethodId : null;
+    if (!keepsPayment) _pickedPayment = false;
+    final paymentMethodId = keepsPayment && _pickedPayment
+        ? state.paymentMethodId
+        : kind == EntryKind.extra
+        ? _recentPayment()
+        : null;
     state = EntryFormState(
       kind: kind,
       memberId: state.memberId,
@@ -521,6 +583,7 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
   /// 결제수단을 고른다. 신용카드가 아닌 것을 고르면 할부가 꺼진다.
   void selectPaymentMethod(String id) {
     if (state.busy) return;
+    _pickedPayment = true;
     state = state.copyWith(
       paymentMethodId: id,
       installment: state.installment && _isCard(id),
@@ -609,6 +672,7 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
       return;
     }
     final entry = args.entry;
+    if (entry == null) _clearUnavailablePayment();
     // 고치는 고정 지출·고정 수입은 반복 설정이 있는지 봐야 한다. 목록을 아직 받지 않았으면 받아 온다.
     var templates = ref.read(templatesProvider).value;
     if (entry != null && entry.kind.isFixed && templates == null) {
@@ -645,6 +709,23 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
       },
       memo: trimmedMemo.isEmpty ? null : trimmedMemo,
     );
+    final recent = entry == null && draft.kind == EntryKind.extra
+        ? ref.read(lastPaymentMethodProvider.notifier)
+        : null;
+    void rememberPayment() {
+      final id = draft.paymentMethodId;
+      if (recent == null ||
+          id == null ||
+          !ref.mounted ||
+          state.outcome != EntryFormOutcome.saved ||
+          _unavailablePayment(id) ||
+          _openedLedger() == null ||
+          ref.read(authUserProvider).value?.uid != uid) {
+        return;
+      }
+      unawaited(recent.remember(id));
+    }
+
     // 할부는 새 추가 지출만이고, 저장은 할부 UseCase가 맡는다(회차 항목을 여러 달에 만든다).
     if (state.installment && entry == null && draft.kind == EntryKind.extra) {
       await _saveInstallment(
@@ -655,6 +736,7 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
         freeMonths: installmentFreeMonths,
         uid: uid,
       );
+      rememberPayment();
       return;
     }
     final problems = fixed
@@ -709,6 +791,7 @@ class EntryFormNotifier extends Notifier<EntryFormState> {
       state = refused.isEmpty
           ? state.withStatus(outcome: EntryFormOutcome.saved)
           : state.withStatus().copyWith(problems: refused);
+      rememberPayment();
     } on EntryEditConflict catch (e) {
       if (!ref.mounted) return;
       state = state.withStatus(conflict: e);

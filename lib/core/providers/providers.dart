@@ -501,7 +501,7 @@ final ledgerPeriodProvider = Provider.autoDispose
 
 /// 지금 가계부의 최근 변경 기록([activityPageSize]건, 새것부터). 가계부가 없으면 빈 목록.
 ///
-/// 계속 늘어나는 목록이라 변경 기록 화면이 열려 있을 때만 구독한다(autoDispose). 더 오래된 기록은 화면이 따로 읽는다.
+/// 홈의 최근 변경 요약이나 변경 기록 화면을 볼 때만 구독한다(autoDispose). 더 오래된 기록은 화면이 따로 읽는다.
 final recentActivityProvider = StreamProvider.autoDispose<List<Activity>>((
   ref,
 ) {
@@ -509,3 +509,22 @@ final recentActivityProvider = StreamProvider.autoDispose<List<Activity>>((
   if (ledgerId == null) return Stream.value(const []);
   return ref.watch(activityUseCasesProvider).watchRecentActivity(ledgerId);
 });
+
+/// 만들기를 마친 사람이 홈에서 한 번 보는 초대 제안. 로그인 계정이 바뀌면 지운다.
+final inviteSuggestionProvider = NotifierProvider<InviteSuggestion, String?>(
+  InviteSuggestion.new,
+);
+
+class InviteSuggestion extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(authUserProvider.select((user) => user.value?.uid));
+    return null;
+  }
+
+  /// 새로 만든 가계부에서만 보여 준다.
+  void suggest(String ledgerId) => state = ledgerId;
+
+  /// 초대를 시작하거나 미루면 다시 제안하지 않는다.
+  void dismiss() => state = null;
+}

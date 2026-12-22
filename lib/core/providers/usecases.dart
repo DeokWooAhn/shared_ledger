@@ -54,6 +54,7 @@ final memberPhotoUseCasesProvider = Provider<MemberPhotoUseCases>(
 final entryUseCasesProvider = Provider<EntryUseCases>(
   (ref) => EntryUseCases(
     ref.watch(entriesRepositoryProvider),
+    ref.watch(entryPreferencesRepositoryProvider),
     now: ref.watch(clockProvider),
   ),
 );

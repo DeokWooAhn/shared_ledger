@@ -189,7 +189,7 @@ class _TrashContent extends ConsumerWidget {
     FixedIncome(:final title) ||
     PlannedExpense(:final title) ||
     ExtraExpense(:final title) => title,
-    CardBill(:final cardId) => methods[cardId]?.name ?? '신용카드 지출',
+    CardBill(:final cardId) => methods[cardId]?.name ?? '신용카드 대금',
   };
 }
 
@@ -274,11 +274,23 @@ class _TrashRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                Text(
-                  won(amount ?? 0),
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w700)
-                      .tabularFigures,
+                Expanded(
+                  child: Text(
+                    amount == null ? '금액 미정' : won(amount),
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(
+                          color: switch (entry) {
+                            Income() || FixedIncome() => colors.positiveText,
+                            PlannedExpense(amount: null) => colors.warningText,
+                            PlannedExpense() ||
+                            ExtraExpense() ||
+                            CardBill() => null,
+                          },
+                          fontWeight: FontWeight.w700,
+                        )
+                        .tabularFigures,
+                  ),
                 ),
               ],
             ),
@@ -333,7 +345,7 @@ class _PurgeDialog extends StatelessWidget {
         spacing: 8,
         children: [
           Text(
-            [title, won(amount ?? 0)].join(' · '),
+            [title, amount == null ? '금액 미정' : won(amount)].join(' · '),
             style: theme.textTheme.bodyMedium?.copyWith(
               fontWeight: FontWeight.w600,
             ),

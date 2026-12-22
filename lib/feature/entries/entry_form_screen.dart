@@ -18,8 +18,10 @@ import '../../domain/model/year_month.dart';
 import '../../core/widget/form_parts.dart';
 import '../../core/widget/keep_all.dart';
 import '../../core/widget/labeled_field.dart';
+import '../../core/widget/member_avatar.dart';
 import '../../core/widget/won_input.dart';
 import '../../domain/format/won.dart';
+import 'amount_keypad.dart';
 import 'date_pick_sheet.dart';
 import 'due_day_sheet.dart';
 import 'edit_conflict_dialog.dart';
@@ -90,7 +92,7 @@ String _titleHint(EntryKind kind) => switch (kind) {
 /// 항목 입력·수정 화면(design/app/05, 고정 지출 고치기는 05b). 뒤로 단추로 닫는 전체 화면이고,
 /// 넓은 화면에서는 가운데 560폭으로 둔다.
 ///
-/// 맨 위 종류 칸을 누르면 종류 고르기 시트(05c)가 뜬다. 종류마다 칸이 다르다. 고정 지출은 분류·매달 예정일·지급 완료,
+/// 새 지출은 맨 위에서 종류를 바로 고르고, 수입은 종류 고르기 시트(05c)를 연다. 종류마다 칸이 다르다. 고정 지출은 분류·매달 예정일·지급 완료,
 /// 고정 수입은 매달 예정일·받음 완료, 추가 수입은 받은 날, 카드 지출은 어느 카드인지를 받는다.
 /// 반복 설정이 있는 고정 지출·고정 수입을 고칠 때는 '다음 달부터도 이 금액으로'를 고르고, 지우는 대신 그만한다.
 /// 저장하거나 휴지통에 넣거나 그만하면 [EntryFormOutcome]을 돌려주며 닫힌다.
@@ -114,11 +116,14 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
   final _installmentFreeMonths = TextEditingController();
   // 금액에서 키보드의 다음 키를 누르면 내용 칸으로 옮긴다.
   final _titleFocus = FocusNode();
+  final _amountFocus = FocusNode();
+  bool _memoExpanded = false;
 
   @override
   void initState() {
     super.initState();
     final entry = widget.args.entry;
+    _amountFocus.addListener(_refreshAmount);
     _amount = TextEditingController(text: wonInputText(entry?.amount));
     _title = TextEditingController(
       text: switch (entry) {
@@ -136,12 +141,12 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       _installmentFee,
       _installmentFreeMonths,
     ]) {
-      controller.addListener(_installmentInputChanged);
+      controller.addListener(_refreshAmount);
     }
   }
 
   // 할부 미리보기에 쓰는 칸이 바뀌면 다시 그린다. 미리보기는 화면에만 있는 값이라 Notifier로 올리지 않는다.
-  void _installmentInputChanged() {
+  void _refreshAmount() {
     if (mounted) setState(() {});
   }
 
@@ -153,8 +158,11 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       _installmentFee,
       _installmentFreeMonths,
     ]) {
-      controller.removeListener(_installmentInputChanged);
+      controller.removeListener(_refreshAmount);
     }
+    _amountFocus
+      ..removeListener(_refreshAmount)
+      ..dispose();
     _amount.dispose();
     _title.dispose();
     _memo.dispose();
@@ -163,6 +171,54 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     _installmentFreeMonths.dispose();
     _titleFocus.dispose();
     super.dispose();
+  }
+
+  void _enterAmount(String digits) {
+    final next = editWonWithKey(_amount.value, digits);
+    if (_amount.value == next) return;
+    _amount.value = next;
+    ref
+        .read(entryFormNotifierProvider(widget.args).notifier)
+        .textEdited(EntryTextField.amount);
+  }
+
+  Future<void> _confirmStop(EntryKind kind) async {
+    final month = widget.args.month;
+    final ledgerId = ref.read(currentLedgerProvider)?.id;
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(keepAll('${entryKindLabel(kind)}을 그만할까요?')),
+        scrollable: true,
+        content: Text(
+          keepAll(
+            '${month.year}년 ${month.month}월과 그 이후의 미완료 항목을 휴지통에 넣어요.\n'
+            '이미 지급하거나 받은 내역은 남아요. 앞으로는 매달 만들지 않아요.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('entry-stop-cancel'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소'),
+          ),
+          TextButton(
+            key: const Key('entry-stop-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('그만하기'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        proceed != true ||
+        ledgerId != ref.read(currentLedgerProvider)?.id) {
+      return;
+    }
+    await ref.read(entryFormNotifierProvider(widget.args).notifier).stop();
   }
 
   void _save({EditConflictChoice? choice}) => ref
@@ -247,15 +303,26 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       notifier.conflictShown();
       unawaited(_resolve(conflict));
     });
-    // 쓰던 가계부가 다른 가계부로 바뀌면, 다른 가계부에 저장되지 않게 알리고 닫는다.
-    ref.listen(currentLedgerProvider.select((ledger) => ledger?.id), (_, _) {
+    // 중단 확인창이나 자판이 떠 있어도 이전 가계부의 입력 화면까지 닫는다.
+    void closeForm() {
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isActive) return;
+      final navigator = Navigator.of(context);
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(keepAll('가계부가 바뀌어 입력을 닫았어요.'))));
-      // 화면이 스스로 닫는 길이라 maybePop이 아니라 pop이다. maybePop은 키보드가 올라와 있으면
-      // DismissKeyboardOnBack에 막혀서, 닫았다고 알려 놓고 화면만 남는다.
-      Navigator.of(context).pop();
-    });
+      navigator.popUntil((candidate) => candidate == route);
+      navigator.pop();
+    }
+
+    ref.listen(
+      currentLedgerProvider.select((ledger) => ledger?.id),
+      (_, _) => closeForm(),
+    );
+    ref.listen(
+      authUserProvider.select((user) => user.value?.uid),
+      (_, _) => closeForm(),
+    );
     ref.listen(provider.select((s) => s.outcome), (_, outcome) {
       if (outcome != null) Navigator.of(context).pop(outcome);
     });
@@ -314,16 +381,32 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         installments.hasError;
     final canAddInstallment = !isEdit && kind == EntryKind.extra && paidByCard;
     final enabled = !state.busy;
+    final newExpense = !isEdit && EntryTab.of(kind) == EntryTab.expense;
+    final quick = newExpense && kind == EntryKind.extra;
+    // 가로 화면처럼 높이가 짧으면 기기 자판으로 입력해 본문 자리를 확보한다.
+    final useKeypad = newExpense && MediaQuery.sizeOf(context).height >= 500;
+    final showKeypad =
+        useKeypad &&
+        _amountFocus.hasFocus &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
     final fields = <Widget>[
       // 종류는 연 칸(수입·지출) 안에서만 바꾼다. 카드 지출처럼 고를 것이 하나뿐이면 누를 수 없다.
-      EntryKindField(
-        kind: kind,
-        onTap: isEdit || !enabled || EntryTab.of(kind).kinds.length < 2
-            ? null
-            : () => _pickKind(kind),
-      ),
+      if (newExpense)
+        ExpenseKindSelector(
+          selected: kind,
+          onChanged: enabled ? notifier.selectKind : null,
+        )
+      else
+        EntryKindField(
+          kind: kind,
+          onTap: isEdit || !enabled || EntryTab.of(kind).kinds.length < 2
+              ? null
+              : () => _pickKind(kind),
+        ),
       WonAmountField(
         controller: _amount,
+        focusNode: _amountFocus,
+        useKeypad: useKeypad,
         identifier: 'entry-amount',
         fieldKey: const Key('entry-amount'),
         optional: kind == EntryKind.planned,
@@ -374,12 +457,21 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         ),
       ChoiceGroup(
         label: '누가',
+        compact: quick,
         errorText: errorOf({EntryProblem.memberInvalid}),
         children: [
           for (final slot in memberOrder)
             ChoicePill(
               key: Key('entry-member-${slot.name}'),
               label: memberIn(members, slot).name,
+              avatar: quick
+                  ? ExcludeSemantics(
+                      child: MemberAvatar(
+                        member: memberIn(members, slot),
+                        size: 22,
+                      ),
+                    )
+                  : null,
               selected: state.memberId == slot.name,
               onSelected: enabled ? () => notifier.selectMember(slot) : null,
             ),
@@ -405,9 +497,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       if (kind == EntryKind.planned || kind == EntryKind.extra)
         ChoiceGroup(
           label: '결제수단',
+          compact: quick,
           errorText: errorOf({EntryProblem.paymentMethodMissing}),
           empty: methods.isEmpty ? '설정에서 결제수단을 먼저 추가해 주세요.' : null,
-          note: paidByCard ? '신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요.' : null,
+          note: paidByCard ? '신용카드로 낸 돈은 다음 달 신용카드 대금으로 빠져나가요.' : null,
           noteKey: const Key('entry-card-note'),
           children: [
             for (final method in methods)
@@ -439,6 +532,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       if (kind == EntryKind.cardBill)
         ChoiceGroup(
           label: '신용카드',
+          hint: '통장에서 출금된 신용카드 대금만 적어요.\n신용카드로 산 물건은 일상 지출에 적어 주세요.',
           errorText: errorOf({EntryProblem.cardMissing}),
           empty: cards.isEmpty ? '설정에서 신용카드를 먼저 추가해 주세요.' : null,
           children: [
@@ -481,84 +575,102 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       if (kind.isFixed)
         _PaidSwitch(
           income: kind == EntryKind.fixedIncome,
+          paidByCard: paidByCard,
+          hasAmount: _amount.text.isNotEmpty,
+          automaticHistory: switch (args.entry) {
+            PlannedExpense(:final autoSettled) ||
+            FixedIncome(:final autoSettled) => autoSettled,
+            _ => false,
+          },
+          scheduled:
+              fixed ||
+              switch (args.entry) {
+                PlannedExpense(:final dueOn) ||
+                FixedIncome(:final dueOn) => dueOn != null,
+                _ => false,
+              },
           paid: state.paid,
           onChanged: enabled ? notifier.setPaid : null,
         ),
       if (!kind.isFixed || state.paid)
         _DateField(
           label: entryDateLabel(kind),
+          compact: quick,
           date: state.date,
           // 고정 지출의 지급한 날, 고정 수입의 받은 날은 지급 완료·받음 완료 스위치로 비운다.
           onClear: kind.isFixed || !enabled ? null : notifier.clearDate,
           onTap: enabled ? () => _pickDate(state) : null,
         ),
-      LabeledField(
-        label: '메모',
-        child: TextField(
-          key: const Key('entry-memo'),
-          controller: _memo,
-          enabled: enabled,
-          maxLength: entryMemoMaxLength,
-          decoration: InputDecoration(
-            counterText: '',
-            hintText: '메모를 남길 수 있어요 (선택)',
-            errorText: errorOf({EntryProblem.memoTooLong}),
-          ),
-          textInputAction: TextInputAction.done,
-          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-          onChanged: (_) => notifier.textEdited(EntryTextField.memo),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            FilledButton(
-              key: const Key('entry-save'),
-              onPressed: enabled ? _save : null,
-              child: const Text('저장', semanticsIdentifier: 'entry-save'),
+      if (newExpense &&
+          !_memoExpanded &&
+          !problems.contains(EntryProblem.memoTooLong))
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: const Key('entry-add-memo'),
+            style: TextButton.styleFrom(
+              foregroundColor: context.appColors.accentText,
             ),
-            if (isEdit && template != null)
-              TextButton(
-                key: const Key('entry-stop'),
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.error,
-                  minimumSize: const Size(64, 48),
-                ),
-                onPressed: enabled ? notifier.stop : null,
-                child: Text('${entryKindLabel(kind)} 그만하기'),
-              )
-            else if (isEdit && installment != null)
-              TextButton(
-                key: const Key('entry-stop-installment'),
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.error,
-                  minimumSize: const Size(64, 48),
-                ),
-                onPressed: enabled ? notifier.stopInstallment : null,
-                child: const Text('할부 그만하기'),
-              )
-            else if (isEdit && templateKnown && installmentKnown)
-              TextButton.icon(
-                key: const Key('entry-trash'),
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.error,
-                  minimumSize: const Size(64, 48),
-                ),
-                onPressed: enabled ? notifier.trash : null,
-                icon: const Icon(Icons.delete_outline, size: 20),
-                label: const Text(
-                  '휴지통에 넣기',
-                  semanticsIdentifier: 'entry-trash',
-                ),
-              ),
-          ],
+            onPressed: enabled
+                ? () => setState(() => _memoExpanded = true)
+                : null,
+            icon: const Icon(Icons.add),
+            label: const Text('메모 추가'),
+          ),
+        )
+      else
+        LabeledField(
+          label: '메모',
+          child: TextField(
+            key: const Key('entry-memo'),
+            controller: _memo,
+            autofocus: newExpense && _memoExpanded,
+            enabled: enabled,
+            maxLength: entryMemoMaxLength,
+            decoration: InputDecoration(
+              counterText: '',
+              hintText: '메모를 남길 수 있어요 (선택)',
+              errorText: errorOf({EntryProblem.memoTooLong}),
+            ),
+            textInputAction: TextInputAction.done,
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+            onChanged: (_) => notifier.textEdited(EntryTextField.memo),
+          ),
         ),
-      ),
+      if (isEdit && template != null)
+        TextButton(
+          key: const Key('entry-stop'),
+          style: TextButton.styleFrom(
+            foregroundColor: scheme.error,
+            minimumSize: const Size(64, 48),
+          ),
+          onPressed: enabled ? () => _confirmStop(kind) : null,
+          child: Text('${entryKindLabel(kind)} 그만하기'),
+        )
+      else if (isEdit && installment != null)
+        TextButton(
+          key: const Key('entry-stop-installment'),
+          style: TextButton.styleFrom(
+            foregroundColor: scheme.error,
+            minimumSize: const Size(64, 48),
+          ),
+          onPressed: enabled ? notifier.stopInstallment : null,
+          child: const Text('할부 그만하기'),
+        )
+      else if (isEdit && templateKnown && installmentKnown)
+        TextButton.icon(
+          key: const Key('entry-trash'),
+          style: TextButton.styleFrom(
+            foregroundColor: scheme.error,
+            minimumSize: const Size(64, 48),
+          ),
+          onPressed: enabled ? notifier.trash : null,
+          icon: const Icon(Icons.delete_outline, size: 20),
+          label: const Text('휴지통에 넣기', semanticsIdentifier: 'entry-trash'),
+        ),
     ];
     return DismissKeyboardOnBack(
+      keypadVisible: showKeypad,
       child: Scaffold(
         backgroundColor: scheme.surfaceContainerLowest,
         body: SafeArea(
@@ -577,19 +689,39 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                     identifier: 'entry-form-title',
                   ),
                   Expanded(
-                    child: ListView(
-                      // 입력란이나 금액 줄 위에서 시작한 스크롤은 밖을 누른 것으로 치지 않아서, 스크롤하면 키보드를 닫는다.
+                    child: SingleChildScrollView(
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                      children: [
-                        for (final (index, field) in fields.indexed) ...[
-                          if (index > 0) const SizedBox(height: 22),
-                          field,
-                        ],
-                      ],
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: quick ? 8 : 18,
+                        children: fields,
+                      ),
                     ),
                   ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        key: const Key('entry-save'),
+                        onPressed: enabled ? _save : null,
+                        child: const Text(
+                          '저장',
+                          semanticsIdentifier: 'entry-save',
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (showKeypad)
+                    AmountKeypad(
+                      key: const Key('amount-keypad'),
+                      onKey: enabled ? _enterAmount : null,
+                    ),
                 ],
               ),
             ),
@@ -671,7 +803,7 @@ class _InstallmentFields extends StatelessWidget {
             ),
           ),
           subtitle: Text(
-            keepAll('총금액을 적고 개월 수만큼 나누면, 다음 달들의 추가 지출로 자동으로 생겨요.'),
+            keepAll('총금액을 적고 개월 수만큼 나누면, 이번 달부터 매달 일상 지출로 기록돼요.'),
             style: theme.textTheme.bodySmall?.copyWith(
               color: context.appColors.textMuted,
             ),
@@ -876,23 +1008,37 @@ class _AmountForLater extends StatelessWidget {
 class _PaidSwitch extends StatelessWidget {
   const _PaidSwitch({
     required this.income,
+    required this.paidByCard,
+    required this.hasAmount,
+    required this.automaticHistory,
+    required this.scheduled,
     required this.paid,
     required this.onChanged,
   });
 
   final bool income;
+  final bool paidByCard;
+  final bool hasAmount;
+  final bool automaticHistory;
+  final bool scheduled;
   final bool paid;
   final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final note = switch ((income, paid)) {
-      (false, true) => '현금 유출에 들어가요.',
-      (false, false) => '아직 빠져나가지 않은 돈이에요.',
-      (true, true) => '현금 유입에 들어가요.',
-      (true, false) => '아직 들어오지 않은 돈이에요.\n받으면 켜 주세요.',
-    };
+    final note = [
+      if (paidByCard)
+        '신용카드 사용분에 포함돼요. 대금 출금은 따로 기록해 주세요.'
+      else if (paid && hasAmount)
+        income ? '들어온 돈에 포함돼요.' : '나간 돈에 포함돼요.',
+      if (automaticHistory)
+        '예정일에 자동 완료한 이력이 있어요. 실제 입출금을 확인해 주세요.'
+      else if (!paid && scheduled)
+        !income && !hasAmount
+            ? '금액이 미정이면 자동으로 지급 완료하지 않아요.'
+            : '예정일부터 가계부를 열면 자동으로 완료해요. 실제 입출금을 확인해 주세요.',
+    ].join('\n');
     return SwitchListTile(
       key: Key(income ? 'entry-received' : 'entry-paid'),
       contentPadding: EdgeInsets.zero,
@@ -904,7 +1050,9 @@ class _PaidSwitch extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ),
-      subtitle: Text(keepAll(note), style: theme.textTheme.bodySmall),
+      subtitle: note.isEmpty
+          ? null
+          : Text(keepAll(note), style: theme.textTheme.bodySmall),
     );
   }
 }
@@ -919,12 +1067,14 @@ class _DateField extends StatelessWidget {
     required this.date,
     required this.onTap,
     required this.onClear,
+    required this.compact,
   });
 
   final String label;
   final DateTime? date;
   final VoidCallback? onTap;
   final VoidCallback? onClear;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -932,45 +1082,56 @@ class _DateField extends StatelessWidget {
     final date = this.date;
     final onClear = this.onClear;
     final text = date == null ? null : entryLongDate(date);
+    final title = ExcludeSemantics(
+      child: Text(label, style: theme.textTheme.labelMedium),
+    );
+    final field = Semantics(
+      container: true,
+      button: true,
+      label: label,
+      value: text ?? '고르지 않음',
+      child: InkWell(
+        key: const Key('entry-date'),
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: InputDecorator(
+          isEmpty: text == null,
+          decoration: InputDecoration(
+            isDense: compact,
+            hintText: '날짜를 고를 수 있어요 (선택)',
+            enabled: onTap != null,
+            suffixIcon: text == null || onClear == null
+                ? const ExcludeSemantics(
+                    child: Icon(Icons.calendar_today_outlined, size: 20),
+                  )
+                : IconButton(
+                    key: const Key('entry-date-clear'),
+                    tooltip: '날짜 지우기',
+                    onPressed: onClear,
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+          ),
+          child: ExcludeSemantics(
+            child: Text(text ?? '', style: theme.textTheme.bodyLarge),
+          ),
+        ),
+      ),
+    );
+    if (compact &&
+        text != null &&
+        MediaQuery.textScalerOf(context).scale(16) <= 20) {
+      return Row(
+        spacing: 16,
+        children: [
+          title,
+          Expanded(child: field),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
-      children: [
-        ExcludeSemantics(
-          child: Text(label, style: theme.textTheme.labelMedium),
-        ),
-        Semantics(
-          container: true,
-          button: true,
-          label: label,
-          value: text ?? '고르지 않음',
-          child: InkWell(
-            key: const Key('entry-date'),
-            borderRadius: BorderRadius.circular(12),
-            onTap: onTap,
-            child: InputDecorator(
-              isEmpty: text == null,
-              decoration: InputDecoration(
-                hintText: '날짜를 고를 수 있어요 (선택)',
-                enabled: onTap != null,
-                suffixIcon: text == null || onClear == null
-                    ? const ExcludeSemantics(
-                        child: Icon(Icons.calendar_today_outlined, size: 20),
-                      )
-                    : IconButton(
-                        key: const Key('entry-date-clear'),
-                        tooltip: '날짜 지우기',
-                        onPressed: onClear,
-                        icon: const Icon(Icons.close, size: 20),
-                      ),
-              ),
-              child: ExcludeSemantics(
-                child: Text(text ?? '', style: theme.textTheme.bodyLarge),
-              ),
-            ),
-          ),
-        ),
-      ],
+      children: [title, field],
     );
   }
 }

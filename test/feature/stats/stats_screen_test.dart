@@ -9,7 +9,6 @@ import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
 import 'package:shared_ledger/domain/model/payment_method.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
-import 'package:shared_ledger/feature/entries/entries_screen.dart';
 import 'package:shared_ledger/feature/home/home_shell.dart';
 import 'package:shared_ledger/feature/stats/stats_period_sheet.dart';
 import 'package:shared_ledger/feature/stats/stats_screen.dart';
@@ -33,11 +32,12 @@ Ledger ledgerWith(Set<YearMonth>? months, {MemberRole? myRole}) => Ledger(
   months: months,
 );
 
-/// [income]이 들어오고, 대출원금(저축) [saved](지급 완료면 [paid])와 추가 지출 [spent]가 나간 달.
+/// [income]이 들어오고, 대출원금(저축) [saved](지급 완료면 [paid])와 일상 지출 [spent]가 나간 달.
 MonthLedger monthOf({
   int income = 0,
   int saved = 0,
   bool paid = true,
+  String savingMethodId = 'p-account',
   int spent = 0,
   String paymentMethodId = 'p-account',
 }) => MonthLedger(
@@ -52,7 +52,7 @@ MonthLedger monthOf({
         categoryId: 'c-principal',
         memberId: 'partner',
         title: '대출원금',
-        paymentMethodId: 'p-account',
+        paymentMethodId: savingMethodId,
         amount: saved,
         paidOn: paid ? DateTime(2026, 9, 10) : null,
       ),
@@ -141,12 +141,34 @@ void main() {
     expect(textOf(tester, const Key('saved-cash')), '2,400,000원');
   });
 
+  testWidgets('모은 돈은 지급 전 신용카드 저축도 포함하고 그 기준을 밝힌다', (tester) async {
+    await pumpStats(
+      tester,
+      months: {
+        october: monthOf(
+          income: 1000000,
+          saved: 50000,
+          paid: false,
+          savingMethodId: card.id,
+        ),
+      },
+    );
+    expect(textOf(tester, const Key('saved-saving')), '50,000원');
+    expect(
+      findSentence('지급을 마친 저축을 더해요. 신용카드로 설정한 저축은 지급 전에도 포함해요.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('맨 위 수입 카드는 수입에서 지출·저축·남은 돈이 차지하는 비율을 막대와 범례로 보여준다', (
     tester,
   ) async {
     await pumpStats(tester);
 
     expect(textOf(tester, const Key('stats-income')), '3,000,000원');
+    expect(find.text('소비'), findsOneWidget);
+    expect(find.text('저축(예정 포함)'), findsOneWidget);
+    expect(find.text('반영된 저축'), findsWidgets);
     // 지출(저축 제외) 300,000 · 저축(대출원금) 700,000 · 남은 돈 2,000,000
     for (final (key, share, amount) in [
       ('income-consumption', '10%', '300,000원'),
@@ -250,17 +272,17 @@ void main() {
     expect(textOf(tester, const Key('stats-period')), '2026년 5월 ~ 10월');
   });
 
-  testWidgets('지출은 분류별 고정 지출과 추가 지출로 나눈 도넛과, 이름·비율·금액을 적은 범례로 보여준다', (
+  testWidgets('지출은 분류별 고정 지출과 일상 지출로 나눈 도넛과, 이름·비율·금액을 적은 범례로 보여준다', (
     tester,
   ) async {
     await pumpStats(tester);
 
-    // 고정 지출 대출원금 700,000원 + 추가 지출 300,000원.
+    // 고정 지출 대출원금 700,000원 + 일상 지출 300,000원.
     expect(textOf(tester, const Key('stats-spending')), '1,000,000원');
     expect(find.byKey(const Key('spending-donut')), findsOneWidget);
     for (final (key, name, share, amount) in [
       ('category-c-principal', '대출원금', '70%', '700,000원'),
-      ('category-extra', '추가 지출', '30%', '300,000원'),
+      ('category-extra', '일상 지출', '30%', '300,000원'),
     ]) {
       for (final text in [name, share, amount]) {
         expect(
@@ -348,7 +370,7 @@ void main() {
     await openTab(tester, HomeTab.home);
     await tester.tap(find.byKey(const Key('tab-stats')));
     await tester.pump();
-    // 공동 통장: 추가 지출 300,000 + 대출원금 700,000 = 지출 전체.
+    // 공동 통장: 일상 지출 300,000 + 대출원금 700,000 = 지출 전체.
     expect(paymentBar(tester, 'p-account'), 1);
   });
 
@@ -437,17 +459,17 @@ void main() {
     expect(spending.top, lessThan(saved.bottom));
   });
 
-  testWidgets('홈의 할 일 줄을 누르면 내역 탭의 지출 칸으로 간다', (tester) async {
+  testWidgets('홈의 지급 전 항목을 누르면 해당 내역만 보인다', (tester) async {
     await pumpStats(
       tester,
       months: {october: monthOf(saved: 300000, paid: false)},
     );
     await openTab(tester, HomeTab.home);
 
-    await tapVisible(tester, const Key('pending-row'));
+    await tapVisible(tester, const Key('home-unpaid'));
     await settleRoute(tester);
 
-    expect(find.byType(EntriesScreen), findsOneWidget);
+    expect(find.byKey(const Key('details-unpaid')), findsOneWidget);
     expect(find.text('대출원금'), findsWidgets);
   });
 

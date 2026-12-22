@@ -77,6 +77,9 @@ Future<void> pumpHomeWithClock(
         memberPhotoRepositoryProvider.overrideWithValue(fakes.memberPhotos),
         memberPhotoPickerProvider.overrideWithValue(FakeMemberPhotoPicker()),
         entriesRepositoryProvider.overrideWithValue(fakes.entries),
+        entryPreferencesRepositoryProvider.overrideWithValue(
+          FakeEntryPreferencesRepository(),
+        ),
         templatesRepositoryProvider.overrideWithValue(fakes.templates),
         installmentsRepositoryProvider.overrideWithValue(fakes.installments),
         activityRepositoryProvider.overrideWithValue(fakes.activity),
@@ -118,6 +121,36 @@ Future<void> leaveAndReturn(
 
 void main() {
   group('예정일 자동 완료를 부르는 때', () {
+    testWidgets('금액 미정인 채로 예정일을 넘긴 고정 지출은 금액을 적을 때까지 자동 완료하지 않는다', (
+      tester,
+    ) async {
+      final due = DateTime(2026, 10, 10);
+      final entries = FakeEntriesRepository({
+        october: MonthLedger(
+          plannedExpenses: [
+            PlannedExpense(
+              id: 'rent',
+              categoryId: 'c-spending',
+              memberId: 'partner',
+              title: '관리비',
+              paymentMethodId: 'p-account',
+              dueOn: due,
+            ),
+          ],
+        ),
+      });
+      await pumpHome(tester, entries);
+      await openTab(tester, HomeTab.entries);
+      expect(entries.autoSettled, isEmpty);
+      expect(rentOf(entries, october).isPaid, isFalse);
+
+      entries.put(october, MonthLedger(plannedExpenses: [rentDueOn(due)]));
+      await settle(tester);
+      expect(entries.autoSettled, hasLength(1));
+      expect(rentOf(entries, october).paidOn, due);
+      expect(rentOf(entries, october).autoSettled, isTrue);
+    });
+
     testWidgets('설정 탭의 휴지통에서 지난달로 옮겨도 완료하지 않고, 홈 탭으로 돌아오면 그때 완료한다', (
       tester,
     ) async {

@@ -723,6 +723,7 @@ void main() {
     memberId: phone.memberId,
     title: phone.title,
     paymentMethodId: phone.paymentMethodId!,
+    amount: 30000,
     dueOn: DateTime(2026, 10, 25),
   );
 
@@ -772,6 +773,7 @@ void main() {
         memberId: rent.memberId,
         title: rent.title,
         paymentMethodId: rent.paymentMethodId!,
+        amount: rent.amount,
         dueOn: DateTime(2026, 9, 25),
       );
 
@@ -930,6 +932,34 @@ void main() {
             .isPaid,
         isFalse,
       );
+    });
+
+    test('예정일이 지난 지출도 완료 직전에 상대가 금액을 비우면 건너뛴다', () async {
+      final entries = entriesWithDue();
+      final request = requestOf(entries);
+      entries.put(
+        october,
+        MonthLedger(
+          plannedExpenses: [
+            PlannedExpense(
+              id: dueRent.id,
+              categoryId: dueRent.categoryId,
+              memberId: dueRent.memberId,
+              title: dueRent.title,
+              paymentMethodId: dueRent.paymentMethodId,
+              dueOn: dueRent.dueOn,
+            ),
+          ],
+        ),
+      );
+
+      expect(
+        await useCasesOf(entries: entries).autoSettle(request, uid: 'me'),
+        0,
+      );
+      final rent = entries.monthOf(october).plannedExpenses.single;
+      expect(rent.isPaid, isFalse);
+      expect(rent.autoSettled, isFalse);
     });
 
     test('그사이 상대가 먼저 완료했거나 휴지통에 넣은 항목은 건너뛴다', () async {
@@ -1104,6 +1134,7 @@ void main() {
         memberId: rent.memberId,
         title: rent.title,
         paymentMethodId: rent.paymentMethodId!,
+        amount: rent.amount,
         dueOn: DateTime(2026, 11, 25),
       );
       final request = useCasesAt(DateTime(2026, 11, 25, 9)).planAutoSettle(

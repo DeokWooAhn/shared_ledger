@@ -80,9 +80,8 @@ class HomeShell extends ConsumerWidget {
     initialLocation: tab.index == navigationShell.currentIndex,
   );
 
-  // + 버튼은 쓸 수 있는 사람에게 내역 탭에서만, 보고 있는 달의 가계부가 있을 때만 보인다(달은 달 고르기에서 추가한다).
-  // 달 목록을 아직 모으지 않은 옛 가계부(null)는 가리지 않는다. 보던 칸의 첫 번째 종류(지출 칸은 고정 지출)로 연다.
-  // 고정 지출은 입력 화면의 종류 칸에서 고른다. 홈의 카드는 누르면 그에 맞는 탭으로 간다.
+  // 홈에서는 일상 지출, 내역에서는 보던 칸에 맞는 항목을 더한다.
+  // 달 목록이 없는 옛 가계부는 그대로 허용한다.
   VoidCallback? _addEntry(BuildContext context, WidgetRef ref) {
     final canWrite = ref.watch(myRoleProvider)?.canWrite ?? false;
     final months = ref.watch(ledgerMonthsProvider);
@@ -94,7 +93,8 @@ class HomeShell extends ConsumerWidget {
         ref.read(selectedEntryTabProvider).addKind,
         ref.read(selectedMonthProvider),
       ),
-      HomeTab.home || HomeTab.stats || HomeTab.settings => null,
+      HomeTab.home => () => onAddEntry(context, EntryKind.extra, month),
+      HomeTab.stats || HomeTab.settings => null,
     };
   }
 
@@ -382,7 +382,11 @@ class _HomeBackHandlerState extends State<_HomeBackHandler> {
 
 /// 항목을 더하는 + 버튼. 포인트 색으로 채운 58 원이다.
 class _AddButton extends StatelessWidget {
-  const _AddButton({required this.onPressed});
+  const _AddButton({required this.onPressed, required this.quick});
+
+  static const diameter = 58.0;
+
+  final bool quick;
 
   final VoidCallback onPressed;
 
@@ -402,19 +406,21 @@ class _AddButton extends StatelessWidget {
         ],
       ),
       child: Tooltip(
-        message: '항목 추가',
+        message: quick ? '일상 지출 추가' : '항목 추가',
         child: Semantics(
-          identifier: 'add-entry',
+          // 식별자만 바뀌면 기기에 이전 값이 남으므로 탭별로 접근성 노드를 분리한다.
+          key: ValueKey(quick),
+          identifier: quick ? 'home-add-entry' : 'add-entry',
           button: true,
           child: Material(
             color: scheme.tertiary,
             shape: const CircleBorder(),
             child: InkWell(
-              key: const Key('add-entry'),
+              key: Key(quick ? 'home-add-entry' : 'add-entry'),
               customBorder: const CircleBorder(),
               onTap: onPressed,
               child: SizedBox.square(
-                dimension: 58,
+                dimension: diameter,
                 child: Icon(Icons.add, size: 26, color: scheme.onTertiary),
               ),
             ),
@@ -425,10 +431,7 @@ class _AddButton extends StatelessWidget {
   }
 }
 
-/// 좁은 화면의 아래 탭 막대. 둥근 막대 안에서 고른 탭만 포인트 색으로 채운다. [onAdd]가 있으면 막대 위 오른쪽에 + 버튼을 띄운다.
-///
-/// 막대는 늘 화면 폭을 다 써서, + 버튼이 생기거나 없어져도 막대의 폭과 탭 위치가 바뀌지 않는다.
-/// + 버튼도 이 영역에 들어가서 본문은 그 높이까지 아래 여백을 둔다(TabPage). 버튼 옆 빈 곳을 누르면 본문이 받는다.
+/// 좁은 화면의 아래 탭 막대. + 버튼은 탭 바로 옆에 두고, 자리 부족 시 위로 옮긴다.
 class _BottomTabBar extends StatelessWidget {
   const _BottomTabBar({
     required this.selected,
@@ -447,20 +450,38 @@ class _BottomTabBar extends StatelessWidget {
       minimum: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            ?switch (onAdd) {
-              final onAdd? => Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: _AddButton(onPressed: onAdd),
-              ),
-              null => null,
-            },
-            _FloatingTabBar(selected: selected, onSelect: onSelect),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bar = _FloatingTabBar(selected: selected, onSelect: onSelect);
+            final add = onAdd;
+            if (add == null) return bar;
+            final button = _AddButton(
+              onPressed: add,
+              quick: selected == HomeTab.home,
+            );
+            const gap = 12.0;
+            if (constraints.maxWidth <
+                _FloatingTabBar.minWidth + gap + _AddButton.diameter) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: gap,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: button,
+                  ),
+                  bar,
+                ],
+              );
+            }
+            return Row(
+              spacing: gap,
+              children: [
+                Expanded(child: bar),
+                button,
+              ],
+            );
+          },
         ),
       ),
     );
@@ -470,6 +491,13 @@ class _BottomTabBar extends StatelessWidget {
 /// 아래 탭 막대의 둥근 막대 부분.
 class _FloatingTabBar extends StatelessWidget {
   const _FloatingTabBar({required this.selected, required this.onSelect});
+
+  static const _padding = 6.0;
+  static const _spacing = 2.0;
+  static final minWidth =
+      2 * _padding +
+      HomeTab.values.length * kMinInteractiveDimension +
+      (HomeTab.values.length - 1) * _spacing;
 
   final HomeTab selected;
   final ValueChanged<HomeTab> onSelect;
@@ -498,14 +526,14 @@ class _FloatingTabBar extends StatelessWidget {
           side: BorderSide(color: scheme.outline),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(_padding),
           // 막대 높이가 정해져 있어 글자 크기 설정은 1.3배까지만 따른다.
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
             child: SizedBox(
               height: 50,
               child: Row(
-                spacing: 2,
+                spacing: _spacing,
                 children: [
                   for (final tab in HomeTab.values)
                     Expanded(
@@ -632,7 +660,10 @@ class _SideTabBar extends StatelessWidget {
         child: SizedBox.square(
           dimension: 58,
           child: switch (onAdd) {
-            final onAdd? => _AddButton(onPressed: onAdd),
+            final onAdd? => _AddButton(
+              onPressed: onAdd,
+              quick: selected == HomeTab.home,
+            ),
             null => null,
           },
         ),

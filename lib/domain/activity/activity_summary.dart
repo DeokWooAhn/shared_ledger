@@ -8,13 +8,13 @@ import '../model/year_month.dart';
 import '../format/won.dart';
 
 // 변경 기록 한 줄(summary)을 만드는 함수. 저장소가 실제로 쓰는 값으로 만들어서 기록과 변경이 어긋나지 않는다.
-// 누가·언제는 따로 저장하고 여기서는 무엇을 바꿨는지만 적는다. 예: `10월 추가 지출 '점심' 12,000원`
+// 누가·언제는 따로 저장하고 여기서는 무엇을 바꿨는지만 적는다. 예: `10월 일상 지출 '점심' 12,000원`
 // 요약은 Firestore에만 저장하고 로그에는 남기지 않는다(금액·제목이 들어 있다).
 
 /// 항목 변경 기록. [entry]는 쓴 뒤의 값(휴지통·되살리기·완전 삭제는 그 항목의 값)이다.
 ///
 /// 고쳤으면 [before]와 견줘 바뀐 칸을 붙인다. 제목·금액이 바뀌면 앞뒤 값을, 다른 칸은 이름만 적는다.
-/// 예: `10월 추가 지출 '점심' · 금액 12,000원 → 15,000원, 쓴 날`
+/// 예: `10월 일상 지출 '점심' · 금액 12,000원 → 15,000원, 쓴 날`
 /// 문서를 읽지 못했으면(모양이 잘못된 문서) [entry]가 null이고 달과 종류만 적는다.
 ActivityDraft entryActivity(
   ActivityAction action, {
@@ -212,8 +212,8 @@ String _entryKindLabel(EntryKind kind) => switch (kind) {
   EntryKind.income => '추가 수입',
   EntryKind.fixedIncome => '고정 수입',
   EntryKind.planned => '고정 지출',
-  EntryKind.extra => '추가 지출',
-  EntryKind.cardBill => '신용카드 지출',
+  EntryKind.extra => '일상 지출',
+  EntryKind.cardBill => '신용카드 대금',
 };
 
 String _entryDateLabel(EntryKind kind) => switch (kind) {
@@ -228,12 +228,12 @@ String _methodLabel(PaymentKind? kind) =>
 
 String _quoted(String text) => "'${text.trim()}'";
 
-// 금액 미정(null)은 0원으로 적는다(2026-12-15).
-String _amount(int? amount) => won(amount ?? 0);
+// 적지 않은 금액과 직접 적은 0원을 기록에서도 구분한다.
+String _amount(int? amount) => amount == null ? '금액 미정' : won(amount);
 
-// 예: '금액 12,000원 → 15,000원', '금액 0원 → 210,000원'
+// 예: '금액 12,000원 → 15,000원', '금액 미정 → 210,000원'
 String _amountChange(int? from, int? to) =>
-    '금액 ${_amount(from)} → ${_amount(to)}';
+    '금액 ${from == null ? '미정' : won(from)} → ${to == null ? '미정' : won(to)}';
 
 String _renamed(String? from, String to) =>
     from == null || from.trim() == to.trim()

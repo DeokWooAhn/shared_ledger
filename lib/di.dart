@@ -8,6 +8,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'core/providers/repositories.dart';
 import 'core/providers/theme_mode_notifier.dart';
 import 'data/activity/firestore_activity_repository.dart';
+import 'data/app_preferences/shared_preferences_entry_preferences_repository.dart';
 import 'data/app_preferences/shared_preferences_theme_mode_repository.dart';
 import 'data/auth/firebase_auth_repository.dart';
 import 'data/entries/firestore_entries_repository.dart';
@@ -62,6 +63,9 @@ Future<List<Override>> repositoryOverrides({
         ..setMaxDownloadRetryTime(const Duration(seconds: 30))
         ..setMaxOperationRetryTime(const Duration(seconds: 15)),
     ),
+  ),
+  entryPreferencesRepositoryProvider.overrideWith(
+    (ref) => SharedPreferencesEntryPreferencesRepository(),
   ),
   entriesRepositoryProvider.overrideWithValue(entries),
   templatesRepositoryProvider.overrideWith(

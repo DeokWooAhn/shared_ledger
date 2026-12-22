@@ -41,10 +41,60 @@ const snack = EntryDraft(
   paymentMethodId: 'p-account',
 );
 
-EntryUseCases useCasesOf(FakeEntriesRepository entries) =>
-    EntryUseCases(entries, now: () => testNow);
+EntryUseCases useCasesOf(FakeEntriesRepository entries) => EntryUseCases(
+  entries,
+  FakeEntryPreferencesRepository(),
+  now: () => testNow,
+);
 
 void main() {
+  group('최근 결제수단', () {
+    late FakeEntryPreferencesRepository preferences;
+    late EntryUseCases useCases;
+
+    setUp(() {
+      preferences = FakeEntryPreferencesRepository();
+      useCases = EntryUseCases(
+        FakeEntriesRepository(),
+        preferences,
+        now: () => testNow,
+      );
+    });
+
+    test('지정한 계정과 가계부의 결제수단만 읽는다', () async {
+      preferences.methods[('me', 'l1')] = 'p-account';
+      final load = useCases.loadLastPaymentMethod;
+      expect(await load(uid: 'me', ledgerId: 'l1'), 'p-account');
+      expect(await load(uid: 'other', ledgerId: 'l1'), isNull);
+      expect(await load(uid: 'me', ledgerId: 'l2'), isNull);
+    });
+
+    test('지정한 계정과 가계부에 결제수단 ID를 그대로 저장한다', () async {
+      await useCases.saveLastPaymentMethod(
+        uid: 'other',
+        ledgerId: 'l2',
+        methodId: 'p-credit',
+      );
+      expect(preferences.methods, {('other', 'l2'): 'p-credit'});
+    });
+
+    test('조회와 저장에서 발생한 저장소 예외를 그대로 전달한다', () async {
+      preferences.fail = true;
+      await expectLater(
+        useCases.loadLastPaymentMethod(uid: 'me', ledgerId: 'l1'),
+        throwsA(same(const FakeFailure('load'))),
+      );
+      await expectLater(
+        useCases.saveLastPaymentMethod(
+          uid: 'me',
+          ledgerId: 'l1',
+          methodId: 'p-account',
+        ),
+        throwsA(same(const FakeFailure('save'))),
+      );
+    });
+  });
+
   test('그달 항목을 그 가계부·달로만 지켜본다', () async {
     final entries = FakeEntriesRepository({
       october: const MonthLedger(extraExpenses: [lunch]),
