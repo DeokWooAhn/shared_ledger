@@ -597,7 +597,7 @@ void main() {
       expect(find.bySemanticsIdentifier('add-entry'), findsNothing);
     });
 
-    testWidgets('하단 탭 폭을 48 이상으로 유지하고 화면 폭 312부터 + 버튼을 옆에 둔다', (tester) async {
+    testWidgets('하단 탭 폭을 48 이상으로 유지하고 + 버튼을 막대 오른쪽 위에 띄운다', (tester) async {
       await pumpApp(
         tester,
         auth: FakeAuthRepository(signedIn: me),
@@ -607,7 +607,7 @@ void main() {
       );
       await settleRoute(tester);
 
-      for (final width in [311.0, 312.0, 320.0]) {
+      for (final width in [311.0, 312.0, 320.0, 390.0, 599.0]) {
         tester.view.physicalSize =
             Size(width, 844) * tester.view.devicePixelRatio;
         await tester.pump();
@@ -621,16 +621,13 @@ void main() {
         }
         final bar = tester.getRect(find.byKey(const Key('tab-bar')));
         final add = tester.getRect(find.byKey(const Key('home-add-entry')));
-        if (width < 312) {
-          expect(add.bottom, lessThan(bar.top));
-        } else {
-          expect(add.left, greaterThan(bar.right));
-          expect(add.center.dy, bar.center.dy);
-        }
+        expect(bar.width, closeTo(width - 32, 0.01));
+        expect(add.right, closeTo(bar.right, 0.01));
+        expect(bar.top - add.bottom, closeTo(12, 0.01));
       }
     });
 
-    testWidgets('홈과 내역의 + 버튼은 탭 옆에 있고 홈에서 바로 입력을 연다', (tester) async {
+    testWidgets('홈에서 바로 입력을 열고 탭을 옮겨도 막대와 + 버튼의 위치가 유지된다', (tester) async {
       await pumpApp(
         tester,
         auth: FakeAuthRepository(signedIn: me),
@@ -658,9 +655,18 @@ void main() {
       await openTab(tester, HomeTab.entries);
       final add = tester.getRect(find.byKey(const Key('add-entry')));
       expect(add, rect);
-      expect(add.left, greaterThan(bar.right));
+      expect(bar.top - add.bottom, closeTo(12, 0.01));
+      expect(add.right, closeTo(bar.right, 0.01));
       expect(tester.getRect(find.byKey(const Key('tab-bar'))), bar);
       expect(tester.getRect(find.byKey(HomeTab.home.key)), home);
+
+      for (final tab in [HomeTab.stats, HomeTab.settings]) {
+        await openTab(tester, tab);
+        expect(find.byKey(const Key('add-entry')), findsNothing);
+        expect(quick, findsNothing);
+        expect(tester.getRect(find.byKey(const Key('tab-bar'))), bar);
+        expect(tester.getRect(find.byKey(HomeTab.home.key)), home);
+      }
     });
 
     testWidgets('가계부가 있는 달만 오가고, 사이의 빈 달은 건너뛰며 끝 달에서는 더 밀어도 그대로다', (
