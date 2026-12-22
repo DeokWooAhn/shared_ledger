@@ -597,6 +597,39 @@ void main() {
       expect(find.bySemanticsIdentifier('add-entry'), findsNothing);
     });
 
+    testWidgets('하단 탭 폭을 48 이상으로 유지하고 화면 폭 312부터 + 버튼을 옆에 둔다', (tester) async {
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([
+          const Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me'),
+        ]),
+      );
+      await settleRoute(tester);
+
+      for (final width in [311.0, 312.0, 320.0]) {
+        tester.view.physicalSize =
+            Size(width, 844) * tester.view.devicePixelRatio;
+        await tester.pump();
+        for (final tab in HomeTab.values) {
+          final size = tester.getSize(find.byKey(tab.key));
+          expect(
+            size.width,
+            greaterThanOrEqualTo(48),
+            reason: '$width · ${tab.name}',
+          );
+        }
+        final bar = tester.getRect(find.byKey(const Key('tab-bar')));
+        final add = tester.getRect(find.byKey(const Key('home-add-entry')));
+        if (width < 312) {
+          expect(add.bottom, lessThan(bar.top));
+        } else {
+          expect(add.left, greaterThan(bar.right));
+          expect(add.center.dy, bar.center.dy);
+        }
+      }
+    });
+
     testWidgets('홈과 내역의 + 버튼은 탭 옆에 있고 홈에서 바로 입력을 연다', (tester) async {
       await pumpApp(
         tester,

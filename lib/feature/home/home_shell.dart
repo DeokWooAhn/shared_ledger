@@ -384,6 +384,8 @@ class _HomeBackHandlerState extends State<_HomeBackHandler> {
 class _AddButton extends StatelessWidget {
   const _AddButton({required this.onPressed, required this.quick});
 
+  static const diameter = 58.0;
+
   final bool quick;
 
   final VoidCallback onPressed;
@@ -418,7 +420,7 @@ class _AddButton extends StatelessWidget {
               customBorder: const CircleBorder(),
               onTap: onPressed,
               child: SizedBox.square(
-                dimension: 58,
+                dimension: diameter,
                 child: Icon(Icons.add, size: 26, color: scheme.onTertiary),
               ),
             ),
@@ -457,11 +459,12 @@ class _BottomTabBar extends StatelessWidget {
               onPressed: add,
               quick: selected == HomeTab.home,
             );
-            // 탭마다 48 이상을 확보하고 막대 안 여백·간격·+ 버튼도 센다.
-            if (constraints.maxWidth < 48 * 4 + 12 + 12 + 58) {
+            const gap = 12.0;
+            if (constraints.maxWidth <
+                _FloatingTabBar.minWidth + gap + _AddButton.diameter) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
-                spacing: 12,
+                spacing: gap,
                 children: [
                   Align(
                     alignment: AlignmentDirectional.centerEnd,
@@ -472,7 +475,7 @@ class _BottomTabBar extends StatelessWidget {
               );
             }
             return Row(
-              spacing: 12,
+              spacing: gap,
               children: [
                 Expanded(child: bar),
                 button,
@@ -488,6 +491,13 @@ class _BottomTabBar extends StatelessWidget {
 /// 아래 탭 막대의 둥근 막대 부분.
 class _FloatingTabBar extends StatelessWidget {
   const _FloatingTabBar({required this.selected, required this.onSelect});
+
+  static const _padding = 6.0;
+  static const _spacing = 2.0;
+  static final minWidth =
+      2 * _padding +
+      HomeTab.values.length * kMinInteractiveDimension +
+      (HomeTab.values.length - 1) * _spacing;
 
   final HomeTab selected;
   final ValueChanged<HomeTab> onSelect;
@@ -516,14 +526,14 @@ class _FloatingTabBar extends StatelessWidget {
           side: BorderSide(color: scheme.outline),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(_padding),
           // 막대 높이가 정해져 있어 글자 크기 설정은 1.3배까지만 따른다.
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
             child: SizedBox(
               height: 50,
               child: Row(
-                spacing: 2,
+                spacing: _spacing,
                 children: [
                   for (final tab in HomeTab.values)
                     Expanded(

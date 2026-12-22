@@ -64,15 +64,14 @@ class SummaryDetails extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref.watch(monthSummaryProvider).asData?.value;
-    if (summary == null ||
-        ref.watch(currentLedgerProvider)?.id != ledgerId ||
+    if (ref.watch(currentLedgerProvider)?.id != ledgerId ||
         ref.watch(authUserProvider).asData?.value?.uid != uid ||
         ref.watch(myRoleProvider) == null ||
         ref.watch(selectedMonthProvider) != month) {
       return const SafeArea(child: Center(child: CloseButton()));
     }
-    final entries = summary.entries;
+    final summary = ref.watch(monthSummaryProvider);
+    final entries = summary.asData?.value.entries;
     final text = Theme.of(context).textTheme;
     final groups = part == SummaryPart.cash
         ? [SummaryPart.cashIn, SummaryPart.cashOut]
@@ -101,35 +100,49 @@ class SummaryDetails extends ConsumerWidget {
                       const CloseButton(),
                     ],
                   ),
-                  if (part == SummaryPart.unpriced)
-                    Text(
-                      '${entries.of(part).length}건',
-                      style: text.headlineSmall,
+                  if (summary is AsyncLoading)
+                    const Center(
+                      child: CircularProgressIndicator(
+                        semanticsLabel: '이 달 요약을 불러오는 중',
+                      ),
                     )
-                  else
-                    AmountText(
-                      entries.total(part),
-                      textKey: const Key('details-total'),
-                      style: text.headlineSmall,
-                    ),
-                  Text(keepAll(part.description), style: text.bodyMedium),
+                  else if (summary is AsyncError)
+                    Text(
+                      keepAll('이 달 요약을 불러오지 못했어요.\n잠시 후 다시 열어 주세요.'),
+                      style: text.bodyMedium,
+                    )
+                  else if (entries != null) ...[
+                    if (part == SummaryPart.unpriced)
+                      Text(
+                        '${entries.of(part).length}건',
+                        style: text.headlineSmall,
+                      )
+                    else
+                      AmountText(
+                        entries.total(part),
+                        textKey: const Key('details-total'),
+                        style: text.headlineSmall,
+                      ),
+                    Text(keepAll(part.description), style: text.bodyMedium),
+                  ],
                 ],
               ),
             ),
           ),
-          for (final group in groups) ...[
-            if (part == SummaryPart.cash)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                  child: Text(
-                    keepAll('${group.title} · ${won(entries.total(group))}'),
-                    style: text.titleSmall,
+          if (entries != null)
+            for (final group in groups) ...[
+              if (part == SummaryPart.cash)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                    child: Text(
+                      keepAll('${group.title} · ${won(entries.total(group))}'),
+                      style: text.titleSmall,
+                    ),
                   ),
                 ),
-              ),
-            _list(entries.of(group)),
-          ],
+              _list(entries.of(group)),
+            ],
           const SliverToBoxAdapter(child: SizedBox(height: 20)),
         ],
       ),
