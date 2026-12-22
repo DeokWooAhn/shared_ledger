@@ -3,29 +3,31 @@ name: 신용카드 할부가 저장되고 다음 달 회차가 생긴다
 tags: [smoke]
 ---
 - runFlow: ../subflows/launch_clean.yaml
+# 02에서 내역의 종류 전환을 검사한다. 여기서는 홈에서 바로 일상 지출을 연다.
 - tapOn:
-    id: tab-entries
-- tapOn:
-    id: add-entry
-# + 버튼은 지출 칸의 첫 번째 종류(고정 지출)로 열어서 일상 지출로 바꾼다.
-- tapOn:
-    id: entry-kind-extra
-- tapOn:
-    id: entry-amount
-# 할부 금액 칸에는 나눌 총금액을 적는다. 6개월로 나누면 원금은 회차마다 100,000원이다.
+    id: home-add-entry
+# 처음부터 열린 금액 키패드를 쓴다. 각 숫자마다 커서 깜빡임이 끝나길 기다리지 않는다.
 - tapOn:
     id: amount-key-6
+    waitToSettleTimeoutMs: 300
 - tapOn:
     id: amount-key-0
+    waitToSettleTimeoutMs: 300
 - tapOn:
     id: amount-key-00
+    waitToSettleTimeoutMs: 300
 - tapOn:
     id: amount-key-00
+    waitToSettleTimeoutMs: 300
+- assertVisible: '600,000'
 - tapOn:
     id: entry-title
 # Android inputText는 한글 입력을 지원하지 않아서 가상 항목 제목만 영문으로 쓴다.
 - inputText: "Smoke card"
-- hideKeyboard
+- assertVisible: 'Smoke card'
+- tapOn:
+    id: entry-form-title
+    waitToSettleTimeoutMs: 600
 # 할부 칸은 신용카드를 고른 일상 지출에만 나온다. 결제수단 줄을 먼저 꺼내 와야,
 # 할부 칸이 화면 밖이라 안 보이는 것까지 부정 단언이 통과로 세지 않는다.
 - scrollUntilVisible:
@@ -60,6 +62,7 @@ tags: [smoke]
 # (입력란들의 onTapOutside가 초점을 푼다). 제목은 두 플랫폼 모두 눌러도 아무 일이 없는 자리다.
 - tapOn:
     id: entry-form-title
+    waitToSettleTimeoutMs: 600
 # 수수료를 적어야 부분 무이자를 정하는 칸이 나온다. 부분 무이자 칸이 들어올 자리인
 # 수수료 칸 아래가 화면에 있어야 '아직 없다'를 제대로 확인한다.
 - scrollUntilVisible:
@@ -76,6 +79,7 @@ tags: [smoke]
 - inputText: "30000"
 - tapOn:
     id: entry-form-title
+    waitToSettleTimeoutMs: 600
 - scrollUntilVisible:
     element:
       id: entry-installment-free-months
@@ -85,13 +89,33 @@ tags: [smoke]
     id: entry-installment-free-months
 # 앞 1회차만 무이자면 남은 5회차가 수수료 30,000원을 6,000원씩 나눠 진다.
 - inputText: "1"
+# 숫자 자판이 내려가며 저장 버튼의 위치가 달라지기 전에 먼저 초점을 푼다.
 - tapOn:
     id: entry-form-title
+    waitToSettleTimeoutMs: 600
 - tapOn:
     id: entry-save
-# 저장 직후 화면을 남긴다. CI에서만 항목이 생기지 않는 일이 있는데, 실패 캡처는 120초를 기다린 뒤라
-# 저장이 거부됐는지(스낵바) 입력이 비었는지 가릴 수 없었다. debug 폴더에 들어가 artifact로 올라간다.
+# 입력 문제로 화면에 남는 경우와 서버 저장 후 목록 갱신이 늦는 경우를 구분한다.
 - takeScreenshot: after-save
+- extendedWaitUntil:
+    notVisible:
+      id: entry-save
+    timeout: '${typeof SERVER_VERIFY_TIMEOUT_MS === "undefined" ? 30000 : SERVER_VERIFY_TIMEOUT_MS}'
+# 할부 입력 화면은 서버 트랜잭션이 끝나야 닫힌다. 목록 확인에 앞서 실제 저장을 검증한다.
+- runScript:
+    file: ../scripts/verify_entry.js
+    env:
+      EXPECTED_TITLE: "Smoke card (1/6)"
+      EXPECTED_AMOUNT: "100000"
+      EXPECTED_TRASHED: "false"
+      EXPECTED_MONTH: "2026-10"
+      EXPECTED_METHOD: "smoke-card"
+- assertTrue:
+    condition: ${output.entryVerified}
+    label: 할부 첫 회차가 서버에 저장됐다
+# 홈에서 입력을 열었으므로 저장 후 내역으로 이동한다.
+- tapOn:
+    id: tab-entries
 # 첫 회차는 할부를 넣은 달의 일상 지출로 바로 생긴다. 무이자 회차라 원금만 낸다.
 # 이 단언만 기한이 다른 Flow의 두 배다. 할부는 캐시에 먼저 쓰지 않고 서버 트랜잭션으로 쓰는데,
 # 폼을 오래 열어 두면 그사이 Firestore 리스너가 끊긴다. 쓰기는 성공해도 새 연결이 열릴 때까지
