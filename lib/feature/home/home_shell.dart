@@ -48,7 +48,7 @@ typedef AddEntry =
 
 /// 홈의 탭 틀. 좁은 화면에서는 아래에 떠 있는 탭 막대, 넓은 화면에서는 옆 탭 막대를 둔다.
 ///
-/// 내역 탭에서만 + 버튼을 둔다. 좁은 화면은 탭 막대 위 오른쪽에 떠 있고, 넓은 화면은 옆 탭 막대 맨 위다.
+/// 홈과 내역 탭에 + 버튼을 둔다. 좁은 화면은 탭 막대 위 오른쪽에 떠 있고, 넓은 화면은 옆 탭 막대 맨 위다.
 /// 어느 쪽이든 + 버튼이 있든 없든 탭 막대의 폭과 탭 위치는 그대로다.
 /// 탭마다 화면 상태(스크롤 위치 등)를 [StatefulNavigationShell]이 따로 지킨다.
 /// 보고 있는 달(이번 달·다음 달)에 빠진 고정 지출은 어느 탭에 있든 반복 설정으로 채운다.
@@ -431,7 +431,8 @@ class _AddButton extends StatelessWidget {
   }
 }
 
-/// 좁은 화면의 아래 탭 막대. + 버튼은 탭 바로 옆에 두고, 자리 부족 시 위로 옮긴다.
+/// 좁은 화면에서는 탭 막대의 폭을 유지하고 오른쪽 위에 + 버튼을 띄운다.
+/// 버튼도 막대 영역에 포함해 본문이 버튼 높이까지 아래 여백을 두게 한다.
 class _BottomTabBar extends StatelessWidget {
   const _BottomTabBar({
     required this.selected,
@@ -450,38 +451,21 @@ class _BottomTabBar extends StatelessWidget {
       minimum: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final bar = _FloatingTabBar(selected: selected, onSelect: onSelect);
-            final add = onAdd;
-            if (add == null) return bar;
-            final button = _AddButton(
-              onPressed: add,
-              quick: selected == HomeTab.home,
-            );
-            const gap = 12.0;
-            if (constraints.maxWidth <
-                _FloatingTabBar.minWidth + gap + _AddButton.diameter) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: gap,
-                children: [
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: button,
-                  ),
-                  bar,
-                ],
-              );
-            }
-            return Row(
-              spacing: gap,
-              children: [
-                Expanded(child: bar),
-                button,
-              ],
-            );
-          },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            if (onAdd case final add?)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _AddButton(
+                  onPressed: add,
+                  quick: selected == HomeTab.home,
+                ),
+              ),
+            _FloatingTabBar(selected: selected, onSelect: onSelect),
+          ],
         ),
       ),
     );
@@ -494,10 +478,6 @@ class _FloatingTabBar extends StatelessWidget {
 
   static const _padding = 6.0;
   static const _spacing = 2.0;
-  static final minWidth =
-      2 * _padding +
-      HomeTab.values.length * kMinInteractiveDimension +
-      (HomeTab.values.length - 1) * _spacing;
 
   final HomeTab selected;
   final ValueChanged<HomeTab> onSelect;
