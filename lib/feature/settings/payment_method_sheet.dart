@@ -120,7 +120,7 @@ class _PaymentMethodSheetState extends ConsumerState<PaymentMethodSheet> {
             label: '종류',
             errorText: state.kindMissing ? keepAll('종류를 골라 주세요.') : null,
             note: state.kind == PaymentKind.card
-                ? '신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요.\n신용카드 지출은 내역 탭에서 이 카드로 적어요.'
+                ? '신용카드 사용액은 다음 달 출금 예정액에 포함돼요.\n통장에서 빠져나간 금액만 내역의 신용카드 대금에 적어 주세요.'
                 : null,
             noteKey: const Key('method-card-note'),
             children: [

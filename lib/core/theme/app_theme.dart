@@ -30,6 +30,10 @@ class AppPalette {
     required this.sky,
     required this.sea,
     required this.avatar,
+    required this.warningText,
+    required this.warningSoft,
+    required this.positiveText,
+    required this.positiveSoft,
     required this.income,
     required this.danger,
     required this.dangerSoft,
@@ -64,6 +68,10 @@ class AppPalette {
   final Color sky;
   final Color sea;
   final Color avatar;
+  final Color warningText;
+  final Color warningSoft;
+  final Color positiveText;
+  final Color positiveSoft;
   final Color income;
   final Color danger;
 
@@ -105,7 +113,11 @@ class AppPalette {
     sky: Color(0xFF2D5BFF),
     sea: Color(0xFF5F6677),
     avatar: Color(0xFFE4E8F0),
-    income: Color(0xFF3366FF),
+    warningText: Color(0xFF9C4500),
+    warningSoft: Color(0xFFFFF1DF),
+    positiveText: Color(0xFF007568),
+    positiveSoft: Color(0xFFDCF6F0),
+    income: Color(0xFF007568),
     danger: Color(0xFFD93A3F),
     dangerSoft: Color(0xFFFDECEC),
     onDanger: Color(0xFFFFFFFF),
@@ -143,7 +155,11 @@ class AppPalette {
     sky: Color(0xFF2D5BFF),
     sea: Color(0xFFA3A9B8),
     avatar: Color(0xFF2A2F3B),
-    income: Color(0xFF7C9BFF),
+    warningText: Color(0xFFFFBA70),
+    warningSoft: Color(0xFF442C18),
+    positiveText: Color(0xFF68DFCA),
+    positiveSoft: Color(0xFF103E39),
+    income: Color(0xFF68DFCA),
     danger: Color(0xFFFF6B6B),
     dangerSoft: Color(0xFF3A1D22),
     onDanger: Color(0xFF121212),
@@ -169,7 +185,7 @@ class AppPalette {
 ///
 /// - [textMuted]: 흐린 글자. 카드·시트·입력란 바탕 위에서만 쓴다.
 /// - [accentText]: 카드 위의 파란 글자·아이콘. 연한 코발트 바탕 위에서는 `colorScheme.onPrimaryContainer`(같은 색)를 쓴다.
-/// - [income]: 달력의 들어온 돈. 토요일 날짜(진한 파랑)와 구분되게 조금 연하다.
+/// - [income]: 달력의 들어온 돈. 토요일 날짜와 구분되게 청록색으로 표시한다.
 /// - 두 사람의 프로필은 둘 다 [avatar] 바탕에 이름 첫 글자다(나중에 프로필 사진으로 바꾼다).
 ///   구성원별 막대에서는 관리자를 [sky], 상대를 [sea]로 칠한다.
 /// - 남는 현금 카드는 [hero](진한 코발트) 바탕에 금액 [accentOnDark], 현금 유입·유출 금액 [onHero], 보조 글자 [heroSub].
@@ -181,6 +197,10 @@ class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
     required this.textMuted,
     required this.accentText,
+    required this.warningText,
+    required this.warningSoft,
+    required this.positiveText,
+    required this.positiveSoft,
     required this.income,
     required this.hero,
     required this.onHero,
@@ -199,6 +219,10 @@ class AppColors extends ThemeExtension<AppColors> {
     : this(
         textMuted: p.textMuted,
         accentText: p.accentText,
+        warningText: p.warningText,
+        warningSoft: p.warningSoft,
+        positiveText: p.positiveText,
+        positiveSoft: p.positiveSoft,
         income: p.income,
         hero: p.hero,
         onHero: p.onHero,
@@ -215,6 +239,10 @@ class AppColors extends ThemeExtension<AppColors> {
 
   final Color textMuted;
   final Color accentText;
+  final Color warningText;
+  final Color warningSoft;
+  final Color positiveText;
+  final Color positiveSoft;
   final Color income;
   final Color hero;
   final Color onHero;
@@ -240,6 +268,10 @@ class AppColors extends ThemeExtension<AppColors> {
   AppColors copyWith({
     Color? textMuted,
     Color? accentText,
+    Color? warningText,
+    Color? warningSoft,
+    Color? positiveText,
+    Color? positiveSoft,
     Color? income,
     Color? hero,
     Color? onHero,
@@ -255,6 +287,10 @@ class AppColors extends ThemeExtension<AppColors> {
   }) => AppColors(
     textMuted: textMuted ?? this.textMuted,
     accentText: accentText ?? this.accentText,
+    warningText: warningText ?? this.warningText,
+    warningSoft: warningSoft ?? this.warningSoft,
+    positiveText: positiveText ?? this.positiveText,
+    positiveSoft: positiveSoft ?? this.positiveSoft,
     income: income ?? this.income,
     hero: hero ?? this.hero,
     onHero: onHero ?? this.onHero,
@@ -276,6 +312,10 @@ class AppColors extends ThemeExtension<AppColors> {
     return AppColors(
       textMuted: mix(textMuted, other.textMuted),
       accentText: mix(accentText, other.accentText),
+      warningText: mix(warningText, other.warningText),
+      warningSoft: mix(warningSoft, other.warningSoft),
+      positiveText: mix(positiveText, other.positiveText),
+      positiveSoft: mix(positiveSoft, other.positiveSoft),
       income: mix(income, other.income),
       hero: mix(hero, other.hero),
       onHero: mix(onHero, other.onHero),
@@ -299,6 +339,10 @@ class AppColors extends ThemeExtension<AppColors> {
       other is AppColors &&
       other.textMuted == textMuted &&
       other.accentText == accentText &&
+      other.warningText == warningText &&
+      other.warningSoft == warningSoft &&
+      other.positiveText == positiveText &&
+      other.positiveSoft == positiveSoft &&
       other.income == income &&
       other.hero == hero &&
       other.onHero == onHero &&
@@ -316,6 +360,10 @@ class AppColors extends ThemeExtension<AppColors> {
   int get hashCode => Object.hash(
     textMuted,
     accentText,
+    warningText,
+    warningSoft,
+    positiveText,
+    positiveSoft,
     income,
     hero,
     onHero,

@@ -243,20 +243,20 @@ class _IncomeCard extends StatelessWidget {
     final List<_IncomePart> parts = [
       (
         key: const Key('income-consumption'),
-        name: '지출',
+        name: '소비',
         amount: stats.consumption,
         color: colors.chart[1],
       ),
       (
         key: const Key('income-saving'),
-        name: '저축',
+        name: '저축(예정 포함)',
         amount: stats.saving,
-        color: theme.colorScheme.primary,
+        color: colors.positiveText,
       ),
       if (stats.left > 0)
         (
           key: const Key('income-left'),
-          name: '남은 돈',
+          name: '수입에서 남은 돈',
           amount: stats.left,
           color: colors.sea,
         ),
@@ -413,7 +413,7 @@ class _SavedCard extends StatelessWidget {
     final colors = context.appColors;
     final muted = theme.textTheme.bodySmall;
     final part = muted?.copyWith(fontWeight: FontWeight.w700);
-    final saving = theme.colorScheme.primary;
+    final saving = colors.positiveText;
     final cash = colors.sea;
     final months = stats.savedMonths;
     final hasBars =
@@ -452,7 +452,7 @@ class _SavedCard extends StatelessWidget {
               spacing: 4,
               runSpacing: 2,
               children: [
-                Text('저축', style: muted),
+                Text('반영된 저축', style: muted),
                 Text(
                   won(stats.savedSaving),
                   key: const Key('saved-saving'),
@@ -465,6 +465,11 @@ class _SavedCard extends StatelessWidget {
                   style: part,
                 ),
               ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              keepAll('지급을 마친 저축을 더해요. 신용카드로 설정한 저축은 지급 전에도 포함해요.'),
+              style: muted,
             ),
             if (hasBars) ...[
               const SizedBox(height: 18),
@@ -482,7 +487,7 @@ class _SavedCard extends StatelessWidget {
               Wrap(
                 spacing: 12,
                 runSpacing: 4,
-                children: [legend(saving, '저축'), legend(cash, '남은 현금')],
+                children: [legend(saving, '반영된 저축'), legend(cash, '남은 현금')],
               ),
             ],
           ],
@@ -715,14 +720,14 @@ typedef _Slice = ({
   bool countsAsSaving,
 });
 
-/// 지출: 기간 합계와, 고정 지출 분류별 + 추가 지출을 나눈 도넛과 범례.
+/// 지출: 기간 합계와, 고정 지출 분류별 + 일상 지출을 나눈 도넛과 범례.
 class _SpendingCard extends StatelessWidget {
   const _SpendingCard({required this.stats, required this.drawn});
 
   final Statistics stats;
   final Animation<double> drawn;
 
-  // 분류(설정 순서) 다음에 추가 지출을 둔다. 색은 이 순서대로 쓰고, 넘치면 뒤의 것을 '기타'로 묶는다.
+  // 분류(설정 순서) 다음에 일상 지출을 둔다. 색은 이 순서대로 쓰고, 넘치면 뒤의 것을 '기타'로 묶는다.
   List<_Slice> _slices(BuildContext context) {
     final colors = context.appColors;
     final parts = [
@@ -736,7 +741,7 @@ class _SpendingCard extends StatelessWidget {
       if (stats.extra > 0)
         (
           key: const ValueKey<String>('category-extra'),
-          name: '추가 지출',
+          name: '일상 지출',
           amount: stats.extra,
           countsAsSaving: false,
         ),
@@ -799,7 +804,7 @@ class _SpendingCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('지출', style: theme.textTheme.labelMedium),
+            Text('총지출(저축 포함)', style: theme.textTheme.labelMedium),
             const SizedBox(height: 2),
             AmountText(
               spending,
@@ -1010,7 +1015,7 @@ class _MemberSection extends StatelessWidget {
   }
 }
 
-/// 결제수단별 지출(고정 지출 + 추가 지출). 쓴 결제수단만, 기간 지출에서 차지하는 비율 막대(왼쪽에서 자란다)와 함께.
+/// 결제수단별 지출(고정 지출 + 일상 지출). 쓴 결제수단만, 기간 지출에서 차지하는 비율 막대(왼쪽에서 자란다)와 함께.
 class _PaymentSection extends StatelessWidget {
   const _PaymentSection({
     required this.payments,

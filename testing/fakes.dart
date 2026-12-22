@@ -6,6 +6,7 @@ import 'package:shared_ledger/domain/activity/activity_summary.dart';
 import 'package:shared_ledger/domain/repository/auth_repository.dart';
 import 'package:shared_ledger/domain/repository/deletion_feedback_repository.dart';
 import 'package:shared_ledger/domain/repository/entries_repository.dart';
+import 'package:shared_ledger/domain/repository/entry_preferences_repository.dart';
 import 'package:shared_ledger/domain/repository/holidays_repository.dart';
 import 'package:shared_ledger/domain/repository/installments_repository.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
@@ -2851,5 +2852,27 @@ class FakeDeletionFeedbackRepository implements DeletionFeedbackRepository {
       throw const DeletionFeedbackWriteException();
     }
     saved.add(feedback);
+  }
+}
+
+/// 사용자와 가계부가 같은 경우에만 마지막 결제수단을 돌려준다.
+class FakeEntryPreferencesRepository implements EntryPreferencesRepository {
+  final methods = <(String, String), String>{};
+  bool fail = false;
+
+  @override
+  Future<String?> load({required String uid, required String ledgerId}) async {
+    if (fail) throw const FakeFailure('load');
+    return methods[(uid, ledgerId)];
+  }
+
+  @override
+  Future<void> save({
+    required String uid,
+    required String ledgerId,
+    required String methodId,
+  }) async {
+    if (fail) throw const FakeFailure('save');
+    methods[(uid, ledgerId)] = methodId;
   }
 }

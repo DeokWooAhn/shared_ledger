@@ -9,6 +9,8 @@ import 'domain/model/auth_user.dart';
 import 'domain/model/invite.dart';
 import 'domain/model/ledger.dart';
 import 'domain/model/ledger_entries.dart';
+import 'domain/model/member.dart';
+import 'core/widget/keep_all.dart';
 import 'domain/model/year_month.dart';
 import 'core/widget/loading_screen.dart';
 import 'feature/months/months_sheet.dart';
@@ -19,11 +21,15 @@ import 'feature/auth/nickname_screen.dart';
 import 'feature/auth/sign_in_screen.dart';
 import 'feature/entries/calendar_screen.dart';
 import 'feature/entries/entries_screen.dart';
+import 'feature/entries/entries_notifier.dart';
+import 'feature/entries/entry_row.dart';
 import 'feature/entries/entry_form_notifier.dart';
 import 'feature/entries/entry_form_screen.dart';
 import 'feature/home/home_shell.dart';
 import 'feature/ledger/ledger_start_screen.dart';
 import 'feature/settings/activity_screen.dart';
+import 'feature/settings/invite_sheet.dart';
+import 'feature/settings/setting_sheet.dart';
 import 'feature/settings/categories_screen.dart';
 import 'feature/settings/delete_account_screen.dart';
 import 'feature/settings/payment_methods_screen.dart';
@@ -89,10 +95,7 @@ abstract final class Routes {
 }
 
 Widget _tabScreen(HomeTab tab) => switch (tab) {
-  HomeTab.home => const SummaryScreen(
-    openMonths: _openMonths,
-    openEntries: _openEntries,
-  ),
+  HomeTab.home => const _HomeSummary(),
   HomeTab.entries => const EntriesScreen(
     openForm: _openEntryForm,
     openCalendar: _openCalendar,
@@ -154,8 +157,67 @@ void _openActivity(BuildContext context) =>
 void _openDeleteAccount(BuildContext context) =>
     unawaited(context.push<void>(Routes.deleteAccount));
 
-// 홈의 카드와 할 일 줄. 내역 탭에서 어느 칸을 볼지는 홈 화면이 먼저 골라 둔다.
-void _openEntries(BuildContext context) => context.go(Routes.entries);
+// 홈에서 설정의 초대·기록과 내역의 항목 상세·수정을 재사용한다.
+class _HomeSummary extends ConsumerWidget {
+  const _HomeSummary();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (TickerMode.valuesOf(context).enabled) {
+      ref.listen(entriesNotifierProvider.select((s) => s.failure), (
+        _,
+        failure,
+      ) {
+        // 내역 탭이 먼저 알린 경우 중복해서 띄우지 않는다.
+        if (failure == null ||
+            ref.read(entriesNotifierProvider).failure == null) {
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(keepAll(entriesFailureMessage(failure)))),
+        );
+        ref.read(entriesNotifierProvider.notifier).failureShown();
+      });
+    }
+    return SummaryScreen(
+      openMonths: _openMonths,
+      openActivity: _openActivity,
+      activityLabel: activityActionLabel,
+      openInvite: (context, ledgerId, uid) => unawaited(
+        showSettingSheet<void>(
+          context,
+          (_) => InviteSheet(ledgerId: ledgerId, uid: uid),
+        ),
+      ),
+      onAdd: _addEntry,
+      buildRow: (entry, month) => Consumer(
+        builder: (sheet, ref, _) {
+          final members = ref.watch(membersProvider).asData?.value ?? const [];
+          final methods =
+              ref.watch(paymentMethodsProvider).asData?.value ?? const [];
+          final unsent = ref.watch(monthLedgerProvider).asData?.value.unsentIds;
+          final canWrite = ref.watch(myRoleProvider)?.canWrite ?? false;
+          return EntryRow(
+            entry: entry,
+            month: month,
+            member: memberIn(members, entryMemberSlot(entry.memberId)),
+            methods: {for (final method in methods) method.id: method},
+            unsent: unsent?.contains(entry.id) ?? false,
+            showKind: true,
+            onTap: canWrite
+                ? () {
+                    Navigator.of(sheet).pop();
+                    unawaited(
+                      editEntryWithUndo(context, _openEntryForm, entry, month),
+                    );
+                  }
+                : null,
+          );
+        },
+      ),
+    );
+  }
+}
 
 // 머리말의 달 이름. 달을 골라도 보던 탭에 그대로 있다.
 void _openMonths(BuildContext context) => unawaited(showMonthsSheet(context));

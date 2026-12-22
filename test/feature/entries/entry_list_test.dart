@@ -70,6 +70,7 @@ void main() {
       expect(list.count, 5);
       expect(list.total, 908000);
       expect(list.pendingCount, 2);
+      expect(list.unpricedCount, 1);
       expect(list.isEmpty, isFalse);
     });
   });

@@ -40,6 +40,7 @@ Future<void> pumpApp(
   FakeInstallmentsRepository? installments,
   FakeActivityRepository? activity,
   FakeHolidaysRepository? holidays,
+  FakeEntryPreferencesRepository? entryPreferences,
   FakeThemeModeRepository? themeMode,
   FakePushRepository? push,
   FakeDeletionFeedbackRepository? deletionFeedback,
@@ -72,6 +73,9 @@ Future<void> pumpApp(
         // 실제 사진 보관함 대신 테스트가 정한 결과를 돌려준다(플러그인을 부르지 않는다).
         memberPhotoPickerProvider.overrideWithValue(
           photoPicker ?? FakeMemberPhotoPicker(),
+        ),
+        entryPreferencesRepositoryProvider.overrideWithValue(
+          entryPreferences ?? FakeEntryPreferencesRepository(),
         ),
         entriesRepositoryProvider.overrideWithValue(fakes.entries),
         templatesRepositoryProvider.overrideWithValue(fakes.templates),
@@ -132,10 +136,12 @@ Future<void> showEntryTabOf(WidgetTester tester, EntryKind kind) async {
   await settle(tester);
 }
 
-/// 입력 화면의 종류 칸을 눌러 종류 고르기 시트에서 [kind]를 고른다.
+/// 지출은 바로, 수입은 종류 고르기 시트에서 [kind]를 고른다.
 Future<void> chooseEntryKind(WidgetTester tester, EntryKind kind) async {
-  await tester.tap(find.byKey(const Key('entry-kind')));
-  await settle(tester);
+  if (kind != EntryKind.extra && kind != EntryKind.planned) {
+    await tester.tap(find.byKey(const Key('entry-kind')));
+    await settle(tester);
+  }
   await tester.tap(find.byKey(Key('entry-kind-${kind.name}')));
   await settle(tester);
 }

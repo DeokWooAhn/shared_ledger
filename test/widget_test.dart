@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/widget/month_picker_sheet.dart';
-import 'package:shared_ledger/core/widget/summary_parts.dart';
+import 'package:shared_ledger/core/widget/member_avatar.dart';
 import 'package:shared_ledger/feature/ledger/join_ledger_screen.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
+import 'package:shared_ledger/domain/model/activity.dart';
+import 'package:shared_ledger/feature/settings/activity_screen.dart';
 import 'package:shared_ledger/domain/model/category.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
@@ -20,8 +22,7 @@ import 'package:shared_ledger/feature/ledger/ledger_start_screen.dart';
 import 'package:shared_ledger/feature/settings/start_settings_screen.dart';
 import 'package:shared_ledger/feature/settings/invite_sheet.dart';
 import 'package:shared_ledger/feature/summary/summary_screen.dart';
-import 'package:shared_ledger/feature/entries/entries_screen.dart';
-import 'package:shared_ledger/core/providers/providers.dart';
+import 'package:shared_ledger/feature/entries/entry_form_screen.dart';
 
 import '../testing/app.dart';
 import '../testing/fakes.dart';
@@ -184,6 +185,15 @@ void main() {
         ),
       ]);
       expect(monthTitle(tester), '10월');
+      expect(find.byKey(const Key('invite-suggestion')), findsOneWidget);
+      await tapVisible(tester, const Key('invite-later'));
+      expect(find.byKey(const Key('invite-suggestion')), findsNothing);
+      await tapVisible(tester, const Key('home-invite'));
+      await settleRoute(tester);
+      expect(find.byType(InviteSheet), findsOneWidget);
+      Navigator.of(tester.element(find.byType(InviteSheet))).pop();
+      await settleRoute(tester);
+      expect(find.byKey(const Key('invite-suggestion')), findsNothing);
 
       await openTab(tester, HomeTab.settings);
       expect(find.text('관리자'), findsOneWidget);
@@ -474,12 +484,51 @@ void main() {
       expect(find.byType(HomeShell), findsOneWidget);
       expect(find.byType(NavigationRail), findsNothing);
       expect(monthTitle(tester), '10월');
-      // 머리말에는 달 이름만 있고 이름표는 두지 않는다.
-      expect(inMonthHeader(find.text('하')), findsNothing);
+      expect(inMonthHeader(find.byType(MemberAvatar)), findsNWidgets(2));
+      expect(find.byKey(const Key('home-invite')), findsNothing);
+      expect(find.byKey(const Key('home-add-entry')), findsNothing);
+      expect(find.byKey(const Key('first-expense')), findsNothing);
       expect(
         [for (final tab in HomeTab.values) tab.label],
         ['홈', '내역', '통계', '설정'],
       );
+    });
+
+    testWidgets('상대가 들어오면 초대가 사라지고 최근 변경에서 기록을 연다', (tester) async {
+      final ledgers = FakeLedgerRepository([
+        const Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me'),
+      ]);
+      final activity = FakeActivityRepository();
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: ledgers,
+        activity: activity,
+      );
+      expect(find.byKey(const Key('home-invite')), findsOneWidget);
+      ledgers.replaceAll([
+        const Ledger(
+          id: 'l1',
+          name: '우리 가계부',
+          ownerUid: 'me',
+          roles: {'partner': MemberRole.editor},
+        ),
+      ]);
+      activity.put([
+        Activity(
+          id: 'new',
+          actorUid: 'partner',
+          action: ActivityAction.entryCreate,
+          summary: '간식 구입',
+          at: DateTime(2026, 10, 15),
+        ),
+      ]);
+      await settle(tester);
+      expect(find.byKey(const Key('home-invite')), findsNothing);
+      expect(inMonthHeader(find.byType(MemberAvatar)), findsNWidgets(2));
+      await tapVisible(tester, const Key('home-recent'));
+      await settleRoute(tester);
+      expect(find.byType(ActivityScreen), findsOneWidget);
     });
 
     testWidgets('달을 옮기면 내역 탭도 같은 달을 보고, 해를 넘어간다', (tester) async {
@@ -512,7 +561,8 @@ void main() {
         ledgers: FakeLedgerRepository([shared]),
       );
 
-      expect(inMonthHeader(find.byType(IconButton)), findsNothing);
+      expect(inMonthHeader(find.byType(IconButton)), findsOneWidget);
+      expect(inMonthHeader(find.byTooltip('변경 기록')), findsOneWidget);
       final title = tester.getRect(find.byKey(const Key('month-title')));
       final mark = tester.getRect(
         inMonthHeader(find.byIcon(Icons.keyboard_arrow_down)),
@@ -520,9 +570,7 @@ void main() {
       expect(mark.left - title.right, lessThan(8));
     });
 
-    testWidgets('+ 버튼은 내역 탭에서만 탭 막대 위에 떠 있고, 다른 탭에서도 탭 막대의 폭과 탭 위치는 그대로다', (
-      tester,
-    ) async {
+    testWidgets('홈과 내역의 + 버튼은 탭 옆에 있고 홈에서 바로 입력을 연다', (tester) async {
       await pumpApp(
         tester,
         auth: FakeAuthRepository(signedIn: me),
@@ -533,13 +581,24 @@ void main() {
       // 첫 화면으로 들어오는 전환이 끝난 뒤에 잰다.
       await settleRoute(tester);
       expect(find.byKey(const Key('add-entry')), findsNothing);
+      final quick = find.byKey(const Key('home-add-entry'));
+      final rect = tester.getRect(quick);
+      await tester.tap(quick);
+      await settleRoute(tester);
+      final form = tester.widget<EntryFormScreen>(find.byType(EntryFormScreen));
+      expect(form.args.kind, EntryKind.extra);
+      await tester.tap(find.byKey(const Key('entry-close')));
+      await settleRoute(tester);
+      expect(find.byKey(const Key('amount-keypad')), findsNothing);
+      await tester.tap(find.byKey(const Key('entry-close')));
+      await settleRoute(tester);
       final bar = tester.getRect(find.byKey(const Key('tab-bar')));
       final home = tester.getRect(find.byKey(HomeTab.home.key));
 
       await openTab(tester, HomeTab.entries);
       final add = tester.getRect(find.byKey(const Key('add-entry')));
-      expect(add.bottom, lessThanOrEqualTo(bar.top));
-      expect(add.right, closeTo(bar.right, 1));
+      expect(add, rect);
+      expect(add.left, greaterThan(bar.right));
       expect(tester.getRect(find.byKey(const Key('tab-bar'))), bar);
       expect(tester.getRect(find.byKey(HomeTab.home.key)), home);
     });
@@ -935,7 +994,7 @@ void main() {
       expect(textOf(tester, const Key('spending')), '2,657,000원');
       expect(textOf(tester, const Key('saving')), '1,600,000원');
       // 반쪽 폭 카드라 글자를 키우면 줄이 넘친다. 단어 중간에서 끊기지 않게 keepAll로 그린다.
-      expect(findSentence('이번 달 지출'), findsOneWidget);
+      expect(findSentence('총지출'), findsOneWidget);
       // 지급 전: 계좌 이자 하나와 카드 둘.
       expect(findSentence('지급 전 고정 지출 3건'), findsOneWidget);
 
@@ -951,7 +1010,7 @@ void main() {
       expect(inCards('10월'), findsOneWidget);
       expect(inCards('853,000원'), findsOneWidget);
       expect(findSentence('11월 출금 예정'), findsOneWidget);
-      expect(findSentence('10월 출금 · 신용카드 지출 2건'), findsOneWidget);
+      expect(findSentence('10월 출금 · 신용카드 대금 2건'), findsOneWidget);
       // 결제수단에 있어도 이번 달에 쓰지 않은 카드는 줄을 만들지 않는다.
       expect(find.byKey(const ValueKey('card-p-account')), findsNothing);
       expect(find.byKey(const Key('planned-section')), findsNothing);
@@ -1006,79 +1065,53 @@ void main() {
       await pumpSummary(tester);
 
       expect(textOf(tester, const Key('remaining-cash')), '0원');
-      // 항목이 없다는 안내는 두지 않는다. 0원이 그 자리를 대신한다(2026-12-09).
-      expect(findSentence('아직 이 달에 적은 항목이 없어요.'), findsNothing);
+      expect(find.byKey(const Key('first-income')), findsOneWidget);
+      expect(find.byKey(const Key('first-expense')), findsOneWidget);
+      expect(find.byKey(const Key('home-invite')), findsOneWidget);
+      expect(find.byKey(const Key('invite-suggestion')), findsNothing);
       expect(find.byKey(const Key('card-section')), findsNothing);
       expect(find.byKey(const Key('pending-row')), findsNothing);
     });
 
-    testWidgets('홈의 카드를 누르면 그에 맞는 탭과 칸으로 간다', (tester) async {
-      final semantics = tester.ensureSemantics();
+    testWidgets('홈에서 누른 금액의 내역과 합계만 열고 닫으면 홈으로 돌아온다', (tester) async {
       await pumpSummary(
         tester,
         entries: FakeEntriesRepository({october: designMonth}),
         settings: settings,
       );
-
-      for (final (key, tab) in [
-        ('home-cash', EntryTab.income),
-        ('home-spending', EntryTab.expense),
-        ('home-saving', EntryTab.expense),
-        ('card-usage', EntryTab.expense),
-        ('card-bills', EntryTab.cardBill),
+      for (final (key, part, total) in [
+        ('home-cash', 'cash', '2,973,000원'),
+        ('cash-in', 'cashIn', '5,800,000원'),
+        ('cash-out', 'cashOut', '2,827,000원'),
+        ('home-spending', 'spending', '2,657,000원'),
+        ('home-saving', 'saving', '1,600,000원'),
+        ('home-unpaid', 'unpaid', '579,000원'),
+        ('card-usage', 'cardUsage', '383,000원'),
+        ('card-bills', 'cardBills', '853,000원'),
       ]) {
-        await openTab(tester, HomeTab.home);
         await tapVisible(tester, Key(key));
         await settleRoute(tester);
-        expect(find.byType(EntriesScreen), findsOneWidget, reason: key);
-        expect(
-          tester.getSemantics(find.byKey(Key('entry-tab-${tab.name}'))),
-          isSemantics(isSelected: true),
-          reason: key,
-        );
+        final detail = find.byKey(Key('details-$part'));
+        expect(detail, findsOneWidget, reason: key);
+        expect(textOf(tester, const Key('details-total')), total, reason: key);
+        if (part == 'saving') {
+          expect(
+            find.descendant(of: detail, matching: find.text('원금')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: detail, matching: find.text('투자')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: detail, matching: find.text('이자1')),
+            findsNothing,
+          );
+        }
+        Navigator.of(tester.element(detail)).pop();
+        await settleRoute(tester);
+        expect(find.byType(SummaryScreen), findsOneWidget);
       }
-      semantics.dispose();
-    });
-
-    testWidgets('홈 카드를 누르면 기다리지 않고 바로 그 탭으로 바뀐다', (tester) async {
-      await pumpSummary(
-        tester,
-        entries: FakeEntriesRepository({october: designMonth}),
-        settings: settings,
-      );
-
-      await tester.tap(find.byKey(const Key('home-saving')));
-      await tester.pump();
-
-      expect(find.byType(EntriesScreen), findsOneWidget);
-      expect(find.byKey(const Key('remaining-cash')), findsNothing);
-    });
-
-    testWidgets('현금 카드는 안쪽 여백까지 카드 전체가 누름 자리 하나다', (tester) async {
-      final semantics = tester.ensureSemantics();
-      await pumpSummary(
-        tester,
-        entries: FakeEntriesRepository({october: designMonth}),
-        settings: settings,
-      );
-
-      final card = find.byType(HeroCard);
-      expect(
-        find.descendant(of: card, matching: find.byType(InkWell)),
-        findsOneWidget,
-      );
-      expect(
-        tester.getRect(find.byKey(const Key('home-cash'))),
-        tester.getRect(card),
-      );
-      // 현금 유출 금액을 눌러도 카드 하나라서 수입 칸으로 간다.
-      await tester.tap(find.byKey(const Key('cash-out')));
-      await settleRoute(tester);
-      expect(
-        tester.getSemantics(find.byKey(const Key('entry-tab-income'))),
-        isSemantics(isSelected: true),
-      );
-      semantics.dispose();
     });
 
     testWidgets('받기 전 고정 수입은 현금 유입에서 빠지고 몇 건인지 알린다', (tester) async {
@@ -1110,7 +1143,7 @@ void main() {
       );
 
       expect(textOf(tester, const Key('cash-in')), '2,050,000원');
-      expect(findSentence('받기 전 고정 수입 1건은 현금 유입에서 빠져 있어요'), findsOneWidget);
+      expect(findSentence('받기 전 고정 수입 1건은 들어온 돈에서 빠져 있어요'), findsOneWidget);
     });
 
     testWidgets('금액 미정 고정 지출은 통계 지출에 0원으로 들어가고 따로 알리지 않는다', (tester) async {
@@ -1127,6 +1160,21 @@ void main() {
         settings: settings,
       );
 
+      expect(find.byKey(const Key('home-unpriced')), findsOneWidget);
+      expect(find.byKey(const Key('home-unpaid')), findsOneWidget);
+      await tapVisible(tester, const Key('home-unpriced'));
+      await settleRoute(tester);
+      final sheet = find.byKey(const Key('details-unpriced'));
+      expect(
+        find.descendant(of: sheet, matching: find.text('관리비')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('통신')),
+        findsNothing,
+      );
+      Navigator.of(tester.element(sheet)).pop();
+      await settleRoute(tester);
       await openTab(tester, HomeTab.stats);
       expect(find.textContaining('금액 미정'), findsNothing);
       expect(textOf(tester, const Key('stats-spending')), '50,000원');
@@ -1150,7 +1198,7 @@ void main() {
 
       expect(monthTitle(tester), '11월');
       expect(textOf(tester, const Key('remaining-cash')), '1,000원');
-      expect(findSentence('11월 출금 · 신용카드 지출 0건'), findsOneWidget);
+      expect(findSentence('11월 출금 · 신용카드 대금 0건'), findsOneWidget);
     });
 
     testWidgets('항목을 불러오지 못하면 안내한다', (tester) async {
@@ -1207,6 +1255,55 @@ void main() {
       final spending = tester.getRect(find.byKey(const Key('spending')));
       final cards = tester.getRect(find.byKey(const Key('card-section')));
       expect(cards.top, greaterThan(spending.bottom));
+    });
+
+    testWidgets('320폭에서 글자를 두 배로 키워도 지급 전 금액과 신용카드 소계가 넘치지 않는다', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const amount = 999999999999;
+      await pumpSummary(
+        tester,
+        size: const Size(320, 640),
+        settings: settings,
+        entries: FakeEntriesRepository({
+          october: MonthLedger(
+            plannedExpenses: [
+              planned('관리비', 'c-living', 'owner', 'p-shared', amount),
+            ],
+            cardBills: const [
+              CardBill(
+                id: 'bill',
+                memberId: 'owner',
+                cardId: 'p-shared',
+                amount: amount,
+              ),
+            ],
+          ),
+        }),
+      );
+      for (final key in [
+        'home-unpaid',
+        'card-usage',
+        'card-p-shared',
+        'card-bills',
+      ]) {
+        final row = find.byKey(Key(key));
+        await tester.ensureVisible(row);
+        await settle(tester);
+        final number = find.descendant(
+          of: row,
+          matching: find.text('999,999,999,999원'),
+        );
+        expect(number, findsOneWidget, reason: key);
+        expect(
+          tester.getRect(number).right,
+          lessThanOrEqualTo(tester.getRect(row).right + 1),
+          reason: key,
+        );
+        expect(tester.takeException(), isNull, reason: key);
+      }
     });
 
     testWidgets('글자를 크게 해도 넘치지 않는다', (tester) async {

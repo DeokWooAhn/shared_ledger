@@ -346,7 +346,7 @@ void main() {
       expect(dayTitle(tester), '10월 18일 일요일');
       expect(textOf(tester, const Key('calendar-day-total')), '-258,000원');
       expect(find.text('항목 2건'), findsOneWidget);
-      expect(find.text('추가 지출 · 공용 카드 · 10/18'), findsNWidgets(2));
+      expect(find.text('일상 지출 · 공용 카드 · 10/18'), findsNWidgets(2));
       expect(find.byKey(const ValueKey('calendar-entry-mart')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('calendar-entry-dinner')),
@@ -380,6 +380,36 @@ void main() {
       expect(find.byKey(const ValueKey('unsent-dinner')), findsNothing);
     });
 
+    testWidgets('예정된 지출의 금액을 비워 두면 항목과 그날 합계에서 미정으로 보인다', (tester) async {
+      final entries = await openCalendar(tester);
+      entries.put(
+        october,
+        MonthLedger(
+          plannedExpenses: [
+            PlannedExpense(
+              id: 'rent',
+              categoryId: 'c-principal',
+              memberId: 'owner',
+              title: '관리비',
+              paymentMethodId: 'p-auto',
+              dueOn: DateTime(2026, 10, 25),
+            ),
+          ],
+        ),
+      );
+      await settle(tester);
+      await tester.tap(day(25));
+      await settle(tester);
+      expect(textOf(tester, const Key('calendar-day-total')), '금액 미정');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('calendar-entry-rent')),
+          matching: find.text('금액 미정'),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('예정만 있는 날은 지급 전 표시와 지급 완료 안내를 보여준다', (tester) async {
       await openCalendar(tester);
 
@@ -410,7 +440,7 @@ void main() {
       expect(find.text('2026년 10월 18일'), findsOneWidget);
     });
 
-    testWidgets('항목이 없는 날은 안내를 누르면 그 날짜로 추가 지출을 열고, 저장하면 그날에 보인다', (
+    testWidgets('항목이 없는 날은 안내를 누르면 그 날짜로 일상 지출을 열고, 저장하면 그날에 보인다', (
       tester,
     ) async {
       final entries = await openCalendar(tester);
@@ -600,6 +630,9 @@ void main() {
       await tapShown(tester, find.byKey(const ValueKey('calendar-entry-mart')));
       await settleRoute(tester);
       expect(find.byType(EntryFormScreen), findsNothing);
+      expect(find.byKey(const Key('entry-detail')), findsOneWidget);
+      expect(find.byKey(const Key('entry-save')), findsNothing);
+      expect(textOf(tester, const Key('entry-detail-title')), '마트 장보기');
     });
   });
 

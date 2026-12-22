@@ -129,6 +129,17 @@ Future<void> openAddForm(WidgetTester tester, [EntryKind? kind]) async {
   if (kind != null) await chooseEntryKind(tester, kind);
 }
 
+Future<void> closeForm(WidgetTester tester) async {
+  final close = find.byKey(const Key('entry-close'));
+  if (find.byKey(const Key('amount-keypad')).evaluate().isNotEmpty) {
+    await tester.tap(close);
+    await settle(tester);
+    expect(find.byKey(const Key('amount-keypad')), findsNothing);
+  }
+  await tester.tap(close);
+  await settleRoute(tester);
+}
+
 String? textIn(WidgetTester tester, Key key) =>
     tester.widget<Text>(inList(find.byKey(key))).data;
 
@@ -145,7 +156,7 @@ String? amountOf(WidgetTester tester, String id) => tester
 
 void main() {
   group('항목 목록', () {
-    testWidgets('고정 지출은 분류마다 묶고 건수·지급 전 건수·합계를 보여주고, 금액 미정은 0원으로 보인다', (
+    testWidgets('고정 지출은 분류마다 묶고 건수·지급 전 건수·합계를 보여주고, 미정은 합계에서만 0원으로 센다', (
       tester,
     ) async {
       await pumpEntries(
@@ -164,11 +175,73 @@ void main() {
         find.byKey(const ValueKey('group-planned-c-living')),
         findsOneWidget,
       );
-      expect(find.text('금액 미정'), findsNothing);
-      expect(amountOf(tester, 'rent'), '0원');
+      expect(amountOf(tester, 'rent'), '금액 미정');
       expect(find.text('자동이체 · 10/25 지급'), findsOneWidget);
       // 카드로 낸 고정 지출은 '결제'라고 적는다.
       expect(find.text('공용 카드 · 10/21 결제'), findsOneWidget);
+    });
+
+    testWidgets('고정 지출을 접어도 그 구역 합계와 상태 건수, 일상 지출은 남는다', (tester) async {
+      final month = MonthLedger(
+        plannedExpenses: plannedMonth.plannedExpenses,
+        extraExpenses: const [
+          ExtraExpense(
+            id: 'x1',
+            memberId: 'owner',
+            paymentMethodId: 'p-account',
+            title: '식사',
+            amount: 9000,
+          ),
+        ],
+      );
+      await pumpEntries(
+        tester,
+        entries: FakeEntriesRepository({october: month}),
+      );
+
+      final toggle = inList(find.byKey(const Key('toggle-planned')));
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(inList(find.text('관리비')), findsNothing);
+      expect(inList(find.text('식사')), findsOneWidget);
+      expect(textIn(tester, const Key('section-total-planned')), '898,000원');
+      expect(inList(find.text('지급 전 1건')), findsOneWidget);
+      expect(inList(find.text('금액 미정 1건')), findsOneWidget);
+      await tester.tap(toggle);
+      await settle(tester);
+      expect(inList(find.text('관리비')), findsOneWidget);
+    });
+
+    testWidgets('자동 완료 뒤 다시 지급 전으로 바꾼 항목은 이력과 현재 상태를 구분한다', (tester) async {
+      final month = MonthLedger(
+        plannedExpenses: [
+          PlannedExpense(
+            id: 'zero',
+            memberId: 'owner',
+            categoryId: 'c-living',
+            paymentMethodId: 'p-account',
+            title: '요금 면제',
+            amount: 0,
+            dueOn: DateTime(2026, 10, 11),
+            autoSettled: true,
+          ),
+        ],
+      );
+      await pumpEntries(
+        tester,
+        entries: FakeEntriesRepository({october: month}),
+      );
+
+      final row = find.byKey(const ValueKey('entry-zero'));
+      expect(amountOf(tester, 'zero'), '0원');
+      expect(
+        find.descendant(of: row, matching: find.text('지급 전')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('자동 완료 이력')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('종류를 바꾸면 그 종류의 목록을 보여주고, 없으면 안내한다', (tester) async {
@@ -195,10 +268,25 @@ void main() {
       expect(find.byKey(const Key('entries-failed')), findsOneWidget);
     });
 
-    testWidgets('보기 전용은 + 버튼이 없고 항목을 눌러도 고치는 화면이 열리지 않는다', (tester) async {
+    testWidgets('보기 전용은 긴 제목과 메모를 모두 읽고 추가나 수정은 할 수 없다', (tester) async {
+      const title = '아파트 관리비와 이전 달 공용 전기료 정산';
+      const memo = '공용 전기료는 지난달 안내문을 참고해 주세요. 금액을 확인하면 업데이트할 예정이에요.';
+      const month = MonthLedger(
+        plannedExpenses: [
+          PlannedExpense(
+            id: 'rent',
+            memberId: 'owner',
+            title: title,
+            memo: memo,
+            categoryId: 'c-living',
+            paymentMethodId: 'p-account',
+          ),
+        ],
+      );
+      final entries = FakeEntriesRepository({october: month});
       await pumpEntries(
         tester,
-        entries: FakeEntriesRepository({october: plannedMonth}),
+        entries: entries,
         ledger: const Ledger(
           id: 'l1',
           name: '우리 가계부',
@@ -208,24 +296,36 @@ void main() {
       );
 
       expect(find.byKey(const Key('add-entry')), findsNothing);
-      await tester.tap(find.text('관리비'));
+      await tester.tap(inList(find.text(title)));
       await settleRoute(tester);
       expect(find.byType(EntryFormScreen), findsNothing);
+      expect(find.byKey(const Key('entry-detail')), findsOneWidget);
+      expect(textOf(tester, const Key('entry-detail-title')), title);
+      expect(textOf(tester, const Key('entry-detail-memo')), memo);
+      expect(find.byKey(const Key('entry-save')), findsNothing);
+      expect(find.byKey(const Key('entry-trash')), findsNothing);
+      entries.put(october, const MonthLedger());
+      await settle(tester);
+      expect(find.byKey(const Key('entry-detail-memo')), findsNothing);
     });
 
-    testWidgets('+ 버튼은 내역 탭에만 있다', (tester) async {
+    testWidgets('내역의 추가와 홈의 빠른 지출은 별개로 보인다', (tester) async {
       await pumpEntries(tester);
 
       expect(find.byKey(const Key('add-entry')), findsOneWidget);
       for (final tab in [HomeTab.home, HomeTab.stats, HomeTab.settings]) {
         await openTab(tester, tab);
         expect(find.byKey(const Key('add-entry')), findsNothing);
+        expect(
+          find.byKey(const Key('home-add-entry')),
+          tab == HomeTab.home ? findsOneWidget : findsNothing,
+        );
       }
     });
   });
 
   group('항목 입력', () {
-    testWidgets('+ 버튼으로 추가 지출을 적으면 내역 탭과 홈 탭에 보인다', (tester) async {
+    testWidgets('+ 버튼으로 일상 지출을 적으면 내역 탭과 홈 탭에 보인다', (tester) async {
       final entries = FakeEntriesRepository();
       await pumpEntries(tester, entries: entries);
       await tester.tap(inList(find.byKey(const Key('entry-tab-expense'))));
@@ -313,7 +413,7 @@ void main() {
           title: '',
           amount: 300000,
         )),
-        '서버가 받지 않아 목록에서 빠졌어요.\n신용카드 지출 · 300,000원\n쓰기 권한이 있는지 확인해 주세요.',
+        '서버가 받지 않아 목록에서 빠졌어요.\n신용카드 대금 · 300,000원\n쓰기 권한이 있는지 확인해 주세요.',
       );
       expect(
         rejectedEntryMessage((
@@ -327,7 +427,7 @@ void main() {
       );
     });
 
-    testWidgets('+ 버튼은 홈에서 옮긴 달에 추가 지출로 넣는다', (tester) async {
+    testWidgets('+ 버튼은 홈에서 옮긴 달에 일상 지출로 넣는다', (tester) async {
       final entries = FakeEntriesRepository();
       // 11월은 항목이 있는 달이라 머리말로 갈 수 있다.
       await pumpEntries(
@@ -351,7 +451,7 @@ void main() {
       await enterInForm(tester, const Key('entry-amount'), '5000');
       await enterInForm(tester, const Key('entry-title'), '간식');
       await tapInForm(tester, const Key('entry-method-p-shared'));
-      expect(findSentence('신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요.'), findsOneWidget);
+      expect(findSentence('신용카드로 낸 돈은 다음 달 신용카드 대금으로 빠져나가요.'), findsOneWidget);
       await tapInForm(tester, const Key('entry-save'));
       await settleRoute(tester);
 
@@ -367,13 +467,7 @@ void main() {
       await openAddForm(tester);
       await chooseEntryKind(tester, EntryKind.planned);
       await tapInForm(tester, const Key('entry-save'));
-      // 고정 지출에는 '쉬는 날이면' 칸이 더해져 화면이 길다. 저장 단추까지 내려간 화면을 첫 칸까지 올린다.
-      await tester.scrollUntilVisible(
-        inForm(find.byKey(const Key('entry-title'))),
-        -200,
-        scrollable: inForm(find.byType(Scrollable)).first,
-      );
-      await settle(tester);
+      await showInForm(tester, const Key('entry-title'));
 
       expect(entries.added, isEmpty);
       expect(find.byType(EntryFormScreen), findsOneWidget);
@@ -381,10 +475,10 @@ void main() {
       expect(findSentence('분류를 골라 주세요.'), findsOneWidget);
       expect(findSentence('결제수단을 골라 주세요.'), findsOneWidget);
       expect(findSentence('매달 예정일을 골라 주세요.'), findsOneWidget);
-      // 고정 지출은 금액을 비워 두면 금액 미정으로 저장되고, 입력란에는 다른 종류처럼 0이 보인다.
+      // 고정 지출의 빈 금액은 오류가 아니라 미정으로 저장된다고 알린다.
       expect(findSentence('금액을 입력해 주세요.'), findsNothing);
-      expect(inForm(find.text('금액 미정')), findsNothing);
-      expect(findSentence('비워 두면 금액 미정으로 저장돼요.'), findsNothing);
+      await showInForm(tester, const Key('entry-amount'));
+      expect(findSentence('비워 두면 금액 미정으로 저장돼요.'), findsOneWidget);
 
       await enterInForm(tester, const Key('entry-title'), '관리비');
       await settle(tester);
@@ -451,13 +545,11 @@ void main() {
       expect(templates.added, isEmpty);
     });
 
-    testWidgets('종류 고르기 시트는 연 칸(수입·지출)의 종류만 보여준다', (tester) async {
+    testWidgets('새 지출은 두 종류를 바로 고르고 수입은 시트에서 고른다', (tester) async {
       await pumpEntries(tester);
 
       await openAddForm(tester);
-      await tester.tap(find.byKey(const Key('entry-kind')));
-      await settle(tester);
-      expect(find.text('어떤 지출인가요?'), findsOneWidget);
+      expect(find.text('어떤 지출인가요?'), findsNothing);
       expect(find.byKey(const Key('entry-kind-planned')), findsOneWidget);
       expect(find.byKey(const Key('entry-kind-extra')), findsOneWidget);
       expect(find.byKey(const Key('entry-kind-fixedIncome')), findsNothing);
@@ -465,8 +557,7 @@ void main() {
       expect(find.byKey(const Key('entry-kind-cardBill')), findsNothing);
       await tester.tap(find.byKey(const Key('entry-kind-extra')));
       await settle(tester);
-      await tester.tap(find.byKey(const Key('entry-close')));
-      await settleRoute(tester);
+      await closeForm(tester);
 
       await tester.tap(inList(find.byKey(const Key('entry-tab-income'))));
       await settle(tester);
@@ -481,7 +572,7 @@ void main() {
       expect(find.byKey(const Key('entry-kind-cardBill')), findsNothing);
     });
 
-    testWidgets('신용카드 지출은 고를 종류가 하나뿐이라 종류 칸을 누를 수 없다', (tester) async {
+    testWidgets('신용카드 대금은 고를 종류가 하나뿐이라 종류 칸을 누를 수 없다', (tester) async {
       await pumpEntries(tester);
       await tester.tap(inList(find.byKey(const Key('entry-tab-cardBill'))));
       await settle(tester);
@@ -536,15 +627,14 @@ void main() {
       for (final (tab, title, kind) in [
         (EntryTab.income, '수입 추가', '고정 수입'),
         (EntryTab.expense, '지출 추가', '고정 지출'),
-        (EntryTab.cardBill, '신용카드 지출 추가', '신용카드 지출'),
+        (EntryTab.cardBill, '신용카드 대금 추가', '신용카드 대금'),
       ]) {
         await tester.tap(inList(find.byKey(EntryTabs.keyOf(tab))));
         await settle(tester);
         await openAddForm(tester);
         expect(inForm(find.text(title)), findsOneWidget);
         expect(inForm(find.text(kind)), findsOneWidget);
-        await tester.tap(find.byKey(const Key('entry-close')));
-        await settleRoute(tester);
+        await closeForm(tester);
       }
     });
 
@@ -564,8 +654,7 @@ void main() {
       );
       await tester.tapAt(const Offset(10, 10));
       await settle(tester);
-      await tester.tap(find.byKey(const Key('entry-close')));
-      await settleRoute(tester);
+      await closeForm(tester);
 
       await tester.tap(inList(find.byKey(const Key('entry-tab-expense'))));
       await settle(tester);
@@ -579,9 +668,13 @@ void main() {
       );
     });
 
-    testWidgets('금액에서 다음 키를 누르면 내용 칸으로 가고, 내용에서 완료하면 키보드를 닫는다', (tester) async {
+    testWidgets('고정 수입의 금액에서 다음 키를 누르면 내용 칸으로 가고, 내용에서 완료하면 키보드를 닫는다', (
+      tester,
+    ) async {
       await pumpEntries(tester);
-      await openAddForm(tester, EntryKind.extra);
+      await tester.tap(inList(find.byKey(const Key('entry-tab-income'))));
+      await settle(tester);
+      await openAddForm(tester);
       FocusNode titleFocus() => tester
           .widget<TextField>(inForm(find.byKey(const Key('entry-title'))))
           .focusNode!;
@@ -597,9 +690,13 @@ void main() {
       expect(tester.testTextInput.isVisible, isFalse);
     });
 
-    testWidgets('금액 칸은 키보드가 내려가 있어도 줄의 빈 곳을 누르면 키보드가 다시 뜬다', (tester) async {
+    testWidgets('고정 수입의 금액 칸은 키보드가 내려가 있어도 줄의 빈 곳을 누르면 키보드가 다시 뜬다', (
+      tester,
+    ) async {
       await pumpEntries(tester);
-      await openAddForm(tester, EntryKind.extra);
+      await tester.tap(inList(find.byKey(const Key('entry-tab-income'))));
+      await settle(tester);
+      await openAddForm(tester);
       final amount = inForm(find.byKey(const Key('entry-amount')));
       await tester.tap(amount);
       await settle(tester);
@@ -614,9 +711,11 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
     });
 
-    testWidgets('금액 줄 위에서 시작해 스크롤해도 키보드를 닫는다', (tester) async {
+    testWidgets('고정 수입의 금액 줄 위에서 시작해 스크롤해도 키보드를 닫는다', (tester) async {
       await pumpEntries(tester);
-      await openAddForm(tester, EntryKind.extra);
+      await tester.tap(inList(find.byKey(const Key('entry-tab-income'))));
+      await settle(tester);
+      await openAddForm(tester);
       final amount = inForm(find.byKey(const Key('entry-amount')));
       await tester.tap(amount);
       await settle(tester);
@@ -718,8 +817,7 @@ void main() {
       await openAddForm(tester);
       await enterInForm(tester, const Key('entry-amount'), '1000');
 
-      await tester.tap(find.byKey(const Key('entry-close')));
-      await settleRoute(tester);
+      await closeForm(tester);
 
       expect(find.byType(EntryFormScreen), findsNothing);
       expect(entries.added, isEmpty);
@@ -1102,6 +1200,83 @@ void main() {
       );
     });
 
+    testWidgets('반복 중단을 취소하면 반복 설정과 항목이 그대로 남는다', (tester) async {
+      final templates = FakeTemplatesRepository(const [rentTemplate]);
+      final entries = FakeEntriesRepository({october: rentMonth()});
+      await pumpEntries(tester, entries: entries, templates: templates);
+
+      await tester.tap(find.text('관리비'));
+      await settleRoute(tester);
+      await tapInForm(tester, const Key('entry-stop'));
+      expect(
+        findSentence(
+          '2026년 10월과 그 이후의 미완료 항목을 휴지통에 넣어요.\n이미 지급하거나 받은 내역은 남아요. 앞으로는 매달 만들지 않아요.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('entry-stop-cancel')));
+      await settle(tester);
+      expect(templates.stopped, isEmpty);
+      expect(templates.templates, [rentTemplate]);
+      expect(entries.monthOf(october).plannedExpenses, hasLength(1));
+      expect(find.byType(EntryFormScreen), findsOneWidget);
+    });
+
+    testWidgets('그만하기 확인 중 가계부가 바뀌면 확인창과 입력 화면을 닫고 반복을 유지한다', (tester) async {
+      final ledgers = FakeLedgerRepository([mine]);
+      final templates = FakeTemplatesRepository(const [rentTemplate]);
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: ledgers,
+        settings: settings,
+        entries: FakeEntriesRepository({october: rentMonth()}),
+        templates: templates,
+      );
+      await openTab(tester, HomeTab.entries);
+      await tester.tap(find.text('관리비'));
+      await settleRoute(tester);
+      await tapInForm(tester, const Key('entry-stop'));
+      expect(find.byKey(const Key('entry-stop-confirm')), findsOneWidget);
+      ledgers.replaceAll(const [
+        Ledger(id: 'l2', name: '다른 가계부', ownerUid: 'me'),
+      ]);
+      await settleRoute(tester);
+      expect(find.byKey(const Key('entry-stop-confirm')), findsNothing);
+      expect(find.byType(EntryFormScreen), findsNothing);
+      expect(templates.stopped, isEmpty);
+      expect(templates.templates, [rentTemplate]);
+    });
+
+    testWidgets('그만한 뒤 가계부가 바뀌면 새 가계부에 반복 설정을 되살리지 않는다', (tester) async {
+      final ledgers = FakeLedgerRepository([mine]);
+      final templates = FakeTemplatesRepository(const [rentTemplate]);
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: ledgers,
+        settings: settings,
+        entries: FakeEntriesRepository({october: rentMonth()}),
+        templates: templates,
+      );
+      await openTab(tester, HomeTab.entries);
+      await tester.tap(find.text('관리비'));
+      await settleRoute(tester);
+      await tapInForm(tester, const Key('entry-stop'));
+      await tester.tap(find.byKey(const Key('entry-stop-confirm')));
+      await settleRoute(tester);
+      expect(templates.templates, isEmpty);
+
+      ledgers.replaceAll(const [
+        Ledger(id: 'l2', name: '다른 가계부', ownerUid: 'me'),
+      ]);
+      await settleRoute(tester);
+      await tester.tap(find.byKey(const Key('restore-entry')));
+      await settle(tester);
+      expect(templates.resumed, isEmpty);
+      expect(templates.templates, isEmpty);
+    });
+
     testWidgets('그만하면 목록에서 빠지고, 되돌리기로 반복 설정과 항목이 돌아온다', (tester) async {
       final templates = FakeTemplatesRepository(const [rentTemplate]);
       final entries = FakeEntriesRepository({october: rentMonth()});
@@ -1111,11 +1286,16 @@ void main() {
       await settleRoute(tester);
       expect(inForm(find.byKey(const Key('entry-trash'))), findsNothing);
       await tapInForm(tester, const Key('entry-stop'));
+      expect(templates.stopped, isEmpty);
+      await tester.tap(find.byKey(const Key('entry-stop-confirm')));
       await settleRoute(tester);
 
       expect(templates.templates, isEmpty);
       expect(find.text('관리비'), findsNothing);
-      expect(findSentence('고정 지출을 그만했어요.\n다음 달부터 만들지 않아요.'), findsOneWidget);
+      expect(
+        findSentence('고정 지출을 그만했어요.\n미완료 항목 1건을 휴지통에 넣었어요.'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const Key('restore-entry')));
       await settle(tester);
@@ -1205,7 +1385,7 @@ void main() {
       expect(draft.startMonth, october);
       expect(draft.paymentMethodId, 'p-shared');
       expect(draft.fee, 0);
-      // 보통 추가 지출은 더하지 않는다(할부가 회차 항목을 만든다).
+      // 보통 일상 지출은 더하지 않는다(할부가 회차 항목을 만든다).
       expect(entries.added, isEmpty);
       expect(entries.monthOf(october).extraExpenses.single.amount, 200000);
       expect(
@@ -1500,12 +1680,14 @@ void main() {
       await tester.tap(find.text('월급'));
       await settleRoute(tester);
       await tapInForm(tester, const Key('entry-stop'));
+      expect(templates.stopped, isEmpty);
+      await tester.tap(find.byKey(const Key('entry-stop-confirm')));
       await settleRoute(tester);
 
       // 이미 받은 그달 것은 남는다.
       expect(templates.templates, isEmpty);
       expect(find.text('월급'), findsOneWidget);
-      expect(findSentence('고정 수입을 그만했어요.\n다음 달부터 만들지 않아요.'), findsOneWidget);
+      expect(findSentence('고정 수입을 그만했어요.\n완료한 내역은 그대로 남아요.'), findsOneWidget);
     });
   });
 

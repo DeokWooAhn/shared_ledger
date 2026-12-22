@@ -3,6 +3,8 @@ name: 앱 실행과 네 탭 이동
 tags: [smoke]
 ---
 - runFlow: ../subflows/launch_clean.yaml
+- assertVisible:
+    id: home-add-entry
 - tapOn:
     id: tab-entries
 - assertVisible:

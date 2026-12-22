@@ -92,7 +92,7 @@ void main() {
     expect(entries.monthOf(october).extraExpenses, [snack]);
     expect(entries.monthOf(october).trashed, isEmpty);
     expect(activity.logged, [
-      const ActivityDraft(ActivityAction.entryRestore, "10월 추가 지출 '간식' 5,000원"),
+      const ActivityDraft(ActivityAction.entryRestore, "10월 일상 지출 '간식' 5,000원"),
     ]);
     expect(states, [
       const TrashState(pending: (action: TrashAction.restore, id: 'x1')),

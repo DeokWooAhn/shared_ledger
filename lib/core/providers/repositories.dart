@@ -4,6 +4,7 @@ import '../../domain/repository/activity_repository.dart';
 import '../../domain/repository/auth_repository.dart';
 import '../../domain/repository/deletion_feedback_repository.dart';
 import '../../domain/repository/entries_repository.dart';
+import '../../domain/repository/entry_preferences_repository.dart';
 import '../../domain/repository/holidays_repository.dart';
 import '../../domain/repository/installments_repository.dart';
 import '../../domain/repository/ledger_repository.dart';
@@ -32,6 +33,10 @@ final settingsRepositoryProvider = Provider<SettingsRepository>(
 
 final memberPhotoRepositoryProvider = Provider<MemberPhotoRepository>(
   (ref) => _notProvided('memberPhotoRepositoryProvider'),
+);
+
+final entryPreferencesRepositoryProvider = Provider<EntryPreferencesRepository>(
+  (ref) => _notProvided('entryPreferencesRepositoryProvider'),
 );
 
 final entriesRepositoryProvider = Provider<EntriesRepository>(

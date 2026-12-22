@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_ledger/core/providers/entry_preferences_provider.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/budget/stats_period.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
@@ -17,6 +18,28 @@ import '../../../testing/provider_container.dart';
 
 void main() {
   const me = AuthUser(uid: 'me');
+
+  test('저장한 결제수단을 읽고 기기 저장소가 실패해도 항목 입력은 계속할 수 있다', () async {
+    final prefs = FakeEntryPreferencesRepository();
+    final container = createContainer(
+      auth: FakeAuthRepository(signedIn: me),
+      ledgers: FakeLedgerRepository([
+        const Ledger(id: 'book', ownerUid: 'me', name: '연습장'),
+      ]),
+      entryPreferences: prefs,
+    );
+    await loadSignedInUser(container);
+    container.listen(myLedgersProvider, (_, _) {});
+    await container.read(myLedgersProvider.future);
+    expect(await container.read(lastPaymentMethodProvider.future), isNull);
+    await container.read(lastPaymentMethodProvider.notifier).remember('bank');
+    expect(await container.read(lastPaymentMethodProvider.future), 'bank');
+    prefs.fail = true;
+    await container.read(lastPaymentMethodProvider.notifier).remember('card');
+    expect(prefs.methods[('me', 'book')], 'bank');
+    container.invalidate(lastPaymentMethodProvider);
+    expect(await container.read(lastPaymentMethodProvider.future), isNull);
+  });
 
   test('보는 달은 이번 달에서 시작하고 앞뒤로 옮긴다', () {
     final container = createContainer(now: DateTime(2026, 12, 31, 23));

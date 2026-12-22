@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_ledger/core/providers/entry_preferences_provider.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
@@ -8,6 +9,7 @@ import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/member.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
+import 'package:shared_ledger/domain/model/payment_method.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
 import 'package:shared_ledger/feature/entries/entry_form_notifier.dart';
 
@@ -21,6 +23,8 @@ const october = YearMonth(2026, 10);
 /// 로그인하고 가계부 목록까지 받은 컨테이너. Notifier가 내 uid와 지금 가계부를 바로 읽을 수 있다.
 Future<ProviderContainer> ready({
   FakeEntriesRepository? entries,
+  FakeEntryPreferencesRepository? preferences,
+  FakeSettingsRepository? settings,
   FakeTemplatesRepository? templates,
   Ledger ledger = mine,
 }) async {
@@ -28,6 +32,8 @@ Future<ProviderContainer> ready({
     auth: FakeAuthRepository(signedIn: me),
     ledgers: FakeLedgerRepository([ledger]),
     entries: entries,
+    entryPreferences: preferences,
+    settings: settings,
     templates: templates,
   );
   await loadSignedInUser(container);
@@ -48,6 +54,134 @@ const rent = PlannedExpense(
 );
 
 void main() {
+  group('일상 지출의 최근 결제수단', () {
+    const key = ('me', 'l1');
+    const account = PaymentMethod(
+      id: 'p-account',
+      name: '공동 통장',
+      kind: PaymentKind.account,
+    );
+    const card = PaymentMethod(
+      id: 'p-card',
+      name: '공동 신용카드',
+      kind: PaymentKind.card,
+    );
+
+    test('일상 지출에만 추천하고 숨기거나 삭제한 수단이면 비운다', () async {
+      final preferences = FakeEntryPreferencesRepository()
+        ..methods[key] = account.id;
+      final settings = FakeSettingsRepository();
+      final container = await ready(
+        preferences: preferences,
+        settings: settings,
+      );
+      final provider = entryFormNotifierProvider(add(EntryKind.planned));
+      container.listen(provider, (_, _) {});
+      await container.read(lastPaymentMethodProvider.future);
+      await container.read(paymentMethodsProvider.future);
+      expect(container.read(provider).paymentMethodId, isNull);
+      final form = container.read(provider.notifier);
+      form.selectKind(EntryKind.extra);
+      expect(container.read(provider).paymentMethodId, account.id);
+      form.selectKind(EntryKind.planned);
+      expect(container.read(provider).paymentMethodId, isNull);
+      form.selectKind(EntryKind.extra);
+      settings.put(
+        paymentMethods: const [
+          PaymentMethod(
+            id: 'p-account',
+            name: '공동 통장',
+            kind: PaymentKind.account,
+            hidden: true,
+          ),
+        ],
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(provider).paymentMethodId, isNull);
+      settings.put(paymentMethods: const [account]);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(provider).paymentMethodId, account.id);
+      settings.put(paymentMethods: const []);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(provider).paymentMethodId, isNull);
+    });
+
+    test('직접 고른 신용카드를 상대가 삭제하면 할부도 풀고 다른 수단을 다시 고르게 한다', () async {
+      final preferences = FakeEntryPreferencesRepository()
+        ..methods[key] = account.id;
+      final settings = FakeSettingsRepository(
+        paymentMethods: const [account, card],
+      );
+      final entries = FakeEntriesRepository();
+      final container = await ready(
+        preferences: preferences,
+        settings: settings,
+        entries: entries,
+      );
+      final provider = entryFormNotifierProvider(add(EntryKind.extra));
+      container.listen(provider, (_, _) {});
+      await container.read(lastPaymentMethodProvider.future);
+      await container.read(paymentMethodsProvider.future);
+      final form = container.read(provider.notifier)
+        ..selectPaymentMethod(card.id)
+        ..setInstallment(true);
+      expect(container.read(provider).installment, isTrue);
+
+      settings.put(paymentMethods: const [account]);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(provider).paymentMethodId, isNull);
+      expect(container.read(provider).installment, isFalse);
+      expect(
+        container.read(provider).problems,
+        contains(EntryProblem.paymentMethodMissing),
+      );
+      await form.save(amount: '1000', title: '우유', memo: '');
+      expect(entries.added, isEmpty);
+      expect(preferences.methods[key], account.id);
+      form.selectPaymentMethod(account.id);
+      await form.save(amount: '1000', title: '우유', memo: '');
+      expect(entries.added.single.draft.paymentMethodId, account.id);
+    });
+
+    test('먼저 고른 수단을 유지하고 항목 저장이 성공한 뒤에만 기억한다', () async {
+      final preferences = FakeEntryPreferencesRepository()
+        ..methods[key] = account.id;
+      final container = await ready(
+        preferences: preferences,
+        entries: FakeEntriesRepository()..failNextWrite = true,
+        settings: FakeSettingsRepository(paymentMethods: const [account, card]),
+      );
+      final provider = entryFormNotifierProvider(add(EntryKind.extra));
+      container.listen(provider, (_, _) {});
+      final form = container.read(provider.notifier)
+        ..selectPaymentMethod(card.id);
+      await container.read(lastPaymentMethodProvider.future);
+      await container.read(paymentMethodsProvider.future);
+      expect(container.read(provider).paymentMethodId, card.id);
+      await form.save(amount: '1000', title: '우유', memo: '');
+      expect(container.read(provider).failure, EntryFormFailure.save);
+      expect(preferences.methods[key], account.id);
+      form.failureShown();
+      await form.save(amount: '1000', title: '우유', memo: '');
+      expect(container.read(provider).outcome, EntryFormOutcome.saved);
+      expect(preferences.methods[key], card.id);
+    });
+
+    test('기기 설정을 읽거나 쓸 수 없어도 직접 선택해 지출을 저장한다', () async {
+      final preferences = FakeEntryPreferencesRepository()..fail = true;
+      final container = await ready(preferences: preferences);
+      final provider = entryFormNotifierProvider(add(EntryKind.extra));
+      container.listen(provider, (_, _) {});
+      await container.read(lastPaymentMethodProvider.future);
+      expect(container.read(provider).paymentMethodId, isNull);
+      final form = container.read(provider.notifier)
+        ..selectPaymentMethod(account.id);
+      await form.save(amount: '1000', title: '우유', memo: '');
+      expect(container.read(provider).outcome, EntryFormOutcome.saved);
+      expect(preferences.methods, isEmpty);
+    });
+  });
+
   group('새 항목', () {
     test('누가는 나, 날짜는 보는 달이 이번 달이면 오늘로 시작하고 고정 지출은 지급 전이다', () async {
       final container = await ready();
@@ -112,7 +246,7 @@ void main() {
       final states = recordStates(container, provider);
       container.read(provider.notifier)
         ..selectMember(MemberSlot.partner)
-        ..selectPaymentMethod('p-card');
+        ..selectPaymentMethod('p-account');
 
       await container
           .read(provider.notifier)
@@ -127,7 +261,7 @@ void main() {
             memberId: 'partner',
             amount: 186000,
             title: '마트 장보기',
-            paymentMethodId: 'p-card',
+            paymentMethodId: 'p-account',
             date: DateTime(2026, 10, 15),
           ),
           uid: 'me',
@@ -156,7 +290,7 @@ void main() {
       Future<void> saveExtra() async {
         final provider = entryFormNotifierProvider(add(EntryKind.extra));
         recordStates(container, provider);
-        container.read(provider.notifier).selectPaymentMethod('p-card');
+        container.read(provider.notifier).selectPaymentMethod('p-account');
         await container
             .read(provider.notifier)
             .save(amount: '5,000', title: '간식', memo: '');

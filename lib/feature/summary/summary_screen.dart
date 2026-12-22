@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,52 +13,143 @@ import '../../core/widget/keep_all.dart';
 import '../../core/widget/month_header.dart';
 import '../../core/widget/summary_parts.dart';
 import '../../core/widget/tab_page.dart';
-import '../../domain/format/won.dart';
 
-/// 홈 탭(월 요약). 보고 있는 달의 남는 현금, 이번 달 지출·저축, 할 일(받기 전·지급 전), 카드를 보여준다.
-/// 고정 지출의 분류별·구성원별 소계는 통계 탭에 있다.
-///
-/// 카드를 누르면 내역 탭의 그에 맞는 칸으로 간다. 현금 카드는 수입 칸, 이번 달 지출·저축·카드 이번 달 사용분은
-/// 지출 칸, 카드 저번 달 사용분은 카드 지출 칸이다.
-///
-/// 저장소를 부르는 동작이 없어 Notifier 없이 [monthSummaryProvider]만 읽는다.
+import '../../core/widget/member_avatar.dart';
+import '../../domain/budget/summary_entries.dart';
+import '../../domain/model/activity.dart';
+import '../../domain/model/ledger_entries.dart';
+import '../../domain/model/member.dart';
+import 'summary_details.dart';
+
+/// 홈 탭. 같은 달의 요약과 확인할 일, 가계부의 최근 변경 한 건을 보여 준다.
 class SummaryScreen extends ConsumerWidget {
   const SummaryScreen({
     required this.openMonths,
-    required this.openEntries,
+    required this.openInvite,
+    required this.openActivity,
+    required this.activityLabel,
+    required this.onAdd,
+    required this.buildRow,
     super.key,
   });
 
-  /// 머리말의 달 이름을 누르면 여는 달 고르기. 화면 이동은 router.dart가 정해서 넘겨준다.
   final void Function(BuildContext context) openMonths;
-
-  /// 카드를 누르면 가는 내역 탭. 어느 칸을 볼지는 이 화면이 먼저 고른다.
-  final void Function(BuildContext context) openEntries;
+  final void Function(BuildContext context, String ledgerId, String uid)
+  openInvite;
+  final void Function(BuildContext context) openActivity;
+  final String Function(ActivityAction?) activityLabel;
+  final void Function(BuildContext context, EntryKind kind, YearMonth month)
+  onAdd;
+  final SummaryRowBuilder buildRow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ledger = ref.watch(currentLedgerProvider);
+    final uid = ref.watch(authUserProvider).asData?.value?.uid;
+    final role = ref.watch(myRoleProvider);
+    if (ledger == null || uid == null || role == null) {
+      return const _SummaryLoading();
+    }
     final summary = ref.watch(monthSummaryProvider);
-    final noMonths = ref.watch(ledgerMonthsProvider)?.isEmpty ?? false;
+    final months = ref.watch(ledgerMonthsProvider);
+    final month = ref.watch(selectedMonthProvider);
+    final canWrite =
+        role.canWrite && (months == null || months.contains(month));
+    final members = ref.watch(membersProvider).asData?.value ?? const [];
+    final canInvite = ledger.canInvite(uid);
+    final suggest = ref.watch(inviteSuggestionProvider) == ledger.id;
+    void dismiss() => ref.read(inviteSuggestionProvider.notifier).dismiss();
+    void invite() {
+      dismiss();
+      openInvite(context, ledger.id, uid);
+    }
+
+    void show(SummaryPart part) => unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        constraints: const BoxConstraints(maxWidth: 560),
+        builder: (_) => SummaryDetails(
+          part: part,
+          ledgerId: ledger.id,
+          uid: uid,
+          month: month,
+          buildRow: buildRow,
+        ),
+      ),
+    );
+
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final slot in slotsMineFirst(ref.watch(mySlotProvider)))
+          if (ledger.uidOf(slot) != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 4),
+              child: MemberAvatar(member: memberIn(members, slot), size: 30),
+            ),
+        if (canInvite)
+          IconButton(
+            key: const Key('home-invite'),
+            tooltip: '함께 쓸 사람 초대',
+            onPressed: invite,
+            icon: const Icon(Icons.person_add_alt_outlined),
+          ),
+        IconButton(
+          key: const Key('home-activity'),
+          tooltip: '변경 기록',
+          onPressed: () => openActivity(context),
+          icon: const Icon(Icons.notifications_none_rounded),
+        ),
+      ],
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         final bodyWidth = constraints.maxWidth - tabPageSidePadding * 2;
         final twoColumns = bodyWidth >= summaryTwoColumnMinWidth;
         return TabPage(
-          header: MonthHeader(openMonths: openMonths),
+          header: MonthHeader(openMonths: openMonths, trailing: actions),
           maxWidth: twoColumns ? summaryTwoColumnMaxWidth : tabPageMaxWidth,
           children: [
-            if (noMonths)
+            if (suggest && canInvite) ...[
+              _Prompt(
+                key: const Key('invite-suggestion'),
+                title: '함께 쓸 사람을 초대할까요?',
+                actions: [
+                  TextButton(
+                    key: const Key('invite-later'),
+                    onPressed: dismiss,
+                    child: Text(keepAll('나중에 하기')),
+                  ),
+                  FilledButton(onPressed: invite, child: const Text('초대하기')),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (months?.isEmpty ?? false)
               const NoMonthsNotice()
             else
               switch (summary) {
                 AsyncData(:final value) => _SummaryBody(
                   summary: value,
+                  month: month,
                   twoColumns: twoColumns,
-                  openEntries: openEntries,
+                  show: show,
+                  onAdd: canWrite
+                      ? (kind) => onAdd(context, kind, month)
+                      : null,
                 ),
                 AsyncError() => const _SummaryFailed(),
                 AsyncLoading() => const _SummaryLoading(),
               },
+            if (TickerMode.valuesOf(context).enabled)
+              _RecentActivity(
+                label: activityLabel,
+                onTap: () => openActivity(context),
+              ),
           ],
         );
       },
@@ -64,133 +157,250 @@ class SummaryScreen extends ConsumerWidget {
   }
 }
 
-class _SummaryBody extends ConsumerWidget {
-  const _SummaryBody({
-    required this.summary,
-    required this.twoColumns,
-    required this.openEntries,
-  });
+class _RecentActivity extends ConsumerWidget {
+  const _RecentActivity({required this.label, required this.onTap});
 
-  final MonthSummary summary;
-  final bool twoColumns;
-  final void Function(BuildContext context) openEntries;
+  final String Function(ActivityAction?) label;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final month = ref.watch(selectedMonthProvider);
-    final totals = summary.totals;
-    // 내역 탭의 [tab] 칸으로 간다.
-    void entries(EntryTab tab) {
-      ref.read(selectedEntryTabProvider.notifier).select(tab);
-      openEntries(context);
-    }
-
-    final cash = _CashCard(
-      totals: totals,
-      unreceivedIncomes: summary.unreceivedFixedIncomeCount,
-      onTap: () => entries(EntryTab.income),
-    );
-    final metrics = _MetricTiles(
-      totals: totals,
-      onSpending: () => entries(EntryTab.expense),
-      onSaving: () => entries(EntryTab.expense),
-    );
-    final unreceived = summary.unreceivedFixedIncomeCount;
-    final unpaid = summary.unpaidPlannedCount;
-    final pending = unreceived + unpaid == 0
-        ? null
-        : _PendingRow(
-            unreceivedIncomes: unreceived,
-            unpaidPlanned: unpaid,
-            // 지급 전 고정 지출이 있으면 지출 칸, 받기 전 고정 수입만 있으면 수입 칸을 연다.
-            onTap: () =>
-                entries(unpaid > 0 ? EntryTab.expense : EntryTab.income),
-          );
-    final cards = summary.showsCards
-        ? _CardSection(
-            summary: summary,
-            month: month,
-            onUsage: () => entries(EntryTab.expense),
-            onBills: () => entries(EntryTab.cardBill),
-          )
-        : null;
-    if (twoColumns && (pending != null || cards != null)) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 16,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
-              children: [cash, metrics],
-            ),
+    final activity = ref
+        .watch(recentActivityProvider)
+        .asData
+        ?.value
+        .firstOrNull;
+    if (activity == null) return const SizedBox.shrink();
+    final slot = ref.watch(currentLedgerProvider)?.slotOf(activity.actorUid);
+    final members = ref.watch(membersProvider).asData?.value ?? const [];
+    final actor = slot == null ? '이전 구성원' : memberIn(members, slot).name;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Card(
+        child: ListTile(
+          key: const Key('home-recent'),
+          onTap: onTap,
+          title: Text(
+            keepAll('최근 변경 · $actor · ${label(activity.action)}'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
-              children: [?pending, ?cards],
-            ),
+          subtitle: Text(
+            activity.summary,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
-      children: [cash, metrics, ?pending, ?cards],
+          trailing: const Icon(Icons.chevron_right),
+        ),
+      ),
     );
   }
 }
 
-/// 할 일 한 줄: 받기 전 고정 수입과 지급 전 고정 지출 건수. 누르면 내역 탭의 그 칸으로 간다.
-class _PendingRow extends StatelessWidget {
-  const _PendingRow({
-    required this.unreceivedIncomes,
-    required this.unpaidPlanned,
-    required this.onTap,
+class _Prompt extends StatelessWidget {
+  const _Prompt({required this.title, required this.actions, super.key});
+  final String title;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Text(keepAll(title), style: Theme.of(context).textTheme.titleMedium),
+          Wrap(spacing: 12, runSpacing: 8, children: actions),
+        ],
+      ),
+    ),
+  );
+}
+
+class _SummaryBody extends StatelessWidget {
+  const _SummaryBody({
+    required this.summary,
+    required this.month,
+    required this.twoColumns,
+    required this.show,
+    required this.onAdd,
   });
 
-  final int unreceivedIncomes;
-  final int unpaidPlanned;
-  final VoidCallback onTap;
+  final MonthSummary summary;
+  final YearMonth month;
+  final bool twoColumns;
+  final ValueChanged<SummaryPart> show;
+  final ValueChanged<EntryKind>? onAdd;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = context.appColors.accentText;
-    final label = [
-      if (unreceivedIncomes > 0) '받기 전 수입 $unreceivedIncomes건',
-      if (unpaidPlanned > 0) '지급 전 고정 지출 $unpaidPlanned건',
-    ].join(' · ');
-    return Material(
-      color: theme.colorScheme.primaryContainer,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        key: const Key('pending-row'),
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: Text(
-                    keepAll(label),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: color,
-                    ),
-                  ),
-                ),
-                Icon(Icons.chevron_right, color: color),
-              ],
+    final totals = summary.totals;
+    final cash = _CashCard(
+      totals: totals,
+      unreceivedIncomes: summary.unreceivedFixedIncomeCount,
+      show: show,
+    );
+    final metrics = _MetricTiles(
+      totals: totals,
+      onSpending: () => show(SummaryPart.spending),
+      onSaving: () => show(SummaryPart.saving),
+    );
+    final other = <Widget>[
+      if (summary.isEmpty)
+        _Prompt(
+          title: '아직 이 달에 적은 항목이 없어요.',
+          actions: [
+            if (onAdd case final add?) ...[
+              OutlinedButton(
+                key: const Key('first-income'),
+                onPressed: () => add(EntryKind.income),
+                child: Text(keepAll('첫 수입 등록')),
+              ),
+              FilledButton(
+                key: const Key('first-expense'),
+                onPressed: () => add(EntryKind.extra),
+                child: Text(keepAll('첫 지출 등록')),
+              ),
+            ],
+          ],
+        ),
+      if (summary.entries.pendingCount > 0)
+        _PendingRow(entries: summary.entries, show: show),
+      if (summary.showsCards)
+        _CardSection(
+          summary: summary,
+          month: month,
+          onUsage: () => show(SummaryPart.cardUsage),
+          onBills: () => show(SummaryPart.cardBills),
+        ),
+    ];
+    Widget column(List<Widget> children) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: children,
+    );
+    if (twoColumns && other.isNotEmpty) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 16,
+        children: [
+          Expanded(child: column([cash, metrics])),
+          Expanded(child: column(other)),
+        ],
+      );
+    }
+    return column([cash, metrics, ...other]);
+  }
+}
+
+/// 금액은 오른쪽 끝에 맞추고, 제목과 함께 들어가지 않으면 아래 줄을 전부 쓴다.
+class _AmountPair extends StatelessWidget {
+  const _AmountPair({
+    required this.label,
+    required this.amount,
+    required this.style,
+  });
+  final Widget label;
+  final int? amount;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => OverflowBar(
+    alignment: MainAxisAlignment.spaceBetween,
+    overflowAlignment: OverflowBarAlignment.end,
+    spacing: 8,
+    overflowSpacing: 4,
+    children: [
+      label,
+      if (amount case final value?) AmountText(value, style: style),
+    ],
+  );
+}
+
+/// 금액이 없는 항목은 지급 여부와 무관하게 맨 먼저 한 번만 보여 준다.
+class _PendingRow extends StatelessWidget {
+  const _PendingRow({required this.entries, required this.show});
+  final SummaryEntries entries;
+  final ValueChanged<SummaryPart> show;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('pending-row'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
+          children: [
+            Text(
+              keepAll('함께 확인할 일 ${entries.pendingCount}건'),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-          ),
+            for (final part in SummaryEntries.pending)
+              if (entries.of(part) case final items when items.isNotEmpty)
+                _item(context, part, items),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _item(
+    BuildContext context,
+    SummaryPart part,
+    List<LedgerEntry> items,
+  ) {
+    final text = Theme.of(context).textTheme;
+    final colors = context.appColors;
+    final unknown = part == SummaryPart.unpriced;
+    final name = switch (items.first) {
+      PlannedExpense(:final title) || FixedIncome(:final title) => title,
+      Income() || ExtraExpense() || CardBill() => '',
+    };
+    return _TapArea(
+      tapKey: Key('home-${part.name}'),
+      onTap: () => show(part),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Row(
+          spacing: 10,
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: unknown
+                  ? colors.warningSoft
+                  : Theme.of(context).colorScheme.primaryContainer,
+              child: Icon(
+                unknown ? Icons.schedule : Icons.event_outlined,
+                size: 20,
+                color: unknown ? colors.warningText : colors.accentText,
+              ),
+            ),
+            Expanded(
+              child: _AmountPair(
+                amount: unknown ? null : entries.total(part),
+                style: text.titleSmall,
+                label: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      keepAll('${part.title} ${items.length}건'),
+                      style: text.titleSmall,
+                    ),
+                    Text(
+                      items.length > 1 ? '$name 외 ${items.length - 1}건' : name,
+                      style: text.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Icon(Icons.chevron_right, size: 18),
+          ],
         ),
       ),
     );
@@ -199,86 +409,110 @@ class _PendingRow extends StatelessWidget {
 
 /// 남는 현금과 현금 유입·유출. 라이트·다크 모두 진한 코발트 카드다.
 /// 받기 전 고정 수입이 있으면 현금 유입에서 빠져 있다고 아래에 알린다.
-/// 카드 전체가 누름 자리 하나다.
+/// 잔액과 두 소계를 따로 누를 수 있다.
 class _CashCard extends StatelessWidget {
   const _CashCard({
     required this.totals,
     required this.unreceivedIncomes,
-    required this.onTap,
+    required this.show,
   });
 
   final BudgetSummary totals;
   final int unreceivedIncomes;
-  final VoidCallback onTap;
+  final ValueChanged<SummaryPart> show;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final text = Theme.of(context).textTheme;
     return HeroCard(
-      tapKey: const Key('home-cash'),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            spacing: 2,
-            children: [
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _TapArea(
+              tapKey: const Key('home-cash'),
+              onTap: () => show(SummaryPart.cash),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    spacing: 2,
+                    children: [
+                      Text(
+                        '남는 현금',
+                        style: text.bodyMedium?.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: colors.heroSub,
+                        ),
+                      ),
+                      Icon(Icons.info_outline, size: 16, color: colors.heroSub),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  AmountText(
+                    totals.remainingCash,
+                    textKey: const Key('remaining-cash'),
+                    identifier: 'remaining-cash',
+                    style: TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w700,
+                      color: colors.accentOnDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(height: 1, color: colors.onHero.withValues(alpha: 0.15)),
+            const SizedBox(height: 16),
+            Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: _TapArea(
+                    tapKey: const Key('home-cashIn'),
+                    onTap: () => show(SummaryPart.cashIn),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: _CashFlow(
+                        icon: Icons.south_west,
+                        label: '들어온 돈',
+                        amount: totals.cashIn,
+                        amountKey: const Key('cash-in'),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: _TapArea(
+                    tapKey: const Key('home-cashOut'),
+                    onTap: () => show(SummaryPart.cashOut),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: _CashFlow(
+                        icon: Icons.north_east,
+                        label: '나간 돈',
+                        amount: totals.cashOut,
+                        amountKey: const Key('cash-out'),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (unreceivedIncomes > 0) ...[
+              const SizedBox(height: 12),
               Text(
-                '남는 현금',
-                style: text.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: colors.heroSub,
-                ),
-              ),
-              Icon(Icons.chevron_right, size: 18, color: colors.heroSub),
-            ],
-          ),
-          const SizedBox(height: 4),
-          AmountText(
-            totals.remainingCash,
-            textKey: const Key('remaining-cash'),
-            identifier: 'remaining-cash',
-            style: TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.w700,
-              color: colors.accentOnDark,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(height: 1, color: colors.onHero.withValues(alpha: 0.15)),
-          const SizedBox(height: 16),
-          Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: _CashFlow(
-                  icon: Icons.south_west,
-                  label: '현금 유입',
-                  amount: totals.cashIn,
-                  amountKey: const Key('cash-in'),
-                ),
-              ),
-              Expanded(
-                child: _CashFlow(
-                  icon: Icons.north_east,
-                  label: '현금 유출',
-                  amount: totals.cashOut,
-                  amountKey: const Key('cash-out'),
-                ),
+                keepAll('받기 전 고정 수입 $unreceivedIncomes건은 들어온 돈에서 빠져 있어요'),
+                key: const Key('unreceived-incomes'),
+                style: text.labelSmall?.copyWith(color: colors.heroSub),
               ),
             ],
-          ),
-          if (unreceivedIncomes > 0) ...[
-            const SizedBox(height: 12),
-            Text(
-              keepAll('받기 전 고정 수입 $unreceivedIncomes건은 현금 유입에서 빠져 있어요'),
-              key: const Key('unreceived-incomes'),
-              style: text.labelSmall?.copyWith(color: colors.heroSub),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -384,10 +618,10 @@ class _MetricTiles extends StatelessWidget {
               tapKey: const Key('home-spending'),
               onTap: onSpending,
               icon: Icons.receipt_long_outlined,
-              label: '이번 달 지출',
+              label: '총지출',
               amount: totals.spending,
               amountKey: const Key('spending'),
-              caption: '고정 지출 + 추가 지출',
+              caption: '저축 포함',
             ),
           ),
           Expanded(
@@ -398,7 +632,7 @@ class _MetricTiles extends StatelessWidget {
               label: '저축',
               amount: totals.saving,
               amountKey: const Key('saving'),
-              caption: '저축 분류의 고정 지출',
+              caption: '예정 금액 포함',
             ),
           ),
         ],
@@ -446,14 +680,14 @@ class _MetricTile extends StatelessWidget {
               Row(
                 spacing: 6,
                 children: [
-                  // 18로 키우면 반쪽 폭 카드에서 '이번 달 지출'이 글자 크기 1.1에서도 두 줄이 된다.
                   Icon(
                     icon,
-                    size: 16,
-                    color: theme.colorScheme.onSurfaceVariant,
+                    size: 18,
+                    color: icon == Icons.savings_outlined
+                        ? context.appColors.positiveText
+                        : context.appColors.accentText,
                   ),
                   Expanded(
-                    // 글자를 키워 줄이 넘쳐도 '이번 달 지 / 출'처럼 단어 중간에서 끊기지 않게 한다.
                     child: Text(
                       keepAll(label),
                       style: theme.textTheme.labelMedium,
@@ -487,7 +721,7 @@ class _MetricTile extends StatelessWidget {
 }
 
 /// 카드: 이번 달 사용분(다음 달 청구 예정)과 카드별 소계, 저번 달 사용분(이번 달 카드 지출).
-/// 이번 달 사용분 줄을 누르면 내역의 지출 칸, 저번 달 사용분 줄을 누르면 카드 지출 칸으로 간다.
+/// 사용액과 출금액은 각각 근거가 되는 내역을 연다.
 class _CardSection extends StatelessWidget {
   const _CardSection({
     required this.summary,
@@ -541,23 +775,16 @@ class _CardSection extends StatelessWidget {
                       Padding(
                         key: ValueKey('card-${card.id}'),
                         padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: Row(
-                          spacing: 8,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                card.name,
-                                overflow: TextOverflow.ellipsis,
-                                style: lineStyle,
-                              ),
-                            ),
-                            Text(
-                              won(amount),
-                              style: lineStyle
-                                  ?.copyWith(fontWeight: FontWeight.w600)
-                                  .tabularFigures,
-                            ),
-                          ],
+                        child: _AmountPair(
+                          amount: amount,
+                          style: lineStyle?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                          label: Text(
+                            card.name,
+                            overflow: TextOverflow.ellipsis,
+                            style: lineStyle,
+                          ),
                         ),
                       ),
                   ],
@@ -569,7 +796,7 @@ class _CardSection extends StatelessWidget {
               onTap: onBills,
               month: month,
               title: '저번 달 사용분',
-              caption: '${month.month}월 출금 · 신용카드 지출 ${summary.cardBillCount}건',
+              caption: '${month.month}월 출금 · 신용카드 대금 ${summary.cardBillCount}건',
               amount: totals.cardBillTotal,
             ),
           ],
@@ -579,7 +806,7 @@ class _CardSection extends StatelessWidget {
   }
 }
 
-/// 카드 영역의 한 줄. 왼쪽 네모에 청구·출금 달을 적는다. 누르면 그 줄에 맞는 내역 칸으로 간다.
+/// 카드 영역의 한 줄. 왼쪽 네모에 청구·출금 달을 적는다. 누르면 그 줄에 맞는 상세를 연다.
 class _CardUsageRow extends StatelessWidget {
   const _CardUsageRow({
     required this.onTap,
@@ -607,33 +834,37 @@ class _CardUsageRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14),
-          child: LayoutBuilder(
-            builder: (context, constraints) => Row(
-              spacing: 12,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      '${month.month}월',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onPrimaryContainer,
-                      ),
+          child: Row(
+            spacing: 12,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${month.month}월',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onPrimaryContainer,
                     ),
                   ),
                 ),
-                Expanded(
-                  child: Column(
+              ),
+              Expanded(
+                child: _AmountPair(
+                  amount: amount,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                  label: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 2,
                     children: [
@@ -647,30 +878,13 @@ class _CardUsageRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                // 글자를 키워도 줄이 넘치지 않게 금액은 줄 폭의 40%까지만 쓰고, 넘으면 줄인다.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: constraints.maxWidth * 0.4,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: Text(
-                      won(amount),
-                      maxLines: 1,
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)
-                          .tabularFigures,
-                    ),
-                  ),
-                ),
-                Icon(
-                  Icons.chevron_right,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ],
-            ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
           ),
         ),
       ),

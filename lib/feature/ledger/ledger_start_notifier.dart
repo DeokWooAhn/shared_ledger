@@ -68,6 +68,8 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
       pending: LedgerStartAction.create,
       codeProblem: state.codeProblem,
     );
+    // 가계부 목록이 생성 결과보다 먼저 갱신되면 이미 홈으로 이동했을 수 있다.
+    final link = ref.keepAlive();
     try {
       final result = await ref
           .read(ledgerUseCasesProvider)
@@ -80,7 +82,10 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
           );
       if (!ref.mounted) return;
       switch (result) {
-        case LedgerCreated():
+        case LedgerCreated(:final id):
+          if (ref.read(authUserProvider).value?.uid == user.uid) {
+            ref.read(inviteSuggestionProvider.notifier).suggest(id);
+          }
           state = LedgerStartState(codeProblem: state.codeProblem);
         case LedgerCreateRejected(:final problem):
           // 화면은 고를 수 있는 시작일만 보여서 보통은 오지 않는다. 오면 만들기 실패와 같게 알린다.
@@ -97,6 +102,8 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
         codeProblem: state.codeProblem,
         failure: LedgerStartFailure.create,
       );
+    } finally {
+      link.close();
     }
   }
 

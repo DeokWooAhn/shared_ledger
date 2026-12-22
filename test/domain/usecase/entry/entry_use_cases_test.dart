@@ -41,8 +41,11 @@ const snack = EntryDraft(
   paymentMethodId: 'p-account',
 );
 
-EntryUseCases useCasesOf(FakeEntriesRepository entries) =>
-    EntryUseCases(entries, now: () => testNow);
+EntryUseCases useCasesOf(FakeEntriesRepository entries) => EntryUseCases(
+  entries,
+  FakeEntryPreferencesRepository(),
+  now: () => testNow,
+);
 
 void main() {
   test('그달 항목을 그 가계부·달로만 지켜본다', () async {

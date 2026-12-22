@@ -186,7 +186,7 @@ void main() {
       await settleRoute(tester);
 
       expect(inTrash(find.text('점심')), findsOneWidget);
-      expect(inTrash(find.text('추가 지출 · 10/15 추가')), findsOneWidget);
+      expect(inTrash(find.text('일상 지출 · 10/15 추가')), findsOneWidget);
       // 머리말 설명과 자동 삭제 안내는 두지 않는다.
       expect(inTrash(find.byKey(const Key('trash-note'))), findsNothing);
       // 안내 문구는 keepAll로 글자 사이에 줄바꿈을 막는 글자가 들어 있어 그것을 빼고 찾는다.
@@ -254,7 +254,7 @@ void main() {
       expect(entries.purged.single.id, 'lunch');
       expect(inTrash(find.text('점심')), findsNothing);
       expect(findSentence('삭제했어요.'), findsOneWidget);
-      expect(activity.logged.single.summary, "10월 추가 지출 '점심' 12,000원");
+      expect(activity.logged.single.summary, "10월 일상 지출 '점심' 12,000원");
     });
 
     testWidgets('반복 설정이 남아 있는 이번 달 고정 지출은 삭제 없이 남겨 둔다고 알린다', (tester) async {
@@ -262,9 +262,8 @@ void main() {
       await openTrash(tester);
 
       expect(inTrash(find.text('관리비')), findsOneWidget);
-      // 금액 미정도 0원으로 보인다.
-      expect(inTrash(find.text('0원')), findsOneWidget);
-      expect(inTrash(find.text('금액 미정')), findsNothing);
+      expect(inTrash(find.text('0원')), findsNothing);
+      expect(inTrash(find.text('금액 미정')), findsOneWidget);
       expect(
         inTrash(findSentence('매달 만드는 고정 지출이라 지우면 다시 생겨요.\n휴지통에 남겨 둬요.')),
         findsOneWidget,
@@ -277,6 +276,20 @@ void main() {
         inTrash(find.byKey(const Key('purge-tpl-management'))),
         findsNothing,
       );
+    });
+
+    testWidgets('금액을 정하지 않은 항목은 삭제 확인 창에도 미정으로 표시한다', (tester) async {
+      await pumpTrashApp(
+        tester,
+        entries: trashOf([management]),
+        templates: FakeTemplatesRepository(),
+      );
+      await openTrash(tester);
+      await tapShown(
+        tester,
+        inTrash(find.byKey(const Key('purge-tpl-management'))),
+      );
+      expect(find.text('관리비 · 금액 미정'), findsOneWidget);
     });
 
     testWidgets('반복 설정 목록을 받지 못하면 고정 지출의 삭제만 막고 복원은 된다', (tester) async {

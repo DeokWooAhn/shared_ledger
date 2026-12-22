@@ -117,13 +117,20 @@ void main() {
     expect(exitHint, findsNothing);
   });
 
-  testWidgets('탭 위로 연 항목 입력 화면에서는 입력 화면만 닫히고 앱은 그대로다', (tester) async {
+  testWidgets('새 지출의 뒤로 가기는 키패드부터 닫고 한 번 더 누르면 내역으로 돌아간다', (tester) async {
     final exits = recordExits(tester);
     await pumpHome(tester);
     await openTab(tester, HomeTab.entries);
     await tester.tap(find.byKey(const Key('add-entry')));
     await settleRoute(tester);
     expect(find.byType(EntryFormScreen), findsOneWidget);
+    expect(find.byKey(const Key('amount-keypad')), findsOneWidget);
+
+    await pressBack(tester);
+    await settleRoute(tester);
+    expect(find.byType(EntryFormScreen), findsOneWidget);
+    expect(find.byKey(const Key('amount-keypad')), findsNothing);
+    expect(exitHint, findsNothing);
 
     await pressBack(tester);
     await settleRoute(tester);

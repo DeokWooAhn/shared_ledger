@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/providers/providers.dart';
+import '../../core/theme/app_theme.dart';
 import '../../domain/model/ledger_entries.dart';
 import '../../core/widget/entry_kind_label.dart';
 import '../../core/widget/keep_all.dart';
@@ -176,6 +177,76 @@ class _KindOption extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 새 지출의 종류를 입력 화면에서 바로 고른다. 수입은 기존 종류 시트를 쓴다.
+class ExpenseKindSelector extends StatelessWidget {
+  const ExpenseKindSelector({
+    required this.selected,
+    required this.onChanged,
+    super.key,
+  });
+
+  final EntryKind selected;
+  final ValueChanged<EntryKind>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.appColors;
+    final select = onChanged;
+    return Material(
+      color: colors.track,
+      borderRadius: BorderRadius.circular(14),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final kind in [EntryKind.extra, EntryKind.planned])
+              Expanded(
+                child: Semantics(
+                  key: Key('entry-kind-${kind.name}'),
+                  identifier: 'entry-kind-${kind.name}',
+                  button: true,
+                  enabled: select != null,
+                  selected: kind == selected,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: select == null ? null : () => select(kind),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: kind == selected ? colors.segmentOn : null,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Center(
+                            child: Text(
+                              entryKindLabel(kind),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: kind == selected
+                                    ? colors.accentText
+                                    : theme.colorScheme.onSurfaceVariant,
+                                fontWeight: kind == selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

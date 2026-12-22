@@ -72,6 +72,17 @@ Future<void> editEntryWithUndo(
   // await 뒤에는 context가 사라졌을 수 있어서 미리 잡아 둔다.
   final messenger = ScaffoldMessenger.of(context);
   final container = ProviderScope.containerOf(context, listen: false);
+  final uid = container.read(authUserProvider).asData?.value?.uid;
+  final ledgerId = container.read(currentLedgerProvider)?.id;
+  // 화면이나 스낵바가 떠 있는 사이에 계정·가계부·권한이 바뀔 수 있다.
+  bool canUndo() =>
+      messenger.mounted &&
+      uid != null &&
+      ledgerId != null &&
+      container.read(authUserProvider).asData?.value?.uid == uid &&
+      container.read(currentLedgerProvider)?.id == ledgerId &&
+      (container.read(myRoleProvider)?.canWrite ?? false);
+
   final outcome = await openForm(
     context,
     EntryFormArgs.edit(entry: entry, month: month),
@@ -84,7 +95,9 @@ Future<void> editEntryWithUndo(
           .restore(entry, month),
     ),
     FixedEntryStopped(:final template, :final months) => (
-      '${entryKindLabel(template.kind)}을 그만했어요.\n다음 달부터 만들지 않아요.',
+      months.isEmpty
+          ? '${entryKindLabel(template.kind)}을 그만했어요.\n완료한 내역은 그대로 남아요.'
+          : '${entryKindLabel(template.kind)}을 그만했어요.\n미완료 항목 ${months.length}건을 휴지통에 넣었어요.',
       () => container
           .read(entriesNotifierProvider.notifier)
           .resumeFixed(template, months),
@@ -97,7 +110,7 @@ Future<void> editEntryWithUndo(
     ),
     EntrySaved() || null => (null, null),
   };
-  if (message == null || undo == null) return;
+  if (message == null || undo == null || !canUndo()) return;
   final keepController = container.listen(entriesNotifierProvider, (_, _) {});
   final snackBar = messenger.showSnackBar(
     SnackBar(
@@ -109,7 +122,15 @@ Future<void> editEntryWithUndo(
       action: SnackBarAction(
         key: const Key('restore-entry'),
         label: '되돌리기',
-        onPressed: () => unawaited(undo()),
+        onPressed: () {
+          if (canUndo()) {
+            unawaited(undo());
+          } else if (messenger.mounted) {
+            messenger.showSnackBar(
+              SnackBar(content: Text(keepAll('가계부나 권한이 바뀌어 되돌릴 수 없어요.'))),
+            );
+          }
+        },
       ),
     ),
   );
@@ -138,16 +159,145 @@ class EntryRow extends ConsumerWidget {
   final Member member;
   final Map<String, PaymentMethod> methods;
 
-  /// null이면 누를 수 없다(보기 전용).
+  /// null이면 읽기 전용 상세를 연다.
   final VoidCallback? onTap;
   final bool showKind;
 
   /// 연결이 끊긴 채 더해 아직 서버에 올라가지 않았다([MonthLedger.unsentIds]). 상대에게는 아직 보이지 않는다.
   final bool unsent;
 
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = context.appColors;
+    final info = _EntryInfo(
+      entry,
+      month,
+      methods,
+      spansMonths: !isCalendarStartDay(ref.watch(monthStartDayProvider)),
+    );
+    final meta = info.meta(showKind: showKind);
+    return InkWell(
+      onTap:
+          onTap ??
+          () => unawaited(_showEntryDetail(context, ref, entry, month)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            spacing: 12,
+            children: [
+              MemberAvatar(member: member, size: 36),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      info.title,
+                      semanticsIdentifier: 'entry-title-${entry.id}',
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    if (meta.isNotEmpty)
+                      Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 13,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * .48,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      info.amount,
+                      textAlign: TextAlign.end,
+                      semanticsIdentifier: 'entry-amount-${entry.id}',
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: info.amountColor(context),
+                          )
+                          .tabularFigures,
+                    ),
+                    if (info.pending case final pending?) StatusPill(pending),
+                    if (info.autoSettled)
+                      Text(
+                        '자동 완료 이력',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.textMuted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    if (unsent) UnsentPill(key: ValueKey('unsent-${entry.id}')),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 목록과 보기 전용 상세에서 같은 날짜·상태·금액을 보여준다.
+class _EntryInfo {
+  const _EntryInfo(
+    this.entry,
+    this.month,
+    this.methods, {
+    required this.spansMonths,
+  });
+
+  final LedgerEntry entry;
+  final YearMonth month;
+  final Map<String, PaymentMethod> methods;
+  final bool spansMonths;
+
+  String get amount => switch (entry.amount) {
+    final value? => won(value),
+    null => '금액 미정',
+  };
+
+  Color? amountColor(BuildContext context) => switch (entry) {
+    Income() || FixedIncome() => context.appColors.positiveText,
+    PlannedExpense(amount: null) => context.appColors.warningText,
+    PlannedExpense() || ExtraExpense() || CardBill() => null,
+  };
+
+  String? get pending => switch (entry) {
+    PlannedExpense(isPaid: false) => '지급 전',
+    FixedIncome(isReceived: false) => '받기 전',
+    PlannedExpense() ||
+    FixedIncome() ||
+    ExtraExpense() ||
+    Income() ||
+    CardBill() => null,
+  };
+
+  bool get autoSettled => switch (entry) {
+    PlannedExpense(:final autoSettled) ||
+    FixedIncome(:final autoSettled) => autoSettled,
+    Income() || ExtraExpense() || CardBill() => false,
+  };
+
   String _methodName(String id) => methods[id]?.name ?? '결제수단 없음';
 
-  String get _title => switch (entry) {
+  String get title => switch (entry) {
     Income(:final title) ||
     FixedIncome(:final title) ||
     PlannedExpense(:final title) ||
@@ -157,7 +307,7 @@ class EntryRow extends ConsumerWidget {
 
   // 제목 아래 한 줄: (종류,) 결제수단, 날짜(지급 전·받기 전이면 고정 지출·고정 수입의 예정일), 메모.
   // [spansMonths]면 가계부의 기간이 두 달에 걸친다(월급날 기준).
-  String _meta({required bool spansMonths}) {
+  String meta({bool showKind = false, bool showMemo = true}) {
     final entry = this.entry;
     final date = entry.date;
     final day = date == null ? null : entryShortDate(date);
@@ -187,80 +337,159 @@ class EntryRow extends ConsumerWidget {
     return [
       if (showKind) entryKindLabel(entry.kind),
       ...parts,
-      ?entry.memo,
+      if (showMemo) ?entry.memo,
     ].join(' · ');
+  }
+}
+
+Future<void> _showEntryDetail(
+  BuildContext context,
+  WidgetRef ref,
+  LedgerEntry entry,
+  YearMonth month,
+) async {
+  final uid = ref.read(authUserProvider).value?.uid;
+  final ledgerId = ref.read(currentLedgerProvider)?.id;
+  if (uid == null || ledgerId == null) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    useSafeArea: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 560),
+    builder: (_) => _EntryDetailSheet(
+      uid: uid,
+      ledgerId: ledgerId,
+      month: month,
+      kind: entry.kind,
+      id: entry.id,
+    ),
+  );
+}
+
+/// 시트가 열린 사이 다른 사람이 고치거나 휴지통에 넣을 수 있어 id로 다시 찾는다.
+class _EntryDetailSheet extends ConsumerWidget {
+  const _EntryDetailSheet({
+    required this.uid,
+    required this.ledgerId,
+    required this.month,
+    required this.kind,
+    required this.id,
+  });
+
+  final String uid;
+  final String ledgerId;
+  final YearMonth month;
+  final EntryKind kind;
+  final String id;
+
+  LedgerEntry? _currentEntry(WidgetRef ref) {
+    if (ref.watch(authUserProvider).value?.uid != uid ||
+        ref.watch(currentLedgerProvider)?.id != ledgerId ||
+        ref.watch(myRoleProvider) == null) {
+      return null;
+    }
+    final ledger = ref.watch(monthLedgerOfProvider(month)).asData?.value;
+    if (ledger == null) return null;
+    final entries = switch (kind) {
+      EntryKind.income => ledger.incomes,
+      EntryKind.fixedIncome => ledger.fixedIncomes,
+      EntryKind.planned => ledger.plannedExpenses,
+      EntryKind.extra => ledger.extraExpenses,
+      EntryKind.cardBill => ledger.cardBills,
+    };
+    return entries.where((e) => e.id == id).firstOrNull;
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final colors = context.appColors;
-    final amount = entry.amount;
-    final meta = _meta(
-      spansMonths: !isCalendarStartDay(ref.watch(monthStartDayProvider)),
-    );
-    final pending = switch (entry) {
-      PlannedExpense(isPaid: false) => '지급 전',
-      FixedIncome(isReceived: false) => '받기 전',
-      _ => null,
-    };
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
+    final entry = _currentEntry(ref);
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        key: const Key('entry-detail'),
+        padding: const EdgeInsets.fromLTRB(24, 0, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
           children: [
-            MemberAvatar(member: member, size: 36),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text(
-                    _title,
-                    semanticsIdentifier: 'entry-title-${entry.id}',
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  if (meta.isNotEmpty)
-                    Text(
-                      meta,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.textMuted,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              spacing: 4,
+            Row(
               children: [
-                // 금액 미정(null)도 0원으로 보인다(2026-12-15).
-                Text(
-                  won(amount ?? 0),
-                  semanticsIdentifier: 'entry-amount-${entry.id}',
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w700)
-                      .tabularFigures,
+                Expanded(
+                  child: Text('내역 상세', style: theme.textTheme.titleMedium),
                 ),
-                if (pending != null) StatusPill(pending),
-                if (unsent) UnsentPill(key: ValueKey('unsent-${entry.id}')),
+                const CloseButton(),
               ],
             ),
+            if (entry == null)
+              Text(keepAll('이 항목을 더 이상 볼 수 없어요.'))
+            else
+              ..._details(context, ref, entry),
           ],
         ),
       ),
     );
   }
+
+  List<Widget> _details(
+    BuildContext context,
+    WidgetRef ref,
+    LedgerEntry entry,
+  ) {
+    final theme = Theme.of(context);
+    final members = ref.watch(membersProvider).value ?? const [];
+    final member = memberIn(members, entryMemberSlot(entry.memberId));
+    final methods = ref.watch(paymentMethodsProvider).value ?? const [];
+    final info = _EntryInfo(entry, month, {
+      for (final m in methods) m.id: m,
+    }, spansMonths: !isCalendarStartDay(ref.watch(monthStartDayProvider)));
+    final meta = info.meta(showMemo: false);
+    return [
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(entryKindLabel(kind)),
+          if (info.pending case final pending?) StatusPill(pending),
+        ],
+      ),
+      Text(
+        info.title,
+        key: const Key('entry-detail-title'),
+        style: theme.textTheme.titleLarge,
+      ),
+      Text(
+        info.amount,
+        style: theme.textTheme.headlineSmall
+            ?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: info.amountColor(context),
+            )
+            .tabularFigures,
+      ),
+      Row(
+        spacing: 8,
+        children: [
+          MemberAvatar(member: member, size: 32),
+          Expanded(child: Text(member.name)),
+        ],
+      ),
+      if (meta.isNotEmpty) Text(meta),
+      if (info.autoSettled)
+        Text(keepAll('자동 완료 이력이 있어요.\n실제 입출금이나 결제 내역을 확인해 주세요.')),
+      if (entry.memo case final memo?) ...[
+        const Divider(),
+        Text('메모', style: theme.textTheme.titleSmall),
+        Text(memo, key: const Key('entry-detail-memo')),
+      ],
+    ];
+  }
 }
 
-/// 포인트 색 바탕의 작은 표시('지급 전', '받기 전'). 글자로 뜻을 전하므로 색만으로 구분하지 않는다.
+/// 미완료 상태 표시('지급 전', '받기 전'). 글자로 뜻을 전하므로 색만으로 구분하지 않는다.
 class StatusPill extends StatelessWidget {
   const StatusPill(this.label, {super.key});
 
@@ -268,19 +497,19 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final colors = context.appColors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: scheme.tertiary,
+        color: colors.warningSoft,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: scheme.onTertiary,
+          color: colors.warningText,
         ),
       ),
     );
@@ -307,12 +536,14 @@ class UnsentPill extends StatelessWidget {
         spacing: 3,
         children: [
           Icon(Icons.cloud_upload_outlined, size: 12, color: colors.textMuted),
-          Text(
-            '전송 대기',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: colors.textMuted,
+          Flexible(
+            child: Text(
+              '전송 대기',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: colors.textMuted,
+              ),
             ),
           ),
         ],

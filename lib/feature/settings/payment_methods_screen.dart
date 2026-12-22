@@ -24,7 +24,7 @@ class PaymentMethodsScreen extends ConsumerWidget {
     return TabPage(
       header: const SubPageTitle(
         '결제수단·신용카드',
-        description: '신용카드로 낸 돈은 다음 달 신용카드 지출로 빠져나가요.',
+        description: '신용카드 사용액은 다음 달 출금 예정액에 포함돼요.',
       ),
       children: [
         switch (methods) {

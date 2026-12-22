@@ -1002,6 +1002,10 @@ void main() {
         inEntryForm(find.byKey(const Key('entry-category-c-living'))),
         findsNothing,
       );
+      // 뒤로 가기는 열린 키패드부터 닫는다.
+      await tester.tap(inEntryForm(find.byKey(const Key('entry-close'))));
+      await settle(tester);
+      expect(find.byKey(const Key('amount-keypad')), findsNothing);
       await tester.tap(inEntryForm(find.byKey(const Key('entry-close'))));
       await settleRoute(tester);
 

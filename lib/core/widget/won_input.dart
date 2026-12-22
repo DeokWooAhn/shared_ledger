@@ -59,3 +59,23 @@ class WonInputFormatter extends TextInputFormatter {
     );
   }
 }
+
+/// 금액 키패드로 선택 영역을 [digits]로 바꾼다. 빈 문자열은 뒤로 지우기다.
+/// 쉼표 바로 뒤에서 지우면 포맷터가 쉼표만 되살리지 않도록 앞 숫자도 함께 지운다.
+TextEditingValue editWonWithKey(TextEditingValue old, String digits) {
+  final selection = old.selection;
+  var start = selection.isValid ? selection.start : old.text.length;
+  final end = selection.isValid ? selection.end : old.text.length;
+  if (digits.isEmpty && start == end) {
+    if (start == 0) return old;
+    start--;
+    if (start > 0 && old.text[start] == ',') start--;
+  }
+  return const WonInputFormatter().formatEditUpdate(
+    old,
+    TextEditingValue(
+      text: old.text.replaceRange(start, end, digits),
+      selection: TextSelection.collapsed(offset: start + digits.length),
+    ),
+  );
+}
