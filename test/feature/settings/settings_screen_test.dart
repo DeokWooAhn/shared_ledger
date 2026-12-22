@@ -22,6 +22,7 @@ import 'package:shared_ledger/feature/settings/categories_screen.dart';
 import 'package:shared_ledger/feature/settings/member_photo_sheet.dart';
 import 'package:shared_ledger/feature/settings/payment_methods_screen.dart';
 import 'package:shared_ledger/feature/settings/profile_sheet.dart';
+import 'package:shared_ledger/feature/settings/setting_list.dart';
 import 'package:shared_ledger/feature/settings/setting_sheet.dart';
 import 'package:shared_ledger/feature/settings/settings_screen.dart';
 
@@ -219,7 +220,7 @@ Future<void> openEntryForm(WidgetTester tester, EntryKind kind) async {
 
 void main() {
   group('설정 탭', () {
-    testWidgets('가계부 이름도 줄 아래 설명도 두지 않고, 로그인 방법은 계정 화면에 있다', (tester) async {
+    testWidgets('가계부 이름도 줄 아래 설명도 두지 않고, 로그인 방법 줄도 없다', (tester) async {
       await pumpSettings(tester);
 
       // 가계부 이름을 바꿀 일이 없어 카드째 뺐다(2026-12-09).
@@ -227,14 +228,49 @@ void main() {
       // 분류 개수·결제수단 이름·휴지통 건수는 줄 아래에 적지 않는다.
       expect(findSentence('2개'), findsNothing);
       expect(findSentence('공동 통장 · 공용 카드'), findsNothing);
-      expect(find.byKey(const Key('sign-in-method')), findsNothing);
+      // 로그인 방법 줄과 계정 화면은 없앴다(2026-12-21).
+      await scrollTo(tester, const Key('open-delete-account'));
+      expect(find.text('로그인 방법'), findsNothing);
+      expect(find.text('Google'), findsNothing);
+      expect(find.byKey(const Key('open-account')), findsNothing);
+    });
 
-      await tapVisible(tester, const Key('open-account'));
-      await settleRoute(tester);
+    testWidgets('맨 아래 \'계정\' 묶음에 로그아웃과 회원 탈퇴가 가계부 나가기 아래에 있다', (tester) async {
+      await pumpSettings(tester);
+
+      await scrollTo(tester, const Key('open-delete-account'));
+      final group = find.ancestor(
+        of: find.text('계정'),
+        matching: find.byType(SettingGroup),
+      );
+      expect(group, findsOneWidget);
+      for (final key in [
+        const Key('sign-out'),
+        const Key('open-delete-account'),
+      ]) {
+        expect(
+          find.descendant(of: group, matching: find.byKey(key)),
+          findsOneWidget,
+        );
+      }
+      expect(
+        tester.getTopLeft(find.byKey(const Key('sign-out'))).dy,
+        greaterThan(
+          tester.getTopLeft(find.byKey(const Key('leave-ledger'))).dy,
+        ),
+      );
+      // 로그아웃은 그 자리에서 하므로 화살표가 없고, 회원 탈퇴는 페이지로 가서 화살표가 있다.
       expect(
         find.descendant(
-          of: find.byKey(const Key('sign-in-method')),
-          matching: find.text('Google'),
+          of: find.byKey(const Key('sign-out')),
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('open-delete-account')),
+          matching: find.byIcon(Icons.chevron_right),
         ),
         findsOneWidget,
       );
@@ -260,12 +296,10 @@ void main() {
       final row = tester.getSemantics(find.byKey(const Key('open-categories')));
       expect(row.label, contains('분류'));
       expect(row.flagsCollection.isButton, isTrue);
-      await tapVisible(tester, const Key('open-account'));
-      await settleRoute(tester);
-      final method = tester.getSemantics(
-        find.byKey(const Key('sign-in-method')),
-      );
-      expect(method.flagsCollection.isButton, isFalse);
+      await scrollTo(tester, const Key('sign-out'));
+      final signOut = tester.getSemantics(find.byKey(const Key('sign-out')));
+      expect(signOut.label, contains('로그아웃'));
+      expect(signOut.flagsCollection.isButton, isTrue);
       semantics.dispose();
     });
 
@@ -357,6 +391,21 @@ void main() {
       await settleRoute(tester);
       expect(find.byType(PaymentMethodsScreen), findsNothing);
       expect(find.byType(SettingsScreen), findsOneWidget);
+    });
+
+    testWidgets('하위 화면의 머리말은 뒤로 단추와 제목이 한 줄에 있다', (tester) async {
+      await pumpSettings(tester);
+
+      await openCategories(tester);
+      final back = tester.getRect(
+        inCategories(find.byKey(const Key('sub-page-back'))),
+      );
+      final title = tester.getRect(
+        inCategories(find.byKey(const Key('sub-page-title'))),
+      );
+      expect(title.center.dy, closeTo(back.center.dy, 2));
+      expect(title.left, greaterThan(back.right));
+      expect(inCategories(find.text('분류')), findsOneWidget);
     });
   });
 

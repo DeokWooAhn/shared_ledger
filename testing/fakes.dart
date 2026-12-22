@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:shared_ledger/domain/repository/activity_repository.dart';
 import 'package:shared_ledger/domain/activity/activity_summary.dart';
 import 'package:shared_ledger/domain/repository/auth_repository.dart';
+import 'package:shared_ledger/domain/repository/deletion_feedback_repository.dart';
 import 'package:shared_ledger/domain/repository/entries_repository.dart';
 import 'package:shared_ledger/domain/repository/holidays_repository.dart';
 import 'package:shared_ledger/domain/repository/installments_repository.dart';
@@ -17,6 +18,7 @@ import 'package:shared_ledger/domain/model/activity.dart';
 import 'package:shared_ledger/domain/model/app_theme_mode.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/category.dart';
+import 'package:shared_ledger/domain/model/deletion_feedback.dart';
 import 'package:shared_ledger/domain/model/entry_edit.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
 import 'package:shared_ledger/domain/model/holidays.dart';
@@ -354,7 +356,12 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
         changes = _changes.stream.listen((_) => controller.add(_of(uid)));
         controller.add(_of(uid));
       },
-      onCancel: () => changes?.cancel(),
+      // 취소를 기다리게 하지 않는다. 방송 구독의 취소 Future는 위젯 테스트의 가짜 시간 밖에서 끝나서
+      // 돌려주면 `.first`(탈퇴 직전에 가계부 목록 다시 읽기)가 테스트 안에서 끝나지 않는다.
+      onCancel: () {
+        final subscription = changes;
+        if (subscription != null) unawaited(subscription.cancel());
+      },
     );
     return controller.stream;
   }
@@ -2824,5 +2831,25 @@ class FakePushRepository implements PushRepository {
   Future<void> deleteTokens(String uid) async {
     if (!online) throw const FakeFailure('offline');
     _tokens.remove(uid);
+  }
+}
+
+/// 탈퇴 사유 가짜. 남긴 사유를 [saved]에 순서대로 둔다.
+///
+/// 실제처럼 남기지 못하면 [DeletionFeedbackWriteException]이다([failNextSave], 한 번만 실패하고 스스로 꺼진다).
+class FakeDeletionFeedbackRepository implements DeletionFeedbackRepository {
+  /// 남긴 사유.
+  final saved = <DeletionFeedback>[];
+
+  /// true면 다음 남기기가 실패한다.
+  bool failNextSave = false;
+
+  @override
+  Future<void> save(DeletionFeedback feedback) async {
+    if (failNextSave) {
+      failNextSave = false;
+      throw const DeletionFeedbackWriteException();
+    }
+    saved.add(feedback);
   }
 }

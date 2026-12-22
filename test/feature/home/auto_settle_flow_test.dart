@@ -82,6 +82,9 @@ Future<void> pumpHomeWithClock(
         activityRepositoryProvider.overrideWithValue(fakes.activity),
         holidaysRepositoryProvider.overrideWithValue(FakeHolidaysRepository()),
         pushRepositoryProvider.overrideWithValue(FakePushRepository()),
+        deletionFeedbackRepositoryProvider.overrideWithValue(
+          FakeDeletionFeedbackRepository(),
+        ),
         clockProvider.overrideWithValue(now),
       ],
       child: const SharedLedgerApp(),

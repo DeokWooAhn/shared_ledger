@@ -8,6 +8,7 @@ import '../../domain/model/ledger.dart';
 import '../../domain/model/member.dart';
 import '../../core/widget/keep_all.dart';
 import '../../core/widget/member_avatar.dart';
+import '../../core/widget/sign_out.dart';
 import '../../core/widget/tab_page.dart';
 import 'invite_sheet.dart';
 import 'leave_ledger_notifier.dart';
@@ -18,11 +19,11 @@ import 'member_role_label.dart';
 import 'setting_list.dart';
 import 'setting_sheet.dart';
 
-/// 설정 탭 안의 화면(분류, 결제수단·카드, 휴지통, 변경 기록, 계정)을 연다. 화면 이동은 router.dart가 정해서 넘겨준다.
+/// 설정 탭 안의 화면(분류, 결제수단·카드, 휴지통, 변경 기록, 회원 탈퇴)을 연다. 화면 이동은 router.dart가 정해서 넘겨준다.
 typedef OpenSettingPage = void Function(BuildContext context);
 
 /// 설정 탭(design/app/07). 내 프로필, 함께 쓰는 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단·가계부 시작일),
-/// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 가계부 나가기, 맨 아래에 계정 화면으로 가는 작은 '계정'.
+/// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 가계부 나가기, 맨 아래에 '계정' 묶음(로그아웃·회원 탈퇴, [AccountSection]).
 ///
 /// 묶음 제목은 카드 밖에 굵게 두고, 다른 화면으로 가는 줄은 이름 아래에 작은 설명을 단다([SettingLinkRow]).
 /// 가계부 이름은 관리자만, 이름표 이름은 관리자·편집자가 시트에서 바꾼다. 분류와 결제수단은 목록 화면에서 고친다.
@@ -33,7 +34,7 @@ class SettingsScreen extends ConsumerWidget {
     required this.openPaymentMethods,
     required this.openTrash,
     required this.openActivity,
-    required this.openAccount,
+    required this.openDeleteAccount,
     super.key,
   });
 
@@ -41,7 +42,9 @@ class SettingsScreen extends ConsumerWidget {
   final OpenSettingPage openPaymentMethods;
   final OpenSettingPage openTrash;
   final OpenSettingPage openActivity;
-  final OpenSettingPage openAccount;
+
+  /// 회원 탈퇴 페이지를 연다.
+  final OpenSettingPage openDeleteAccount;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -98,8 +101,8 @@ class SettingsScreen extends ConsumerWidget {
         const SettingGroup(title: '내 기기 설정', children: [ThemeModeRow()]),
         const SizedBox(height: 24),
         _LeaveLedgerCard(ledger: ledger, uid: user.uid, members: members),
-        const SizedBox(height: 12),
-        AccountLink(onTap: () => openAccount(context)),
+        const SizedBox(height: 24),
+        AccountSection(openDeleteAccount: () => openDeleteAccount(context)),
       ],
     );
   }
@@ -369,7 +372,11 @@ class _LeaveLedgerCard extends ConsumerWidget {
       children: [
         SettingRow(
           key: const Key('leave-ledger'),
-          leading: const SettingIconTile(Icons.logout, danger: true),
+          // 계정 묶음의 로그아웃(Icons.logout)과 헷갈리지 않게 방에서 나가는 문 모양을 쓴다.
+          leading: const SettingIconTile(
+            Icons.meeting_room_outlined,
+            danger: true,
+          ),
           title: '가계부 나가기',
           titleColor: scheme.error,
           trailing: leaving
@@ -439,30 +446,91 @@ class _LeaveLedgerDialog extends StatelessWidget {
   }
 }
 
-/// 설정 맨 아래의 작은 '계정'. 누르면 계정 화면(로그인 방법·로그아웃·탈퇴)으로 간다.
+/// 설정 맨 아래의 '계정' 묶음. 로그아웃과 회원 탈퇴를 바로 둔다. 가계부 없을 때의 설정 화면도 같이 쓴다.
 ///
-/// 로그아웃·탈퇴는 이탈하는 길이라 이름에 드러내지 않는다(2026-12-17, 사용자 결정). 가계부 없을 때의 설정 화면도 같이 쓴다.
-class AccountLink extends StatelessWidget {
-  const AccountLink({required this.onTap, super.key});
+/// 작은 '계정' 글자 단추가 빈 칸 제목처럼 보여 로그아웃·회원 탈퇴를 설정에 꺼내고, 계정 화면과 로그인 방법 줄은 없앴다
+/// (2026-12-21 사용자 결정). 로그아웃은 바로 하고, 회원 탈퇴는 확인 항목·사유·동의를 거치는 페이지에서 한다.
+class AccountSection extends ConsumerWidget {
+  const AccountSection({required this.openDeleteAccount, super.key});
 
-  /// 계정 화면을 연다.
-  final VoidCallback onTap;
+  /// 회원 탈퇴 페이지를 연다.
+  final VoidCallback openDeleteAccount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 탈퇴하는 동안 탭 막대로 이 화면에 돌아와도 로그아웃·회원 탈퇴를 다시 시작하지 못하게 두 줄을 끈다.
+    final deleting = ref.watch(deletingAccountProvider);
+    return SettingGroup(
+      title: '계정',
+      children: [
+        _ActionRow(
+          key: const Key('sign-out'),
+          icon: Icons.logout,
+          title: '로그아웃',
+          onTap: deleting ? null : () => signOutWithFeedback(context, ref),
+        ),
+        SettingLinkRow(
+          key: const Key('open-delete-account'),
+          icon: Icons.person_remove_outlined,
+          title: '회원 탈퇴',
+          onTap: deleting ? null : openDeleteAccount,
+        ),
+      ],
+    );
+  }
+}
+
+/// 누르면 그 자리에서 바로 하는 줄(다른 화면으로 가지 않아 화살표가 없다). 모양은 [SettingLinkRow]와 같다.
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+
+  /// null이면 누를 수 없다(탈퇴하는 동안).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: TextButton(
-        key: const Key('open-account'),
-        onPressed: onTap,
-        style: TextButton.styleFrom(
-          foregroundColor: theme.colorScheme.onSurfaceVariant,
-          textStyle: theme.textTheme.labelMedium,
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+    // 화면 읽기 도구가 한 줄의 버튼으로 읽게 한다. 누를 수 없으면 꺼진 단추로 읽는다.
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        enabled: onTap == null ? false : null,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 60),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                spacing: 14,
+                children: [
+                  Icon(
+                    icon,
+                    size: 22,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
-        child: const Text('계정'),
       ),
     );
   }

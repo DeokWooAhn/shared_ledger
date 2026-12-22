@@ -594,6 +594,24 @@ service cloud.firestore {
       allow delete: if isSelf();
     }
 
+    // ---------- 탈퇴 사유 ----------
+
+    // 회원 탈퇴 페이지에서 고른 이유(2026-12-21). 누가 남겼는지 알 수 없게 uid를 넣지 않는다.
+    // 앱은 만들기만 하고, 읽기는 Firebase 콘솔에서 한다.
+    match /deletionFeedback/{feedbackId} {
+      function validFeedback() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['reason', 'detail', 'createdAt'])
+          && data.reason in ['rarelyUsed', 'partnerStopped', 'hardToUse', 'missingFeature', 'switchedApp', 'tooManyErrors', 'other']
+          && (data.reason == 'other') == ('detail' in data)
+          && (!('detail' in data) || (data.detail is string && data.detail.size() > 0 && data.detail.size() <= 500))
+          && data.createdAt == request.time;
+      }
+
+      allow create: if signedIn() && validFeedback();
+      allow read, update, delete: if false;
+    }
+
     // ---------- 공휴일 ----------
 
     // 연도별 공휴일(holidays/2026). Cloud Functions(syncHolidays)가 관리자 권한으로 쓰고, 앱은 그해 문서 하나만 읽는다.

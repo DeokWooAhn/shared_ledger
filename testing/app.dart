@@ -42,6 +42,7 @@ Future<void> pumpApp(
   FakeHolidaysRepository? holidays,
   FakeThemeModeRepository? themeMode,
   FakePushRepository? push,
+  FakeDeletionFeedbackRepository? deletionFeedback,
   Size size = phoneSize,
   bool settleAfterPump = true,
 }) async {
@@ -80,6 +81,9 @@ Future<void> pumpApp(
           holidays ?? FakeHolidaysRepository(),
         ),
         pushRepositoryProvider.overrideWithValue(push ?? FakePushRepository()),
+        deletionFeedbackRepositoryProvider.overrideWithValue(
+          deletionFeedback ?? FakeDeletionFeedbackRepository(),
+        ),
         clockProvider.overrideWithValue(() => testNow),
       ],
       child: const SharedLedgerApp(),

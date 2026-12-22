@@ -11,6 +11,7 @@ import 'data/activity/firestore_activity_repository.dart';
 import 'data/app_preferences/shared_preferences_theme_mode_repository.dart';
 import 'data/auth/firebase_auth_repository.dart';
 import 'data/entries/firestore_entries_repository.dart';
+import 'data/feedback/firestore_deletion_feedback_repository.dart';
 import 'data/holidays/firestore_holidays_repository.dart';
 import 'data/installments/firestore_installments_repository.dart';
 import 'data/ledger/firestore_ledger_repository.dart';
@@ -83,6 +84,12 @@ Future<List<Override>> repositoryOverrides({
   // 알림 토큰 목록은 같은 Firebase 앱의 Firestore에 둔다. FCM은 기본 앱에만 붙는다(저장소가 쓸 때 꺼낸다).
   pushRepositoryProvider.overrideWith(
     (ref) => FirebasePushRepository(firestore ?? FirebaseFirestore.instance),
+  ),
+  // 회원 탈퇴 페이지에서 고른 탈퇴 사유. 익명으로 남긴다.
+  deletionFeedbackRepositoryProvider.overrideWith(
+    (ref) => FirestoreDeletionFeedbackRepository(
+      firestore ?? FirebaseFirestore.instance,
+    ),
   ),
 ];
 

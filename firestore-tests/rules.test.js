@@ -2121,6 +2121,99 @@ describe('알림 토큰 (users)', () => {
   });
 });
 
+describe('탈퇴 사유 (deletionFeedback)', () => {
+  function feedbackRef(db, id = 'feedback-1') {
+    return doc(db, 'deletionFeedback', id);
+  }
+
+  function feedback(fields = {}) {
+    return { reason: 'rarelyUsed', createdAt: serverTimestamp(), ...fields };
+  }
+
+  // 회원 탈퇴 페이지에서 고른 이유를 익명으로 남긴다(2026-12-21). 앱은 만들기만 한다.
+  test('로그인한 사람은 사유 하나만, 또는 기타와 직접 적은 이유를 남긴다', async () => {
+    const db = firestoreAs(OUTSIDER);
+
+    await assertSucceeds(setDoc(feedbackRef(db, 'f1'), feedback()));
+    await assertSucceeds(
+      setDoc(feedbackRef(db, 'f2'), feedback({ reason: 'other', detail: '가상의 탈퇴 이유' })),
+    );
+    // 화면의 사유(DeletionReason) 여섯 개를 모두 받는다. 하나라도 빠지면 그 사유는 실제 앱에서 저장되지 않는다.
+    const reasons = ['rarelyUsed', 'partnerStopped', 'hardToUse', 'missingFeature', 'switchedApp', 'tooManyErrors'];
+    for (const reason of reasons) {
+      await assertSucceeds(setDoc(feedbackRef(db, `r-${reason}`), feedback({ reason })));
+    }
+  });
+
+  test('로그인하지 않으면 남기지 못한다', async () => {
+    await assertFails(setDoc(feedbackRef(firestoreAs(null)), feedback()));
+  });
+
+  test('누가 남겼는지 알 수 있는 필드나 다른 필드는 받지 않는다', async () => {
+    const db = firestoreAs(OUTSIDER);
+
+    await assertFails(setDoc(feedbackRef(db), feedback({ uid: OUTSIDER })));
+    await assertFails(setDoc(feedbackRef(db), feedback({ createdBy: OUTSIDER })));
+    await assertFails(setDoc(feedbackRef(db), feedback({ email: 'someone@example.com' })));
+  });
+
+  test('모르는 사유는 받지 않는다', async () => {
+    const db = firestoreAs(OUTSIDER);
+
+    await assertFails(setDoc(feedbackRef(db), feedback({ reason: 'tooExpensive' })));
+    await assertFails(setDoc(feedbackRef(db), feedback({ reason: 1 })));
+    await assertFails(setDoc(feedbackRef(db), { createdAt: serverTimestamp() }));
+  });
+
+  test('직접 적은 이유는 기타일 때만, 1~500자로 받는다', async () => {
+    const db = firestoreAs(OUTSIDER);
+
+    await assertFails(setDoc(feedbackRef(db), feedback({ detail: '가상의 탈퇴 이유' })));
+    await assertFails(setDoc(feedbackRef(db), feedback({ reason: 'other' })));
+    await assertFails(setDoc(feedbackRef(db), feedback({ reason: 'other', detail: '' })));
+    await assertFails(setDoc(feedbackRef(db), feedback({ reason: 'other', detail: 3 })));
+    await assertSucceeds(
+      setDoc(feedbackRef(db, 'f500'), feedback({ reason: 'other', detail: '가'.repeat(500) })),
+    );
+    await assertFails(
+      setDoc(feedbackRef(db, 'f501'), feedback({ reason: 'other', detail: '가'.repeat(501) })),
+    );
+  });
+
+  test('직접 적은 이유의 길이는 UTF-16 단위로 센다(이모지 하나는 두 칸)', async () => {
+    const db = firestoreAs(OUTSIDER);
+
+    // '😀'는 코드 포인트 하나, UTF-16으로는 두 칸이다. 앱의 검사(deletionFeedbackProblemOf)도 같은 단위로 센다.
+    await assertSucceeds(
+      setDoc(feedbackRef(db, 'e250'), feedback({ reason: 'other', detail: '😀'.repeat(250) })),
+    );
+    await assertFails(
+      setDoc(feedbackRef(db, 'e251'), feedback({ reason: 'other', detail: '😀'.repeat(251) })),
+    );
+    await assertFails(
+      setDoc(feedbackRef(db, 'e500'), feedback({ reason: 'other', detail: '😀'.repeat(500) })),
+    );
+  });
+
+  test('남긴 시각은 서버 시간이어야 한다', async () => {
+    const db = firestoreAs(OUTSIDER);
+
+    await assertFails(setDoc(feedbackRef(db), feedback({ createdAt: Timestamp.now() })));
+    await assertFails(setDoc(feedbackRef(db), { reason: 'rarelyUsed' }));
+  });
+
+  test('앱에서는 남긴 사람도 읽거나 고치거나 지울 수 없고, 목록도 읽을 수 없다', async () => {
+    await seed((db) => setDoc(feedbackRef(db), { reason: 'rarelyUsed', createdAt: Timestamp.now() }));
+    const db = firestoreAs(OUTSIDER);
+
+    await assertFails(getDoc(feedbackRef(db)));
+    await assertFails(getDocs(collection(db, 'deletionFeedback')));
+    await assertFails(updateDoc(feedbackRef(db), { reason: 'hardToUse' }));
+    await assertFails(setDoc(feedbackRef(db), feedback({ reason: 'hardToUse' })));
+    await assertFails(deleteDoc(feedbackRef(db)));
+  });
+});
+
 describe('항목 있는 달 목록 (months)', () => {
   // 앱은 그달에 처음 항목을 넣을 때 arrayUnion으로 더하고, 목록이 없던 가계부는 처음 열 때 한 번 모아 적는다.
   test('새 가계부는 빈 목록이나 처음 고른 달 하나로 만들 수 있고, 그 밖의 달 목록으로는 만들 수 없다', async () => {

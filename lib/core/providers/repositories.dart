@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/repository/activity_repository.dart';
 import '../../domain/repository/auth_repository.dart';
+import '../../domain/repository/deletion_feedback_repository.dart';
 import '../../domain/repository/entries_repository.dart';
 import '../../domain/repository/holidays_repository.dart';
 import '../../domain/repository/installments_repository.dart';
@@ -59,4 +60,8 @@ final themeModeRepositoryProvider = Provider<ThemeModeRepository>(
 
 final pushRepositoryProvider = Provider<PushRepository>(
   (ref) => _notProvided('pushRepositoryProvider'),
+);
+
+final deletionFeedbackRepositoryProvider = Provider<DeletionFeedbackRepository>(
+  (ref) => _notProvided('deletionFeedbackRepositoryProvider'),
 );

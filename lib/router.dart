@@ -23,9 +23,9 @@ import 'feature/entries/entry_form_notifier.dart';
 import 'feature/entries/entry_form_screen.dart';
 import 'feature/home/home_shell.dart';
 import 'feature/ledger/ledger_start_screen.dart';
-import 'feature/settings/account_screen.dart';
 import 'feature/settings/activity_screen.dart';
 import 'feature/settings/categories_screen.dart';
+import 'feature/settings/delete_account_screen.dart';
 import 'feature/settings/payment_methods_screen.dart';
 import 'feature/settings/settings_screen.dart';
 import 'feature/settings/start_settings_screen.dart';
@@ -53,11 +53,11 @@ abstract final class Routes {
   /// 그릴 화면은 없다. [inviteRedirect]가 코드를 들고 입장 화면으로 보낸다.
   static const invite = '$invitePathPrefix:code';
 
-  /// 가계부가 없을 때의 설정 화면(앱 테마·계정). 가계부 시작 화면의 톱니바퀴로 연다.
+  /// 가계부가 없을 때의 설정 화면(앱 테마, 로그아웃·회원 탈퇴). 가계부 시작 화면의 톱니바퀴로 연다.
   static const startSettings = '$start/settings';
 
-  /// 가계부가 없을 때의 계정 화면(로그인 방법·로그아웃·탈퇴). 가계부에서 모두 나간 뒤에도 탈퇴할 수 있게 둔다.
-  static const startAccount = '$startSettings/account';
+  /// 가계부가 없을 때의 회원 탈퇴 페이지. 가계부에서 모두 나간 뒤에도 탈퇴할 수 있게 둔다.
+  static const startDeleteAccount = '$startSettings/delete-account';
 
   // 홈의 탭. 가계부가 있으면 홈 탭에서 시작한다.
   static const home = '/';
@@ -72,12 +72,12 @@ abstract final class Routes {
   /// 닫기 단추 없이 뒤로가기(iOS는 왼쪽 끝 밀기)로 닫는다.
   static const calendar = '/calendar';
 
-  /// 설정 탭 안의 분류·결제수단 목록, 휴지통, 변경 기록, 계정. 탭 막대는 그대로 보인다.
+  /// 설정 탭 안의 분류·결제수단 목록, 휴지통, 변경 기록, 회원 탈퇴. 탭 막대는 그대로 보인다.
   static const categories = '$settings/categories';
   static const paymentMethods = '$settings/payment-methods';
   static const trash = '$settings/trash';
   static const activity = '$settings/activity';
-  static const account = '$settings/account';
+  static const deleteAccount = '$settings/delete-account';
 
   /// [tab] 탭의 경로.
   static String of(HomeTab tab) => switch (tab) {
@@ -104,7 +104,7 @@ Widget _tabScreen(HomeTab tab) => switch (tab) {
     openPaymentMethods: _openPaymentMethods,
     openTrash: _openTrash,
     openActivity: _openActivity,
-    openAccount: _openAccount,
+    openDeleteAccount: _openDeleteAccount,
   ),
 };
 
@@ -128,8 +128,8 @@ List<RouteBase> _tabRoutes(HomeTab tab) => switch (tab) {
       builder: (_, _) => const ActivityScreen(),
     ),
     GoRoute(
-      path: _subPath(Routes.account),
-      builder: (_, _) => const AccountScreen(),
+      path: _subPath(Routes.deleteAccount),
+      builder: (_, _) => const DeleteAccountScreen(),
     ),
   ],
   HomeTab.home || HomeTab.entries || HomeTab.stats => const [],
@@ -151,8 +151,8 @@ void _openTrash(BuildContext context) =>
 void _openActivity(BuildContext context) =>
     unawaited(context.push<void>(Routes.activity));
 
-void _openAccount(BuildContext context) =>
-    unawaited(context.push<void>(Routes.account));
+void _openDeleteAccount(BuildContext context) =>
+    unawaited(context.push<void>(Routes.deleteAccount));
 
 // 홈의 카드와 할 일 줄. 내역 탭에서 어느 칸을 볼지는 홈 화면이 먼저 골라 둔다.
 void _openEntries(BuildContext context) => context.go(Routes.entries);
@@ -173,8 +173,8 @@ Future<String?> _openQrScan(BuildContext context) =>
 void _openStartSettings(BuildContext context) =>
     unawaited(context.push<void>(Routes.startSettings));
 
-void _openStartAccount(BuildContext context) =>
-    unawaited(context.push<void>(Routes.startAccount));
+void _openStartDeleteAccount(BuildContext context) =>
+    unawaited(context.push<void>(Routes.startDeleteAccount));
 
 void _openCalendar(BuildContext context) =>
     unawaited(context.push<void>(Routes.calendar));
@@ -351,12 +351,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: _subPath(Routes.startSettings),
-            builder: (_, _) =>
-                const StartSettingsScreen(openAccount: _openStartAccount),
+            builder: (_, _) => const StartSettingsScreen(
+              openDeleteAccount: _openStartDeleteAccount,
+            ),
             routes: [
               GoRoute(
-                path: _subPath(Routes.startAccount),
-                builder: (_, _) => const AccountScreen(),
+                path: _subPath(Routes.startDeleteAccount),
+                builder: (_, _) => const DeleteAccountScreen(),
               ),
             ],
           ),
