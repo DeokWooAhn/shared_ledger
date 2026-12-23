@@ -151,7 +151,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4, bottom: 8),
                   child: Text(
-                    keepAll('이름이나 연락처는 적지 말아 주세요. 적은 내용은 누가 썼는지 모르게 따로 보관돼요.'),
+                    keepAll('이름이나 연락처는 적지 말아 주세요.\n적은 내용은 누가 썼는지 모르게 따로 보관돼요.'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

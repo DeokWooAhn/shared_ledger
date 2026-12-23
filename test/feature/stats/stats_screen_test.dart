@@ -155,7 +155,7 @@ void main() {
     );
     expect(textOf(tester, const Key('saved-saving')), '50,000원');
     expect(
-      findSentence('지급을 마친 저축을 더해요. 신용카드로 설정한 저축은 지급 전에도 포함해요.'),
+      findSentence('지급을 마친 저축을 더해요.\n신용카드로 설정한 저축은 지급 전에도 포함해요.'),
       findsOneWidget,
     );
   });

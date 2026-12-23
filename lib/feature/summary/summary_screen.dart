@@ -28,7 +28,6 @@ class SummaryScreen extends ConsumerWidget {
     required this.openInvite,
     required this.openActivity,
     required this.activityLabel,
-    required this.onAdd,
     required this.buildRow,
     super.key,
   });
@@ -38,8 +37,6 @@ class SummaryScreen extends ConsumerWidget {
   openInvite;
   final void Function(BuildContext context) openActivity;
   final String Function(ActivityAction?) activityLabel;
-  final void Function(BuildContext context, EntryKind kind, YearMonth month)
-  onAdd;
   final SummaryRowBuilder buildRow;
 
   @override
@@ -53,8 +50,6 @@ class SummaryScreen extends ConsumerWidget {
     final summary = ref.watch(monthSummaryProvider);
     final months = ref.watch(ledgerMonthsProvider);
     final month = ref.watch(selectedMonthProvider);
-    final canWrite =
-        role.canWrite && (months == null || months.contains(month));
     final members = ref.watch(membersProvider).asData?.value ?? const [];
     final canInvite = ledger.canInvite(uid);
     final suggest = ref.watch(inviteSuggestionProvider) == ledger.id;
@@ -138,9 +133,6 @@ class SummaryScreen extends ConsumerWidget {
                   month: month,
                   twoColumns: twoColumns,
                   show: show,
-                  onAdd: canWrite
-                      ? (kind) => onAdd(context, kind, month)
-                      : null,
                 ),
                 AsyncError() => const _SummaryFailed(),
                 AsyncLoading() => const _SummaryLoading(),
@@ -224,14 +216,12 @@ class _SummaryBody extends StatelessWidget {
     required this.month,
     required this.twoColumns,
     required this.show,
-    required this.onAdd,
   });
 
   final MonthSummary summary;
   final YearMonth month;
   final bool twoColumns;
   final ValueChanged<SummaryPart> show;
-  final ValueChanged<EntryKind>? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -247,24 +237,6 @@ class _SummaryBody extends StatelessWidget {
       onSaving: () => show(SummaryPart.saving),
     );
     final other = <Widget>[
-      if (summary.isEmpty)
-        _Prompt(
-          title: '아직 이 달에 적은 항목이 없어요.',
-          actions: [
-            if (onAdd case final add?) ...[
-              OutlinedButton(
-                key: const Key('first-income'),
-                onPressed: () => add(EntryKind.income),
-                child: Text(keepAll('첫 수입 등록')),
-              ),
-              FilledButton(
-                key: const Key('first-expense'),
-                onPressed: () => add(EntryKind.extra),
-                child: Text(keepAll('첫 지출 등록')),
-              ),
-            ],
-          ],
-        ),
       if (summary.entries.pendingCount > 0)
         _PendingRow(entries: summary.entries, show: show),
       if (summary.showsCards)

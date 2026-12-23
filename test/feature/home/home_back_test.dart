@@ -117,20 +117,24 @@ void main() {
     expect(exitHint, findsNothing);
   });
 
-  testWidgets('새 지출의 뒤로 가기는 키패드부터 닫고 한 번 더 누르면 내역으로 돌아간다', (tester) async {
+  testWidgets('새 지출의 뒤로 가기는 키보드부터 닫고 한 번 더 누르면 내역으로 돌아간다', (tester) async {
     final exits = recordExits(tester);
     await pumpHome(tester);
     await openTab(tester, HomeTab.entries);
     await tester.tap(find.byKey(const Key('add-entry')));
     await settleRoute(tester);
     expect(find.byType(EntryFormScreen), findsOneWidget);
-    expect(find.byKey(const Key('amount-keypad')), findsOneWidget);
+    showKeyboard(tester);
+    await settle(tester);
 
     await pressBack(tester);
     await settleRoute(tester);
     expect(find.byType(EntryFormScreen), findsOneWidget);
-    expect(find.byKey(const Key('amount-keypad')), findsNothing);
     expect(exitHint, findsNothing);
+    // 초점이 풀리면 기기가 키보드를 내린다.
+    expect(tester.testTextInput.isVisible, isFalse);
+    tester.view.resetViewInsets();
+    await settle(tester);
 
     await pressBack(tester);
     await settleRoute(tester);

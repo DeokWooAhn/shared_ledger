@@ -250,8 +250,8 @@ class _MonthStartField extends StatelessWidget {
         if (!calendar)
           Text(
             keepAll(
-              '월급날부터 다음 월급날 전날까지를 한 달로 봐요. '
-              '월급날이 쉬는 날이면 그 전 영업일부터예요. 나중에 설정에서 바꿀 수 있어요.',
+              '월급날부터 다음 월급날 전날까지를 한 달로 봐요.\n'
+              '월급날이 쉬는 날이면 그 전 영업일부터예요.\n나중에 설정에서 바꿀 수 있어요.',
             ),
             style: theme.textTheme.labelSmall?.copyWith(
               color: context.appColors.textMuted,

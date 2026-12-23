@@ -131,11 +131,6 @@ Future<void> openAddForm(WidgetTester tester, [EntryKind? kind]) async {
 
 Future<void> closeForm(WidgetTester tester) async {
   final close = find.byKey(const Key('entry-close'));
-  if (find.byKey(const Key('amount-keypad')).evaluate().isNotEmpty) {
-    await tester.tap(close);
-    await settle(tester);
-    expect(find.byKey(const Key('amount-keypad')), findsNothing);
-  }
   await tester.tap(close);
   await settleRoute(tester);
 }
@@ -309,17 +304,13 @@ void main() {
       expect(find.byKey(const Key('entry-detail-memo')), findsNothing);
     });
 
-    testWidgets('내역의 추가와 홈의 빠른 지출은 별개로 보인다', (tester) async {
+    testWidgets('+ 버튼은 내역 탭에서만 보인다', (tester) async {
       await pumpEntries(tester);
 
       expect(find.byKey(const Key('add-entry')), findsOneWidget);
       for (final tab in [HomeTab.home, HomeTab.stats, HomeTab.settings]) {
         await openTab(tester, tab);
         expect(find.byKey(const Key('add-entry')), findsNothing);
-        expect(
-          find.byKey(const Key('home-add-entry')),
-          tab == HomeTab.home ? findsOneWidget : findsNothing,
-        );
       }
     });
   });
@@ -1210,7 +1201,7 @@ void main() {
       await tapInForm(tester, const Key('entry-stop'));
       expect(
         findSentence(
-          '2026년 10월과 그 이후의 미완료 항목을 휴지통에 넣어요.\n이미 지급하거나 받은 내역은 남아요. 앞으로는 매달 만들지 않아요.',
+          '2026년 10월과 그 이후의 미완료 항목을 휴지통에 넣어요.\n이미 지급하거나 받은 내역은 남아요.\n앞으로는 매달 만들지 않아요.',
         ),
         findsOneWidget,
       );

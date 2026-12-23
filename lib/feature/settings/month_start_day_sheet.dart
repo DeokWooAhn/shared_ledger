@@ -102,13 +102,13 @@ class _MonthStartDaySheetState extends ConsumerState<MonthStartDaySheet> {
           keepAll(
             calendar
                 ? '1일부터 말일까지를 한 달로 봐요.'
-                : '월급날부터 다음 월급날 전날까지를 한 달로 봐요. '
+                : '월급날부터 다음 월급날 전날까지를 한 달로 봐요.\n'
                       '월급날이 쉬는 날이면 그 전 영업일부터예요.',
           ),
           style: theme.textTheme.bodySmall,
         ),
         Text(
-          keepAll('이미 적은 날짜는 그대로예요. 이번 달·다음 달 고정 항목의 예정일은 새 기준으로 다시 정해요.'),
+          keepAll('이미 적은 날짜는 그대로예요.\n이번 달·다음 달 고정 항목의 예정일은 새 기준으로 다시 정해요.'),
           key: const Key('month-start-notice'),
           style: theme.textTheme.labelSmall?.copyWith(
             color: context.appColors.textMuted,

@@ -468,7 +468,7 @@ class _SavedCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              keepAll('지급을 마친 저축을 더해요. 신용카드로 설정한 저축은 지급 전에도 포함해요.'),
+              keepAll('지급을 마친 저축을 더해요.\n신용카드로 설정한 저축은 지급 전에도 포함해요.'),
               style: muted,
             ),
             if (hasBars) ...[

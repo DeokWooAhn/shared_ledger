@@ -21,7 +21,6 @@ import '../../core/widget/labeled_field.dart';
 import '../../core/widget/member_avatar.dart';
 import '../../core/widget/won_input.dart';
 import '../../domain/format/won.dart';
-import 'amount_keypad.dart';
 import 'date_pick_sheet.dart';
 import 'due_day_sheet.dart';
 import 'edit_conflict_dialog.dart';
@@ -173,15 +172,6 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     super.dispose();
   }
 
-  void _enterAmount(String digits) {
-    final next = editWonWithKey(_amount.value, digits);
-    if (_amount.value == next) return;
-    _amount.value = next;
-    ref
-        .read(entryFormNotifierProvider(widget.args).notifier)
-        .textEdited(EntryTextField.amount);
-  }
-
   Future<void> _confirmStop(EntryKind kind) async {
     final month = widget.args.month;
     final ledgerId = ref.read(currentLedgerProvider)?.id;
@@ -193,7 +183,7 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         content: Text(
           keepAll(
             '${month.year}년 ${month.month}월과 그 이후의 미완료 항목을 휴지통에 넣어요.\n'
-            '이미 지급하거나 받은 내역은 남아요. 앞으로는 매달 만들지 않아요.',
+            '이미 지급하거나 받은 내역은 남아요.\n앞으로는 매달 만들지 않아요.',
           ),
         ),
         actions: [
@@ -383,12 +373,6 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     final enabled = !state.busy;
     final newExpense = !isEdit && EntryTab.of(kind) == EntryTab.expense;
     final quick = newExpense && kind == EntryKind.extra;
-    // 가로 화면처럼 높이가 짧으면 기기 자판으로 입력해 본문 자리를 확보한다.
-    final useKeypad = newExpense && MediaQuery.sizeOf(context).height >= 500;
-    final showKeypad =
-        useKeypad &&
-        _amountFocus.hasFocus &&
-        MediaQuery.viewInsetsOf(context).bottom == 0;
     final fields = <Widget>[
       // 종류는 연 칸(수입·지출) 안에서만 바꾼다. 카드 지출처럼 고를 것이 하나뿐이면 누를 수 없다.
       if (newExpense)
@@ -406,7 +390,6 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
       WonAmountField(
         controller: _amount,
         focusNode: _amountFocus,
-        useKeypad: useKeypad,
         identifier: 'entry-amount',
         fieldKey: const Key('entry-amount'),
         optional: kind == EntryKind.planned,
@@ -670,7 +653,6 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
         ),
     ];
     return DismissKeyboardOnBack(
-      keypadVisible: showKeypad,
       child: Scaffold(
         backgroundColor: scheme.surfaceContainerLowest,
         body: SafeArea(
@@ -717,11 +699,6 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                       ),
                     ),
                   ),
-                  if (showKeypad)
-                    AmountKeypad(
-                      key: const Key('amount-keypad'),
-                      onKey: enabled ? _enterAmount : null,
-                    ),
                 ],
               ),
             ),
@@ -1029,15 +1006,15 @@ class _PaidSwitch extends StatelessWidget {
     final theme = Theme.of(context);
     final note = [
       if (paidByCard)
-        '신용카드 사용분에 포함돼요. 대금 출금은 따로 기록해 주세요.'
+        '신용카드 사용분에 포함돼요.\n대금 출금은 따로 기록해 주세요.'
       else if (paid && hasAmount)
         income ? '들어온 돈에 포함돼요.' : '나간 돈에 포함돼요.',
       if (automaticHistory)
-        '예정일에 자동 완료한 이력이 있어요. 실제 입출금을 확인해 주세요.'
+        '예정일에 자동 완료한 이력이 있어요.\n실제 입출금을 확인해 주세요.'
       else if (!paid && scheduled)
         !income && !hasAmount
             ? '금액이 미정이면 자동으로 지급 완료하지 않아요.'
-            : '예정일부터 가계부를 열면 자동으로 완료해요. 실제 입출금을 확인해 주세요.',
+            : '예정일부터 가계부를 열면 자동으로 완료해요.\n실제 입출금을 확인해 주세요.',
     ].join('\n');
     return SwitchListTile(
       key: Key(income ? 'entry-received' : 'entry-paid'),

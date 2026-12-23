@@ -189,7 +189,6 @@ class _HomeSummary extends ConsumerWidget {
           (_) => InviteSheet(ledgerId: ledgerId, uid: uid),
         ),
       ),
-      onAdd: _addEntry,
       buildRow: (entry, month) => Consumer(
         builder: (sheet, ref, _) {
           final members = ref.watch(membersProvider).asData?.value ?? const [];

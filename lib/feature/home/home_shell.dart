@@ -48,7 +48,7 @@ typedef AddEntry =
 
 /// 홈의 탭 틀. 좁은 화면에서는 아래에 떠 있는 탭 막대, 넓은 화면에서는 옆 탭 막대를 둔다.
 ///
-/// 홈과 내역 탭에 + 버튼을 둔다. 좁은 화면은 탭 막대 위 오른쪽에 떠 있고, 넓은 화면은 옆 탭 막대 맨 위다.
+/// 내역 탭에서만 + 버튼을 둔다. 좁은 화면은 탭 막대 위 오른쪽에 떠 있고, 넓은 화면은 옆 탭 막대 맨 위다.
 /// 어느 쪽이든 + 버튼이 있든 없든 탭 막대의 폭과 탭 위치는 그대로다.
 /// 탭마다 화면 상태(스크롤 위치 등)를 [StatefulNavigationShell]이 따로 지킨다.
 /// 보고 있는 달(이번 달·다음 달)에 빠진 고정 지출은 어느 탭에 있든 반복 설정으로 채운다.
@@ -80,7 +80,7 @@ class HomeShell extends ConsumerWidget {
     initialLocation: tab.index == navigationShell.currentIndex,
   );
 
-  // 홈에서는 일상 지출, 내역에서는 보던 칸에 맞는 항목을 더한다.
+  // 내역 탭에서만 보던 칸에 맞는 항목을 더한다.
   // 달 목록이 없는 옛 가계부는 그대로 허용한다.
   VoidCallback? _addEntry(BuildContext context, WidgetRef ref) {
     final canWrite = ref.watch(myRoleProvider)?.canWrite ?? false;
@@ -93,8 +93,7 @@ class HomeShell extends ConsumerWidget {
         ref.read(selectedEntryTabProvider).addKind,
         ref.read(selectedMonthProvider),
       ),
-      HomeTab.home => () => onAddEntry(context, EntryKind.extra, month),
-      HomeTab.stats || HomeTab.settings => null,
+      HomeTab.home || HomeTab.stats || HomeTab.settings => null,
     };
   }
 
@@ -382,11 +381,9 @@ class _HomeBackHandlerState extends State<_HomeBackHandler> {
 
 /// 항목을 더하는 + 버튼. 포인트 색으로 채운 58 원이다.
 class _AddButton extends StatelessWidget {
-  const _AddButton({required this.onPressed, required this.quick});
+  const _AddButton({required this.onPressed});
 
   static const diameter = 58.0;
-
-  final bool quick;
 
   final VoidCallback onPressed;
 
@@ -406,17 +403,15 @@ class _AddButton extends StatelessWidget {
         ],
       ),
       child: Tooltip(
-        message: quick ? '일상 지출 추가' : '항목 추가',
+        message: '항목 추가',
         child: Semantics(
-          // 식별자만 바뀌면 기기에 이전 값이 남으므로 탭별로 접근성 노드를 분리한다.
-          key: ValueKey(quick),
-          identifier: quick ? 'home-add-entry' : 'add-entry',
+          identifier: 'add-entry',
           button: true,
           child: Material(
             color: scheme.tertiary,
             shape: const CircleBorder(),
             child: InkWell(
-              key: Key(quick ? 'home-add-entry' : 'add-entry'),
+              key: const Key('add-entry'),
               customBorder: const CircleBorder(),
               onTap: onPressed,
               child: SizedBox.square(
@@ -459,10 +454,7 @@ class _BottomTabBar extends StatelessWidget {
             if (onAdd case final add?)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: _AddButton(
-                  onPressed: add,
-                  quick: selected == HomeTab.home,
-                ),
+                child: _AddButton(onPressed: add),
               ),
             _FloatingTabBar(selected: selected, onSelect: onSelect),
           ],
@@ -640,10 +632,7 @@ class _SideTabBar extends StatelessWidget {
         child: SizedBox.square(
           dimension: 58,
           child: switch (onAdd) {
-            final onAdd? => _AddButton(
-              onPressed: onAdd,
-              quick: selected == HomeTab.home,
-            ),
+            final onAdd? => _AddButton(onPressed: onAdd),
             null => null,
           },
         ),
