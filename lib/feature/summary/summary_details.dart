@@ -19,7 +19,7 @@ extension SummaryDescription on SummaryPart {
     SummaryPart.cash => '남는 현금',
     SummaryPart.cashIn => '들어온 돈',
     SummaryPart.cashOut => '나간 돈',
-    SummaryPart.spending => '총지출',
+    SummaryPart.spending => '지출',
     SummaryPart.saving => '저축',
     SummaryPart.cardUsage => '신용카드 사용분',
     SummaryPart.cardBills => '신용카드 대금',
@@ -34,7 +34,7 @@ extension SummaryDescription on SummaryPart {
     SummaryPart.cashIn => '받은 고정 수입과 추가 수입을 합했어요.',
     SummaryPart.cashOut => '신용카드 외 수단으로 지급한 지출과 출금된 신용카드 대금을 합했어요.',
     SummaryPart.spending =>
-      '저축과 지급 전 금액을 포함한 고정 지출과 일상 지출의 합이에요.\n신용카드 대금은 다시 더하지 않아요.',
+      '저축을 뺀 고정 지출과 일상 지출의 합이에요.\n지급 전 금액도 포함해요.\n신용카드 대금은 다시 더하지 않아요.',
     SummaryPart.saving => '저축 분류의 고정 지출이에요.\n아직 지급하지 않은 예정 금액도 포함해요.',
     SummaryPart.cardUsage =>
       '지급 전 고정 지출을 포함한 신용카드 사용액이에요.\n실제 출금은 신용카드 대금에 한 번만 적어 주세요.',

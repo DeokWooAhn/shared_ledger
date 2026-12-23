@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/theme/app_theme.dart';
+import 'package:shared_ledger/core/widget/keep_all.dart';
 import 'package:shared_ledger/core/widget/month_picker_sheet.dart';
 import 'package:shared_ledger/core/widget/summary_parts.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
@@ -141,7 +142,7 @@ void main() {
     expect(textOf(tester, const Key('saved-cash')), '2,400,000원');
   });
 
-  testWidgets('모은 돈은 지급 전 신용카드 저축도 포함하고 그 기준을 밝힌다', (tester) async {
+  testWidgets('모은 돈은 지급 전 신용카드 저축도 포함하고, 설명 글은 두지 않는다', (tester) async {
     await pumpStats(
       tester,
       months: {
@@ -154,10 +155,7 @@ void main() {
       },
     );
     expect(textOf(tester, const Key('saved-saving')), '50,000원');
-    expect(
-      findSentence('지급을 마친 저축을 더해요.\n신용카드로 설정한 저축은 지급 전에도 포함해요.'),
-      findsOneWidget,
-    );
+    expect(find.textContaining(keepAll('지급')), findsNothing);
   });
 
   testWidgets('맨 위 수입 카드는 수입에서 지출·저축·남은 돈이 차지하는 비율을 막대와 범례로 보여준다', (
@@ -166,7 +164,13 @@ void main() {
     await pumpStats(tester);
 
     expect(textOf(tester, const Key('stats-income')), '3,000,000원');
-    expect(find.text('소비'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('income-consumption')),
+        matching: find.text('지출'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('저축(예정 포함)'), findsOneWidget);
     expect(find.text('반영된 저축'), findsWidgets);
     // 지출(저축 제외) 300,000 · 저축(대출원금) 700,000 · 남은 돈 2,000,000
@@ -272,17 +276,35 @@ void main() {
     expect(textOf(tester, const Key('stats-period')), '2026년 5월 ~ 10월');
   });
 
-  testWidgets('지출은 분류별 고정 지출과 일상 지출로 나눈 도넛과, 이름·비율·금액을 적은 범례로 보여준다', (
+  testWidgets('지출은 저축을 빼고, 분류별 고정 지출과 일상 지출로 나눈 도넛과 이름·비율·금액을 적은 범례로 보여준다', (
     tester,
   ) async {
-    await pumpStats(tester);
+    await pumpStats(
+      tester,
+      months: {
+        ...threeMonths(),
+        october: const MonthLedger(
+          plannedExpenses: [
+            PlannedExpense(
+              id: 'fee',
+              categoryId: 'c-spending',
+              memberId: 'owner',
+              title: '관리비',
+              paymentMethodId: 'p-account',
+              amount: 300000,
+            ),
+          ],
+        ),
+      },
+    );
 
-    // 고정 지출 대출원금 700,000원 + 일상 지출 300,000원.
-    expect(textOf(tester, const Key('stats-spending')), '1,000,000원');
+    // 고정 지출 소비 300,000원 + 일상 지출 200,000원. 9월의 저축(대출원금) 300,000원은 뺀다.
+    expect(textOf(tester, const Key('stats-spending')), '500,000원');
+    expect(find.byKey(const ValueKey('category-c-principal')), findsNothing);
     expect(find.byKey(const Key('spending-donut')), findsOneWidget);
     for (final (key, name, share, amount) in [
-      ('category-c-principal', '대출원금', '70%', '700,000원'),
-      ('category-extra', '일상 지출', '30%', '300,000원'),
+      ('category-c-spending', '소비', '60%', '300,000원'),
+      ('category-extra', '일상 지출', '40%', '200,000원'),
     ]) {
       for (final text in [name, share, amount]) {
         expect(
@@ -370,7 +392,7 @@ void main() {
     await openTab(tester, HomeTab.home);
     await tester.tap(find.byKey(const Key('tab-stats')));
     await tester.pump();
-    // 공동 통장: 일상 지출 300,000 + 대출원금 700,000 = 지출 전체.
+    // 공동 통장: 일상 지출 300,000 = 저축(대출원금)을 뺀 지출 전체.
     expect(paymentBar(tester, 'p-account'), 1);
   });
 

@@ -45,8 +45,9 @@ class SummaryEntries {
       ),
       ..._ledger.cardBills,
     ],
+    // 화면의 '지출'은 저축을 뺀 것이다(BudgetSummary.consumption).
     SummaryPart.spending => [
-      ..._ledger.plannedExpenses,
+      ..._ledger.plannedExpenses.where((e) => !_savings.contains(e.categoryId)),
       ..._ledger.extraExpenses,
     ],
     SummaryPart.saving => [

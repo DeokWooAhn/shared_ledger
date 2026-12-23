@@ -108,7 +108,7 @@ void main() {
     for (final (part, expected) in [
       (SummaryPart.cashIn, totals.cashIn),
       (SummaryPart.cashOut, totals.cashOut),
-      (SummaryPart.spending, totals.spending),
+      (SummaryPart.spending, totals.consumption),
       (SummaryPart.saving, totals.saving),
       (SummaryPart.cardUsage, totals.cardUsage),
       (SummaryPart.cardBills, totals.cardBillTotal),

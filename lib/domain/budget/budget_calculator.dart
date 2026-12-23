@@ -42,12 +42,13 @@ class BudgetCalculator {
       plannedTotal += amount;
       _add(byCategory, expense.categoryId, amount);
       _add(byMember, expense.memberId, amount);
-      _add(byPaymentMethod, expense.paymentMethodId, amount);
       final card = _isCard(expense.paymentMethodId);
       if (_countsAsSaving(expense.categoryId)) {
         saving += amount;
         // 카드는 쓴 달에 빠져나간 것으로 본다(대금은 다음 달 현금 유출이다).
         if (card || expense.isPaid) paidSaving += amount;
+      } else {
+        _add(byPaymentMethod, expense.paymentMethodId, amount);
       }
       if (card) {
         // 카드는 지급일과 상관없이 다음 달 청구 예정으로 본다.
@@ -88,7 +89,7 @@ class BudgetCalculator {
       plannedByCategory: byCategory,
       plannedByMember: byMember,
       cardUsageByCard: byCard,
-      spendingByPaymentMethod: byPaymentMethod,
+      consumptionByPaymentMethod: byPaymentMethod,
     );
   }
 

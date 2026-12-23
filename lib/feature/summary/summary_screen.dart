@@ -566,7 +566,7 @@ class _CashFlow extends StatelessWidget {
   }
 }
 
-/// 이번 달 지출과 저축 두 칸. 글자 길이가 달라도 두 칸 높이를 맞춘다.
+/// 이번 달 지출(저축 제외)과 저축 두 칸. 글자 길이가 달라도 두 칸 높이를 맞춘다.
 class _MetricTiles extends StatelessWidget {
   const _MetricTiles({
     required this.totals,
@@ -590,10 +590,10 @@ class _MetricTiles extends StatelessWidget {
               tapKey: const Key('home-spending'),
               onTap: onSpending,
               icon: Icons.receipt_long_outlined,
-              label: '총지출',
-              amount: totals.spending,
+              label: '지출',
+              amount: totals.consumption,
               amountKey: const Key('spending'),
-              caption: '저축 포함',
+              caption: '저축 제외',
             ),
           ),
           Expanded(
