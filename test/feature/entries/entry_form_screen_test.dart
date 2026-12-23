@@ -91,7 +91,9 @@ void main() {
       expect(find.byKey(const Key('entry-memo')), findsOneWidget);
     });
 
-    testWidgets('작은 화면에서 글자를 키워도 키보드가 저장 버튼을 가리지 않는다', (tester) async {
+    testWidgets('키보드가 올라와도 저장 버튼은 제자리에 있고, 작은 화면의 큰 글자에서도 적는 칸은 키보드 위에 보인다', (
+      tester,
+    ) async {
       await openNewEntry(tester, ledger, scrollToMember: false);
       await tester.tap(find.byKey(const Key('entry-kind-extra')));
       await settle(tester);
@@ -101,11 +103,29 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await settle(tester);
-      await tapVisible(tester, const Key('entry-amount'));
+      // 아이폰처럼 화면 아래 안전 영역이 있으면 키보드가 그 자리까지 덮는다.
+      tester.view.viewPadding = FakeViewPadding(
+        bottom: 34 * tester.view.devicePixelRatio,
+      );
+      tester.view.padding = tester.view.viewPadding;
       await settle(tester);
       final save = find.byKey(const Key('entry-save'));
+      final before = tester.getRect(save);
+      final title = find.byKey(const Key('entry-title'));
+      await tapVisible(tester, const Key('entry-title'));
       showKeyboard(tester);
+      tester.view.padding = FakeViewPadding.zero;
       await settle(tester);
+      expect(tester.getRect(save), before);
+      const keyboardTop = 568 - 300;
+      expect(before.top, greaterThan(keyboardTop));
+      expect(tester.getRect(title).bottom, lessThanOrEqualTo(keyboardTop));
+      expect(title.hitTestable(), findsOneWidget);
+
+      tester.view.resetViewInsets();
+      tester.view.padding = tester.view.viewPadding;
+      await settle(tester);
+      expect(tester.getRect(save), before);
       expect(save.hitTestable(), findsOneWidget);
     });
 

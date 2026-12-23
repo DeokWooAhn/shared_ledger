@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -655,7 +656,10 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
     return DismissKeyboardOnBack(
       child: Scaffold(
         backgroundColor: scheme.surfaceContainerLowest,
+        // 저장 단추가 키보드를 따라 올라오지 않게 한다. 키보드 자리는 _SaveBar가 비운다.
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
+          maintainBottomViewPadding: true,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
@@ -682,29 +686,46 @@ class _EntryFormScreenState extends ConsumerState<EntryFormScreen> {
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
-                    ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        key: const Key('entry-save'),
-                        onPressed: enabled ? _save : null,
-                        child: const Text(
-                          '저장',
-                          semanticsIdentifier: 'entry-save',
-                        ),
-                      ),
-                    ),
-                  ),
+                  _SaveBar(onPressed: enabled ? _save : null),
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 화면 맨 아래에 고정된 저장 단추. 키보드가 올라와도 제자리에 남아 키보드에 가려진다.
+/// 대신 이 칸이 키보드 높이만큼 커져서, 위의 입력란들은 키보드 위에서 스크롤된다.
+class _SaveBar extends StatelessWidget {
+  const _SaveBar({required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    // 화면 아래 안전 영역은 바깥 SafeArea가 이미 비워 두었다.
+    final keyboard =
+        MediaQuery.viewInsetsOf(context).bottom -
+        MediaQuery.viewPaddingOf(context).bottom;
+    return Stack(
+      alignment: Alignment.bottomCenter,
+      children: [
+        SizedBox(height: max(0, keyboard)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              key: const Key('entry-save'),
+              onPressed: onPressed,
+              child: const Text('저장', semanticsIdentifier: 'entry-save'),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
