@@ -63,21 +63,27 @@ void main() {
       months: {october},
     );
 
-    testWidgets('키패드로 금액을 적고 뒤로 가면 키패드만 닫힌다', (tester) async {
+    testWidgets('금액은 기기 숫자 키보드로 적고 뒤로 가면 키보드만 닫힌다', (tester) async {
       await openNewEntry(tester, ledger, scrollToMember: false);
       await tester.tap(find.byKey(const Key('entry-kind-extra')));
       await settle(tester);
       final amount = find.byKey(const Key('entry-amount'));
       await tester.tap(amount);
       await settle(tester);
-      for (final key in ['2', '4', '6', '00', 'delete', '0']) {
-        await tester.tap(find.byKey(Key('amount-key-$key')));
-        await tester.pump();
-      }
+      expect(
+        tester.widget<TextField>(amount).keyboardType,
+        TextInputType.number,
+      );
+      await tester.enterText(amount, '24600');
+      showKeyboard(tester);
+      await settle(tester);
       expect(tester.widget<TextField>(amount).controller?.text, '24,600');
       await tester.binding.handlePopRoute();
       await settle(tester);
-      expect(find.byKey(const Key('amount-keypad')), findsNothing);
+      expect(find.byType(EntryFormScreen), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
+      tester.view.resetViewInsets();
+      await settle(tester);
       expect(tester.widget<TextField>(amount).controller?.text, '24,600');
       expect(find.byKey(const Key('entry-memo')), findsNothing);
       await tapVisible(tester, const Key('entry-add-memo'));
@@ -85,7 +91,7 @@ void main() {
       expect(find.byKey(const Key('entry-memo')), findsOneWidget);
     });
 
-    testWidgets('작은 화면에서 글자를 키워도 저장 버튼을 가리지 않고 자판은 하나만 뜬다', (tester) async {
+    testWidgets('작은 화면에서 글자를 키워도 키보드가 저장 버튼을 가리지 않는다', (tester) async {
       await openNewEntry(tester, ledger, scrollToMember: false);
       await tester.tap(find.byKey(const Key('entry-kind-extra')));
       await settle(tester);
@@ -98,15 +104,8 @@ void main() {
       await tapVisible(tester, const Key('entry-amount'));
       await settle(tester);
       final save = find.byKey(const Key('entry-save'));
-      final keypad = find.byKey(const Key('amount-keypad'));
-      expect(
-        tester.getBottomLeft(save).dy,
-        lessThanOrEqualTo(tester.getTopLeft(keypad).dy),
-      );
-      expect(save.hitTestable(), findsOneWidget);
       showKeyboard(tester);
       await settle(tester);
-      expect(keypad, findsNothing);
       expect(save.hitTestable(), findsOneWidget);
     });
 
@@ -117,7 +116,7 @@ void main() {
       await settle(tester);
       expect(findSentence('현금 유출에 들어가요.'), findsNothing);
       expect(
-        findSentence('신용카드 사용분에 포함돼요. 대금 출금은 따로 기록해 주세요.'),
+        findSentence('신용카드 사용분에 포함돼요.\n대금 출금은 따로 기록해 주세요.'),
         findsOneWidget,
       );
     });

@@ -157,7 +157,7 @@ void main() {
 
       await tapVisible(tester, const Key('open-month-start'));
       expect(
-        findSentence('이미 적은 날짜는 그대로예요. 이번 달·다음 달 고정 항목의 예정일은 새 기준으로 다시 정해요.'),
+        findSentence('이미 적은 날짜는 그대로예요.\n이번 달·다음 달 고정 항목의 예정일은 새 기준으로 다시 정해요.'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('month-start-payday')));

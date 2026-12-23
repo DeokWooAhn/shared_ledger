@@ -22,7 +22,6 @@ import 'package:shared_ledger/feature/ledger/ledger_start_screen.dart';
 import 'package:shared_ledger/feature/settings/start_settings_screen.dart';
 import 'package:shared_ledger/feature/settings/invite_sheet.dart';
 import 'package:shared_ledger/feature/summary/summary_screen.dart';
-import 'package:shared_ledger/feature/entries/entry_form_screen.dart';
 
 import '../testing/app.dart';
 import '../testing/fakes.dart';
@@ -486,8 +485,7 @@ void main() {
       expect(monthTitle(tester), '10월');
       expect(inMonthHeader(find.byType(MemberAvatar)), findsNWidgets(2));
       expect(find.byKey(const Key('home-invite')), findsNothing);
-      expect(find.byKey(const Key('home-add-entry')), findsNothing);
-      expect(find.byKey(const Key('first-expense')), findsNothing);
+      expect(find.byKey(const Key('add-entry')), findsNothing);
       expect(
         [for (final tab in HomeTab.values) tab.label],
         ['홈', '내역', '통계', '설정'],
@@ -570,33 +568,6 @@ void main() {
       expect(mark.left - title.right, lessThan(8));
     });
 
-    testWidgets('홈과 내역을 오가면 추가 버튼의 접근성 노드를 새 식별자로 교체한다', (tester) async {
-      await pumpApp(
-        tester,
-        auth: FakeAuthRepository(signedIn: me),
-        ledgers: FakeLedgerRepository([
-          const Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me'),
-        ]),
-      );
-      await settleRoute(tester);
-
-      int buttonNode(String id) {
-        final button = find.bySemanticsIdentifier(id);
-        expect(button, findsOneWidget);
-        return tester.getSemantics(button).id;
-      }
-
-      final quick = buttonNode('home-add-entry');
-      await openTab(tester, HomeTab.entries);
-      final add = buttonNode('add-entry');
-      expect(find.bySemanticsIdentifier('home-add-entry'), findsNothing);
-      expect(add, isNot(quick));
-
-      await openTab(tester, HomeTab.home);
-      expect(buttonNode('home-add-entry'), isNot(add));
-      expect(find.bySemanticsIdentifier('add-entry'), findsNothing);
-    });
-
     testWidgets('하단 탭 폭을 48 이상으로 유지하고 + 버튼을 막대 오른쪽 위에 띄운다', (tester) async {
       await pumpApp(
         tester,
@@ -607,6 +578,7 @@ void main() {
       );
       await settleRoute(tester);
 
+      await openTab(tester, HomeTab.entries);
       for (final width in [311.0, 312.0, 320.0, 390.0, 599.0]) {
         tester.view.physicalSize =
             Size(width, 844) * tester.view.devicePixelRatio;
@@ -620,14 +592,14 @@ void main() {
           );
         }
         final bar = tester.getRect(find.byKey(const Key('tab-bar')));
-        final add = tester.getRect(find.byKey(const Key('home-add-entry')));
+        final add = tester.getRect(find.byKey(const Key('add-entry')));
         expect(bar.width, closeTo(width - 32, 0.01));
         expect(add.right, closeTo(bar.right, 0.01));
         expect(bar.top - add.bottom, closeTo(12, 0.01));
       }
     });
 
-    testWidgets('홈에서 바로 입력을 열고 탭을 옮겨도 막대와 + 버튼의 위치가 유지된다', (tester) async {
+    testWidgets('+ 버튼은 내역 탭에서만 막대 위에 떠 있고 탭을 옮겨도 막대의 위치가 유지된다', (tester) async {
       await pumpApp(
         tester,
         auth: FakeAuthRepository(signedIn: me),
@@ -638,23 +610,11 @@ void main() {
       // 첫 화면으로 들어오는 전환이 끝난 뒤에 잰다.
       await settleRoute(tester);
       expect(find.byKey(const Key('add-entry')), findsNothing);
-      final quick = find.byKey(const Key('home-add-entry'));
-      final rect = tester.getRect(quick);
-      await tester.tap(quick);
-      await settleRoute(tester);
-      final form = tester.widget<EntryFormScreen>(find.byType(EntryFormScreen));
-      expect(form.args.kind, EntryKind.extra);
-      await tester.tap(find.byKey(const Key('entry-close')));
-      await settleRoute(tester);
-      expect(find.byKey(const Key('amount-keypad')), findsNothing);
-      await tester.tap(find.byKey(const Key('entry-close')));
-      await settleRoute(tester);
       final bar = tester.getRect(find.byKey(const Key('tab-bar')));
       final home = tester.getRect(find.byKey(HomeTab.home.key));
 
       await openTab(tester, HomeTab.entries);
       final add = tester.getRect(find.byKey(const Key('add-entry')));
-      expect(add, rect);
       expect(bar.top - add.bottom, closeTo(12, 0.01));
       expect(add.right, closeTo(bar.right, 0.01));
       expect(tester.getRect(find.byKey(const Key('tab-bar'))), bar);
@@ -663,7 +623,6 @@ void main() {
       for (final tab in [HomeTab.stats, HomeTab.settings]) {
         await openTab(tester, tab);
         expect(find.byKey(const Key('add-entry')), findsNothing);
-        expect(quick, findsNothing);
         expect(tester.getRect(find.byKey(const Key('tab-bar'))), bar);
         expect(tester.getRect(find.byKey(HomeTab.home.key)), home);
       }
@@ -1131,8 +1090,8 @@ void main() {
       await pumpSummary(tester);
 
       expect(textOf(tester, const Key('remaining-cash')), '0원');
-      expect(find.byKey(const Key('first-income')), findsOneWidget);
-      expect(find.byKey(const Key('first-expense')), findsOneWidget);
+      expect(find.textContaining('적은 항목이 없어요'), findsNothing);
+      expect(findSentence('아직 이 달에 적은 항목이 없어요.'), findsNothing);
       expect(find.byKey(const Key('home-invite')), findsOneWidget);
       expect(find.byKey(const Key('invite-suggestion')), findsNothing);
       expect(find.byKey(const Key('card-section')), findsNothing);

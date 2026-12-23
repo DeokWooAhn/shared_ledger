@@ -12,14 +12,8 @@ tags: [smoke]
     id: entry-kind-extra
 - tapOn:
     id: entry-amount
-- tapOn:
-    id: amount-key-2
-- tapOn:
-    id: amount-key-4
-- tapOn:
-    id: amount-key-6
-- tapOn:
-    id: amount-key-00
+- inputText: "24600"
+- assertVisible: "24,600"
 - tapOn:
     id: entry-title
 # Android inputText는 한글 입력을 지원하지 않아서 가상 항목 제목만 영문으로 쓴다.

@@ -62,20 +62,13 @@ class FormNavBar extends StatelessWidget {
 /// 초점이 아니라 키보드가 보이는지로 판단한다. 스크롤로 키보드만 내린 뒤에도 초점은 남아 있어서
 /// (WonAmountField의 _showKeyboard 참고), 초점으로 막으면 그 상태에서 뒤로가기가 먹히지 않는다.
 class DismissKeyboardOnBack extends StatelessWidget {
-  const DismissKeyboardOnBack({
-    required this.child,
-    this.keypadVisible = false,
-    super.key,
-  });
-
-  final bool keypadVisible;
+  const DismissKeyboardOnBack({required this.child, super.key});
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final keyboardUp =
-        keypadVisible || MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
     return PopScope(
       canPop: !keyboardUp,
       onPopInvokedWithResult: (didPop, _) {
@@ -105,7 +98,6 @@ class WonAmountField extends StatelessWidget {
     this.textInputAction,
     this.onEditingComplete,
     required this.focusNode,
-    this.useKeypad = false,
     this.identifier,
     super.key,
   });
@@ -116,7 +108,6 @@ class WonAmountField extends StatelessWidget {
   final Key fieldKey;
   final bool optional;
   final FocusNode focusNode;
-  final bool useKeypad;
   final bool autofocus;
   final bool enabled;
   final String? errorText;
@@ -131,12 +122,11 @@ class WonAmountField extends StatelessWidget {
   /// 실제 기기의 접근성 계층에서 입력란을 찾을 식별자.
   final String? identifier;
 
-  // 부모의 금액 초점 변경 시 이 칸의 밑줄과 키패드가 함께 갱신된다.
+  // 부모의 금액 초점 변경 시 이 칸의 밑줄도 갱신된다.
   // 줄 어디를 눌러도 입력을 받는다. 초점은 남은 채 키보드만 내려가 있으면 requestFocus가 아무것도 하지 않아서
   // 키보드를 직접 다시 띄운다.
   void _showKeyboard() {
     if (focusNode.hasFocus) {
-      if (useKeypad) return;
       unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
     } else {
       focusNode.requestFocus();
@@ -188,9 +178,7 @@ class WonAmountField extends StatelessWidget {
                           focusNode: focusNode,
                           enabled: enabled,
                           autofocus: autofocus,
-                          keyboardType: useKeypad
-                              ? TextInputType.none
-                              : TextInputType.number,
+                          keyboardType: TextInputType.number,
                           textInputAction: textInputAction,
                           onEditingComplete: onEditingComplete,
                           // 입력 중에 다른 곳을 누르거나 스크롤하면 키보드를 닫는다. 초점이 남으면 다음 그리기 때

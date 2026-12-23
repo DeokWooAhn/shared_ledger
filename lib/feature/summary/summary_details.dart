@@ -30,18 +30,19 @@ extension SummaryDescription on SummaryPart {
 
   String get description => switch (this) {
     SummaryPart.cash =>
-      '이 달에 들어온 돈에서 나간 돈을 뺐어요. 이전 잔액은 포함하지 않아 통장 잔액과 다를 수 있어요.',
+      '이 달에 들어온 돈에서 나간 돈을 뺐어요.\n이전 잔액은 포함하지 않아 통장 잔액과 다를 수 있어요.',
     SummaryPart.cashIn => '받은 고정 수입과 추가 수입을 합했어요.',
     SummaryPart.cashOut => '신용카드 외 수단으로 지급한 지출과 출금된 신용카드 대금을 합했어요.',
     SummaryPart.spending =>
-      '저축과 지급 전 금액을 포함한 고정 지출과 일상 지출의 합이에요. 신용카드 대금은 다시 더하지 않아요.',
-    SummaryPart.saving => '저축 분류의 고정 지출이에요. 아직 지급하지 않은 예정 금액도 포함해요.',
+      '저축과 지급 전 금액을 포함한 고정 지출과 일상 지출의 합이에요.\n신용카드 대금은 다시 더하지 않아요.',
+    SummaryPart.saving => '저축 분류의 고정 지출이에요.\n아직 지급하지 않은 예정 금액도 포함해요.',
     SummaryPart.cardUsage =>
-      '지급 전 고정 지출을 포함한 신용카드 사용액이에요. 실제 출금은 신용카드 대금에 한 번만 적어 주세요.',
-    SummaryPart.cardBills => '통장에서 출금된 대금이에요. 이미 기록한 신용카드 사용분을 지출로 다시 적지 마세요.',
-    SummaryPart.unpriced => '금액이 정해지지 않은 고정 지출이에요. 금액을 적을 때까지 합계에서는 0원으로 계산해요.',
-    SummaryPart.unpaid => '금액을 정했지만 지급 전인 고정 지출이에요. 실제 지급 여부를 확인해 주세요.',
-    SummaryPart.unreceived => '아직 받지 않은 고정 수입이에요. 실제 입금 여부를 확인해 주세요.',
+      '지급 전 고정 지출을 포함한 신용카드 사용액이에요.\n실제 출금은 신용카드 대금에 한 번만 적어 주세요.',
+    SummaryPart.cardBills => '통장에서 출금된 대금이에요.\n이미 기록한 신용카드 사용분을 지출로 다시 적지 마세요.',
+    SummaryPart.unpriced =>
+      '금액이 정해지지 않은 고정 지출이에요.\n금액을 적을 때까지 합계에서는 0원으로 계산해요.',
+    SummaryPart.unpaid => '금액을 정했지만 지급 전인 고정 지출이에요.\n실제 지급 여부를 확인해 주세요.',
+    SummaryPart.unreceived => '아직 받지 않은 고정 수입이에요.\n실제 입금 여부를 확인해 주세요.',
   };
 }
 
