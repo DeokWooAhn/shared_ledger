@@ -401,7 +401,35 @@ void main() {
       await settle(tester);
       expect(canPick(tester, 'date-pick-2026-10-22'), isTrue);
 
-      // 다른 기기에서 시작일을 20일로 바꿨다. 10월 가계부는 10/19(월)에 끝난다.
+      await tester.tap(find.byKey(const Key('date-pick-2026-10-23')));
+      await tester.pump();
+      expect(
+        findSentence(
+          '10월 가계부는 9/25~10/22만 고를 수 있어요.\n10월 23일은 11월 가계부에 적어 주세요.',
+        ),
+        findsOneWidget,
+      );
+
+      // 다른 기기에서 시작일을 20일로 바꿨다. 10월 가계부는 9/18(금)~10/19(월)다.
+      await ledgers.setMonthStartDay(ledgerId: 'l1', startDay: 20, uid: 'me');
+      await tester.pump();
+      await tester.pump();
+
+      // 떠 있던 토스트도 새 기간을 알린다.
+      expect(
+        findSentence(
+          '10월 가계부는 9/18~10/19만 고를 수 있어요.\n10월 23일은 11월 가계부에 적어 주세요.',
+        ),
+        findsOneWidget,
+      );
+
+      // 달력대로로 바꾸면 10/23도 고를 수 있어서 토스트가 사라진다.
+      await ledgers.setMonthStartDay(ledgerId: 'l1', startDay: 1, uid: 'me');
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('date-pick-toast')), findsNothing);
+      expect(canPick(tester, 'date-pick-2026-10-23'), isTrue);
+
       await ledgers.setMonthStartDay(ledgerId: 'l1', startDay: 20, uid: 'me');
       await settle(tester);
 

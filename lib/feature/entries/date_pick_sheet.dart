@@ -72,12 +72,14 @@ class _DatePickSheetState extends ConsumerState<_DatePickSheet> {
 
   // 스낵바는 이 시트 뒤에 가려져서, 시트보다 위에 그리는 토스트를 따로 띄운다.
   final _toast = OverlayPortalController();
-  String _toastText = '';
+
+  // 토스트로 알리는 날. 문구 대신 날을 두고 그릴 때 문구를 만들어, 떠 있는 동안 기간이 바뀌면 문구도 바뀐다.
+  DateTime? _toastDate;
   Timer? _toastTimer;
 
-  void _showToast(String text) {
+  void _showToast(DateTime date) {
     _toastTimer?.cancel();
-    setState(() => _toastText = text);
+    setState(() => _toastDate = date);
     _toast.show();
     _toastTimer = Timer(_toastDuration, _toast.hide);
   }
@@ -128,9 +130,15 @@ class _DatePickSheetState extends ConsumerState<_DatePickSheet> {
     final leading = DateTime(month.year, month.month).weekday % 7;
     final length = DateTime(month.year, month.month + 1, 0).day;
     final weeks = (leading + length + 6) ~/ 7;
+    // 기간이 바뀌어 고를 수 있게 된 날이면 알릴 것이 없다.
+    final toastDate = _toastDate;
+    final toastText = toastDate == null || inRange(toastDate)
+        ? null
+        : _blockedReason(toastDate);
     return OverlayPortal(
       controller: _toast,
-      overlayChildBuilder: (_) => _Toast(text: _toastText),
+      overlayChildBuilder: (_) =>
+          toastText == null ? const SizedBox.shrink() : _Toast(text: toastText),
       child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
@@ -237,7 +245,7 @@ class _DatePickSheetState extends ConsumerState<_DatePickSheet> {
       today: widget.today == date,
       enabled: enabled,
       blockedReason: reason,
-      onBlockedTap: reason == null ? null : () => _showToast(reason),
+      onBlockedTap: reason == null ? null : () => _showToast(date),
     );
   }
 }
