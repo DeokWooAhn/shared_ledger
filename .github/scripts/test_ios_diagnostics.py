@@ -30,7 +30,8 @@ class IosDiagnosticsTest(unittest.TestCase):
                                    f'exit {status}\n')
                 maestro.chmod(0o755)
                 python = binaries / 'python3'
-                python.write_text('#!/bin/sh\nexit 13\n')
+                # 핑 중계는 감싼 명령을 그대로 실행하고, 진단 수집만 실패하게 한다.
+                python.write_text('#!/bin/sh\ncase "$1" in *firestore_ping_relay.py) shift 3; exec "$@";; esac\nexit 13\n')
                 python.chmod(0o755)
                 result = subprocess.run(
                     ['bash', str(root / '.github/scripts/maestro-ios-smoke.sh'), '--flows'],

@@ -130,6 +130,7 @@ class IosSmokeRerunTest(unittest.TestCase):
         for relative in (
             ".github/scripts/maestro-ios-smoke.sh",
             ".github/scripts/maestro_failed_flows.py",
+            ".github/scripts/firestore_ping_relay.py",
             "scripts/maestro-smoke.sh",
         ):
             (root / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -160,7 +161,7 @@ class IosSmokeRerunTest(unittest.TestCase):
             env={**os.environ, "PATH": f"{binaries}{os.pathsep}{os.environ['PATH']}", "HOME": str(root),
                  "IOS_SIMULATOR_UDID": "test-device", "MAESTRO_CALLS_FILE": str(calls),
                  "FIRST_RESULTS": str(first), "RERUN_STATUS": str(rerun_status),
-                 "MAESTRO_RERUN_PAUSE_SECONDS": "0"},
+                 "MAESTRO_RERUN_PAUSE_SECONDS": "0", "MAESTRO_RELAY_PORT": "0"},
         )
         return result, calls.read_text().splitlines()
 

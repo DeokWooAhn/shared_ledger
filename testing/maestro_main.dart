@@ -46,7 +46,15 @@ Future<void> main() async {
   final auth = FirebaseAuth.instanceFor(app: app);
   await auth.useAuthEmulator(host, 19099, automaticHostMapping: false);
   final firestore = FirebaseFirestore.instanceFor(app: app);
-  firestore.useFirestoreEmulator(host, 18080, automaticHostMapping: false);
+  // iOS는 PING에 대신 답하는 중계(18081)를 거친다. 에뮬레이터가 iOS SDK의 30초 PING을 끊기 때문이다(docs/maestro.md).
+  final firestorePort = defaultTargetPlatform == TargetPlatform.iOS
+      ? 18081
+      : 18080;
+  firestore.useFirestoreEmulator(
+    host,
+    firestorePort,
+    automaticHostMapping: false,
+  );
   // Flow마다 서버 데이터를 새로 준비하므로, 이전 실행의 문서를 캐시에서 그리지 않는다.
   firestore.settings = const Settings(persistenceEnabled: false);
   debugPrint('MAESTRO_STARTUP authenticating');
