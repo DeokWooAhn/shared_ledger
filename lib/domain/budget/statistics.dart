@@ -91,7 +91,7 @@ class Statistics {
         byMember[slot] = byMember[slot]! + summary.plannedOf(slot);
       }
       for (final MapEntry(:key, :value)
-          in totals.spendingByPaymentMethod.entries) {
+          in totals.consumptionByPaymentMethod.entries) {
         bySpending[key] = (bySpending[key] ?? 0) + value;
       }
     }
@@ -142,7 +142,7 @@ class Statistics {
   /// 고정 지출의 구성원별 합계.
   final Map<MemberSlot, int> plannedByMember;
 
-  /// 기간 지출의 결제수단별 합계. 쓴 결제수단만 설정 순서대로, 지워진 결제수단의 지출은 맨 뒤에 하나로 모은다.
+  /// 저축을 뺀 지출([consumption])의 결제수단별 합계. 쓴 결제수단만 설정 순서대로, 지워진 결제수단의 지출은 맨 뒤에 하나로 모은다.
   final List<PaymentTotal> payments;
 
   /// 기간에 모은 돈의 합계.
@@ -160,7 +160,7 @@ class Statistics {
   /// 추가 지출 합계(지출 − 고정 지출).
   int get extra => spending - planned;
 
-  /// 저축을 뺀 지출(쓴 돈). 수입 대비 비율에서 저축과 나눠 보인다.
+  /// 저축을 뺀 지출(쓴 돈). 화면에 '지출'로 보인다.
   int get consumption => spending - saving;
 
   /// 수입에서 지출(저축 포함)을 뺀 남은 돈. 지출이 수입보다 많으면 음수다.

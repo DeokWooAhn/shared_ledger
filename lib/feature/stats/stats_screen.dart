@@ -189,7 +189,7 @@ class _StatsBody extends ConsumerWidget {
       if (stats.payments.isNotEmpty)
         _PaymentSection(
           payments: stats.payments,
-          spending: stats.spending,
+          spending: stats.consumption,
           drawn: drawn,
         ),
     ];
@@ -243,7 +243,7 @@ class _IncomeCard extends StatelessWidget {
     final List<_IncomePart> parts = [
       (
         key: const Key('income-consumption'),
-        name: '소비',
+        name: '지출',
         amount: stats.consumption,
         color: colors.chart[1],
       ),
@@ -465,11 +465,6 @@ class _SavedCard extends StatelessWidget {
                   style: part,
                 ),
               ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              keepAll('지급을 마친 저축을 더해요.\n신용카드로 설정한 저축은 지급 전에도 포함해요.'),
-              style: muted,
             ),
             if (hasBars) ...[
               const SizedBox(height: 18),
@@ -711,16 +706,10 @@ class _SavedBar extends StatelessWidget {
   }
 }
 
-/// 도넛 한 조각: 이름, 금액, 색, 저축 분류인지.
-typedef _Slice = ({
-  Key key,
-  String name,
-  int amount,
-  Color color,
-  bool countsAsSaving,
-});
+/// 도넛 한 조각: 이름, 금액, 색.
+typedef _Slice = ({Key key, String name, int amount, Color color});
 
-/// 지출: 기간 합계와, 고정 지출 분류별 + 일상 지출을 나눈 도넛과 범례.
+/// 지출(저축 제외): 기간 합계와, 고정 지출 분류별 + 일상 지출을 나눈 도넛과 범례.
 class _SpendingCard extends StatelessWidget {
   const _SpendingCard({required this.stats, required this.drawn});
 
@@ -732,18 +721,17 @@ class _SpendingCard extends StatelessWidget {
     final colors = context.appColors;
     final parts = [
       for (final (:category, :amount) in stats.categories)
-        (
-          key: ValueKey<String>('category-${category?.id}'),
-          name: category?.name ?? '분류 없음',
-          amount: amount,
-          countsAsSaving: category?.countsAsSaving ?? false,
-        ),
+        if (!(category?.countsAsSaving ?? false))
+          (
+            key: ValueKey<String>('category-${category?.id}'),
+            name: category?.name ?? '분류 없음',
+            amount: amount,
+          ),
       if (stats.extra > 0)
         (
           key: const ValueKey<String>('category-extra'),
           name: '일상 지출',
           amount: stats.extra,
-          countsAsSaving: false,
         ),
     ];
     final named = parts.length <= statsDonutSlices
@@ -757,7 +745,6 @@ class _SpendingCard extends StatelessWidget {
           name: part.name,
           amount: part.amount,
           color: colors.chart[index % colors.chart.length],
-          countsAsSaving: part.countsAsSaving,
         ),
       if (rest > 0)
         (
@@ -765,7 +752,6 @@ class _SpendingCard extends StatelessWidget {
           name: '기타',
           amount: rest,
           color: colors.barMuted,
-          countsAsSaving: false,
         ),
     ];
   }
@@ -773,7 +759,7 @@ class _SpendingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final spending = stats.spending;
+    final spending = stats.consumption;
     final slices = spending > 0 ? _slices(context) : const <_Slice>[];
     final donut = ExcludeSemantics(
       child: CustomPaint(
@@ -804,7 +790,7 @@ class _SpendingCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('총지출(저축 포함)', style: theme.textTheme.labelMedium),
+            Text('지출', style: theme.textTheme.labelMedium),
             const SizedBox(height: 2),
             AmountText(
               spending,
@@ -899,7 +885,7 @@ class _DonutPainter extends CustomPainter {
       [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((same) => same);
 }
 
-/// 도넛 범례 한 줄: 색 점, 이름(저축 표시), 비율, 금액.
+/// 도넛 범례 한 줄: 색 점, 이름, 비율, 금액.
 class _SliceLegend extends StatelessWidget {
   const _SliceLegend({required this.slice, required this.share, super.key});
 
@@ -912,7 +898,7 @@ class _SliceLegend extends StatelessWidget {
     final style = theme.textTheme.bodyMedium?.copyWith(fontSize: 14);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      // 글자를 키우면 이름·저축 표시·비율은 다음 줄로 넘기고, 금액은 오른쪽에 둔다.
+      // 글자를 키우면 이름·비율은 다음 줄로 넘기고, 금액은 오른쪽에 둔다.
       child: Row(
         spacing: 8,
         children: [
@@ -933,7 +919,6 @@ class _SliceLegend extends StatelessWidget {
                   slice.name,
                   style: style?.copyWith(fontWeight: FontWeight.w500),
                 ),
-                if (slice.countsAsSaving) const _SavingPill(),
                 Text(
                   '${(share * 100).round()}%',
                   style: theme.textTheme.labelSmall,
@@ -1015,7 +1000,7 @@ class _MemberSection extends StatelessWidget {
   }
 }
 
-/// 결제수단별 지출(고정 지출 + 일상 지출). 쓴 결제수단만, 기간 지출에서 차지하는 비율 막대(왼쪽에서 자란다)와 함께.
+/// 결제수단별 지출(저축을 뺀 고정 지출 + 일상 지출). 쓴 결제수단만, 기간 지출에서 차지하는 비율 막대(왼쪽에서 자란다)와 함께.
 class _PaymentSection extends StatelessWidget {
   const _PaymentSection({
     required this.payments,
@@ -1081,30 +1066,6 @@ class _PaymentSection extends StatelessWidget {
                 ],
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SavingPill extends StatelessWidget {
-  const _SavingPill();
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        '저축',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: scheme.onPrimaryContainer,
         ),
       ),
     );

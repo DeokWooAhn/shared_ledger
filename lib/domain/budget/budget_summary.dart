@@ -12,13 +12,14 @@ class BudgetSummary {
     required this.plannedByCategory,
     required this.plannedByMember,
     required this.cardUsageByCard,
-    required this.spendingByPaymentMethod,
+    required this.consumptionByPaymentMethod,
   });
 
   /// 현금 유입: 추가 수입 전체 + 받음 완료인 고정 수입.
   final int cashIn;
 
-  /// 이번 달 지출: 고정 지출 전체 + 추가 지출 전체 (결제수단 상관없음).
+  /// 이번 달 지출: 고정 지출 전체 + 추가 지출 전체 (결제수단 상관없음). 시트처럼 저축도 들어 있다.
+  /// 화면의 '지출'은 저축을 뺀 [consumption]이다.
   final int spending;
 
   /// 현금 유출: 카드가 아니면서 지급된 고정 지출 + 카드가 아닌 추가 지출 + 카드 지출.
@@ -49,8 +50,11 @@ class BudgetSummary {
   /// 이번 달 카드 사용분 (카드 결제수단 id → 금액).
   final Map<String, int> cardUsageByCard;
 
-  /// 이번 달 지출의 결제수단별 소계 (결제수단 id → 금액). 고정 지출 + 추가 지출.
-  final Map<String, int> spendingByPaymentMethod;
+  /// 저축을 뺀 지출([consumption])의 결제수단별 소계 (결제수단 id → 금액).
+  final Map<String, int> consumptionByPaymentMethod;
+
+  /// 저축을 뺀 지출. 화면에 '지출'로 보인다.
+  int get consumption => spending - saving;
 
   /// 남는 현금: 현금 유입 − 현금 유출. 음수일 수 있다.
   int get remainingCash => cashIn - cashOut;

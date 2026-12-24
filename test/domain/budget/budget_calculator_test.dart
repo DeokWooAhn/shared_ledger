@@ -189,13 +189,14 @@ void main() {
     expect(summary.saved, 950000);
   });
 
-  test('결제수단별 지출은 고정 지출과 추가 지출을 결제수단마다 더한다', () {
+  test('결제수단별 지출은 저축을 뺀 고정 지출과 추가 지출을 결제수단마다 더한다', () {
     final summary = _calculator.summarize(
       MonthLedger(
         plannedExpenses: [
           _planned(amount: 100000),
           _planned(paymentMethodId: 'card-a', amount: 30000),
           _planned(amount: null),
+          _planned(categoryId: _saving.id, amount: 200000),
         ],
         extraExpenses: [
           _extra(amount: 5000),
@@ -204,10 +205,12 @@ void main() {
       ),
     );
 
-    expect(summary.spendingByPaymentMethod, {
+    expect(summary.consumptionByPaymentMethod, {
       'account': 105000,
       'card-a': 37000,
     });
+    expect(summary.spending, 342000);
+    expect(summary.consumption, 142000);
   });
 
   test('금액이 정해지지 않은 고정 지출은 0원으로 친다', () {

@@ -1016,10 +1016,10 @@ void main() {
       expect(textOf(tester, const Key('remaining-cash')), '2,973,000원');
       expect(textOf(tester, const Key('cash-in')), '5,800,000원');
       expect(textOf(tester, const Key('cash-out')), '2,827,000원');
-      expect(textOf(tester, const Key('spending')), '2,657,000원');
+      expect(textOf(tester, const Key('spending')), '1,057,000원');
       expect(textOf(tester, const Key('saving')), '1,600,000원');
       // 반쪽 폭 카드라 글자를 키우면 줄이 넘친다. 단어 중간에서 끊기지 않게 keepAll로 그린다.
-      expect(findSentence('총지출'), findsOneWidget);
+      expect(findSentence('지출'), findsOneWidget);
       // 지급 전: 계좌 이자 하나와 카드 둘.
       expect(findSentence('지급 전 고정 지출 3건'), findsOneWidget);
 
@@ -1041,14 +1041,13 @@ void main() {
       expect(find.byKey(const Key('planned-section')), findsNothing);
 
       await openTab(tester, HomeTab.stats);
-      // 통계 지출 도넛의 범례에 고정 지출 분류별 소계가 있다.
+      // 통계 지출 도넛의 범례에 저축을 뺀 고정 지출 분류별 소계가 있다.
       final planned = find.byKey(const Key('spending-section'));
       Finder inPlanned(String text) =>
           find.descendant(of: planned, matching: find.text(text));
-      expect(inPlanned('800,000원'), findsNWidgets(2));
+      expect(inPlanned('800,000원'), findsNothing);
       expect(inPlanned('420,000원'), findsOneWidget);
       expect(inPlanned('279,000원'), findsOneWidget);
-      expect(inPlanned('저축'), findsNWidgets(2));
       expect(
         find.descendant(
           of: find.byKey(const Key('member-owner')),
@@ -1108,7 +1107,7 @@ void main() {
         ('home-cash', 'cash', '2,973,000원'),
         ('cash-in', 'cashIn', '5,800,000원'),
         ('cash-out', 'cashOut', '2,827,000원'),
-        ('home-spending', 'spending', '2,657,000원'),
+        ('home-spending', 'spending', '1,057,000원'),
         ('home-saving', 'saving', '1,600,000원'),
         ('home-unpaid', 'unpaid', '579,000원'),
         ('card-usage', 'cardUsage', '383,000원'),

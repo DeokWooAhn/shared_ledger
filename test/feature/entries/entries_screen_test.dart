@@ -832,7 +832,8 @@ void main() {
       expect(textIn(tester, const Key('entries-total')), '1,108,000원');
 
       await openTab(tester, HomeTab.stats);
-      expect(textOf(tester, const Key('stats-spending')), '1,108,000원');
+      // 통계의 지출은 저축(대출원금 800,000원)을 뺀다.
+      expect(textOf(tester, const Key('stats-spending')), '308,000원');
     });
 
     testWidgets('고치기 화면을 연 사이 상대가 지급 완료를 저장해도, 메모만 고쳐 저장하면 지급 완료가 남는다', (

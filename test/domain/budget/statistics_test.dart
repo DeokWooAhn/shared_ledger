@@ -156,6 +156,11 @@ void main() {
     expect(stats.spending, 900000);
     expect(stats.saving, 700000);
     expect(stats.consumption, 200000);
+    // 결제수단별 지출도 저축을 빼서 더하면 지출과 같다.
+    expect(
+      [for (final (:method, :amount) in stats.payments) (method?.id, amount)],
+      [('p-account', 200000)],
+    );
     expect(stats.left, 2100000);
     // 지출이 수입보다 많으면 남은 돈은 음수다.
     expect(

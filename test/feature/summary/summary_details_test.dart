@@ -73,7 +73,7 @@ void main() {
       container.invalidate(monthSummaryProvider);
       await tester.pump();
       expect(find.byType(CloseButton), findsOneWidget);
-      expect(find.textContaining(keepAll('총지출')), findsOneWidget);
+      expect(find.textContaining(keepAll('· 지출')), findsOneWidget);
     }
 
     await show(const AsyncLoading());
