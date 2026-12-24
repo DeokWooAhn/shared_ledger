@@ -2787,6 +2787,9 @@ class FakePushRepository implements PushRepository {
   /// 기기 토큰을 없앤 횟수(성공한 것만).
   int forgets = 0;
 
+  /// 값을 넣으면 다음 토큰 없애기가 끝난 바로 뒤에 한 번 부른다. 탈퇴하는 사이 다른 기기에서 생긴 일을 흉내 낸다.
+  void Function()? afterNextForget;
+
   /// 기기 등록을 부른 횟수(실패한 것 포함).
   int registrations = 0;
 
@@ -2854,6 +2857,9 @@ class FakePushRepository implements PushRepository {
     if (!online) return false;
     forgets++;
     deviceToken = 'device-token-${forgets + 1}';
+    final after = afterNextForget;
+    afterNextForget = null;
+    after?.call();
     return true;
   }
 
@@ -2927,9 +2933,6 @@ class FakeNotificationsRepository implements NotificationsRepository {
   /// true면 다음 구독이 권한 오류처럼 실패한다.
   bool failNextWatch = false;
 
-  /// 값을 넣으면 다음 모두 지우기가 끝난 바로 뒤에 한 번 부른다. 지운 뒤 새 알림이 오거나 연결이 끊기는 경우를 흉내 낸다.
-  void Function()? afterNextDelete;
-
   /// 모두 지우기를 부른 횟수(실패한 것 포함).
   int deletes = 0;
 
@@ -2979,8 +2982,5 @@ class FakeNotificationsRepository implements NotificationsRepository {
     if (!online) throw const FakeFailure('offline');
     _items.remove(uid);
     _changes.add(null);
-    final after = afterNextDelete;
-    afterNextDelete = null;
-    after?.call();
   }
 }

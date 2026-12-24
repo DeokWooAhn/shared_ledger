@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../domain/model/app_notification.dart';
 import '../../domain/repository/notifications_repository.dart';
 
-/// 알림 내역을 지울 때 한 번의 읽기와 쓰기를 기다리는 시간. 연결이 없으면 멈춰 있지 않고 실패한다.
+/// 알림 내역을 지울 때 한 번의 읽기와 쓰기를 기다리는 시간. 연결이 없거나 응답이 늦으면 멈춰 있지 않고 실패한다.
 const notificationDeleteTimeout = Duration(seconds: 10);
 
 /// [NotificationsRepository]의 Firestore 구현. 내역은 `users/{uid}/notifications`에 있고 서버 함수만 쓴다.
@@ -25,10 +25,10 @@ class FirestoreNotificationsRepository implements NotificationsRepository {
       .limit(limit)
       .snapshots()
       .map(
-        (snapshot) => [
+        (snapshot) => List.unmodifiable([
           for (final doc in snapshot.docs)
             ?notificationFromFirestore(doc.id, doc.data()),
-        ],
+        ]),
       );
 
   @override
@@ -43,11 +43,14 @@ class FirestoreNotificationsRepository implements NotificationsRepository {
       return [for (final doc in snapshot.docs) doc.reference];
     },
     // 트랜잭션은 연결이 없으면 실패한다. 그냥 지우면 연결될 때까지 끝나지 않아 탈퇴가 멈춘다.
-    deletePage: (page) => _firestore.runTransaction((transaction) async {
-      for (final reference in page) {
-        transaction.delete(reference);
-      }
-    }, timeout: notificationDeleteTimeout),
+    // 트랜잭션의 timeout은 커밋 응답을 기다리는 시간을 재지 않아 바깥에도 건다. 늦게 지워졌어도 다시 시도하면 남은 것만 지운다.
+    deletePage: (page) => _firestore
+        .runTransaction((transaction) async {
+          for (final reference in page) {
+            transaction.delete(reference);
+          }
+        }, timeout: notificationDeleteTimeout)
+        .timeout(notificationDeleteTimeout),
   );
 }
 

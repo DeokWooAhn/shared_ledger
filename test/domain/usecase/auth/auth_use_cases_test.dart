@@ -47,7 +47,7 @@ void main() {
   });
 
   group('로그아웃', () {
-    test('이 기기 알림 토큰을 없앤 뒤 로그아웃한다', () async {
+    test('로그아웃하고 이 기기 알림 토큰을 없앤다', () async {
       // 같은 기기로 다른 사람이 로그인하면 앞사람의 알림이 가지 않게 한다.
       final auth = FakeAuthRepository(signedIn: me);
       final push = FakePushRepository();
@@ -63,6 +63,40 @@ void main() {
 
       expect((push.forgets, auth.signOutCalls), (1, 1));
       expect(push.deviceToken, isNot('device-token-1'));
+    });
+
+    test('로그아웃하는 사이 끝난 기기 등록의 토큰도 없앤다', () async {
+      final push = FakePushRepository();
+      final auth = _RegistersWhileSigningOut(push);
+
+      await AuthUseCases(
+        auth,
+        FakeLedgerRepository(),
+        push,
+        FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
+      ).signOut();
+
+      // 앞사람 목록에 남은 것은 없앤 토큰이라, 이 기기로 알림이 오지 않는다.
+      expect(push.tokensOf('me'), hasLength(1));
+      expect(push.tokensOf('me'), isNot(contains(push.deviceToken)));
+    });
+
+    test('로그아웃하지 못하면 이 기기 알림 토큰을 그대로 둔다', () async {
+      final auth = FakeAuthRepository(signedIn: me)..failNextSignOut = true;
+      final push = FakePushRepository();
+
+      await expectLater(
+        AuthUseCases(
+          auth,
+          FakeLedgerRepository(),
+          push,
+          FakeDeletionFeedbackRepository(),
+          FakeNotificationsRepository(),
+        ).signOut(),
+        throwsA(isA<FakeFailure>()),
+      );
+      expect(push.forgets, 0);
     });
 
     test('연결이 없어 알림 토큰을 못 없애도 로그아웃은 한다', () async {
@@ -301,23 +335,23 @@ void main() {
       expect(notifications.notificationsOf('me'), isEmpty);
       expect(notifications.notificationsOf('you'), hasLength(1));
       expect(auth.deleteCalls, 1);
-      // 그사이 들어간 가계부가 없으면 사유를 남긴 뒤에 다시 지우지 않는다(실패할 수 있는 단계를 늘리지 않는다).
       expect(notifications.deletes, 1);
     });
 
-    test('그사이 들어간 가계부의 알림이 내역을 지운 뒤에 생겼으면, 나간 뒤 한 번 더 지우고 계정을 지운다', () async {
+    test('그사이 들어간 가계부에서도 나간 다음 알림 내역을 지운다', () async {
       final auth = FakeAuthRepository(signedIn: me);
       final ledgers = FakeLedgerRepository([solo, shared]);
       final notifications = FakeNotificationsRepository({
         'me': [notice('mine')],
       });
-      notifications.afterNextDelete = () =>
-          notifications.put('me', [notice('late', ledgerId: 'shared')]);
+      final push = FakePushRepository()
+        ..afterNextForget = () =>
+            notifications.put('me', [notice('late', ledgerId: 'shared')]);
 
       final deleted = await AuthUseCases(
         auth,
         ledgers,
-        FakePushRepository(),
+        push,
         FakeDeletionFeedbackRepository(),
         notifications,
       ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
@@ -328,32 +362,30 @@ void main() {
       expect(auth.deleteCalls, 1);
     });
 
-    test('그사이 들어간 가계부의 알림을 지우지 못하면, 나가기는 했어도 계정을 지우지 않는다', () async {
+    test('그사이 들어갔다가 다른 기기에서 이미 나간 가계부의 알림도 지운다', () async {
       final auth = FakeAuthRepository(signedIn: me);
-      final ledgers = FakeLedgerRepository([solo, shared]);
       final notifications = FakeNotificationsRepository();
-      notifications.afterNextDelete = () => notifications
-        ..put('me', [notice('late', ledgerId: 'shared')])
-        ..online = false;
+      // 다시 읽은 목록에는 shared가 없지만, 들어가 있는 동안 받은 알림은 남아 있다.
+      final push = FakePushRepository()
+        ..afterNextForget = () =>
+            notifications.put('me', [notice('late', ledgerId: 'shared')]);
 
-      await expectLater(
-        AuthUseCases(
-          auth,
-          ledgers,
-          FakePushRepository(),
-          FakeDeletionFeedbackRepository(),
-          notifications,
-        ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed),
-        throwsA(isA<FakeFailure>()),
-      );
-      // 나간 뒤에 지워야 그 가계부의 새 알림이 더 생기지 않는다.
-      expect(ledgers.leaves.map((l) => l.ledgerId), ['solo', 'shared']);
-      expect(notifications.notificationsOf('me'), hasLength(1));
-      expect(auth.deleteCalls, 0);
+      final deleted = await AuthUseCases(
+        auth,
+        FakeLedgerRepository([solo]),
+        push,
+        FakeDeletionFeedbackRepository(),
+        notifications,
+      ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
+
+      expect(deleted, const AccountDeleted());
+      expect(notifications.notificationsOf('me'), isEmpty);
     });
 
-    test('알림 내역을 지우지 못하면 계정을 지우지 않는다', () async {
+    test('알림 내역을 지우지 못하면, 나가기는 했어도 사유를 남기거나 계정을 지우지 않는다', () async {
       final auth = FakeAuthRepository(signedIn: me);
+      final ledgers = FakeLedgerRepository([solo, shared]);
+      final feedback = FakeDeletionFeedbackRepository();
       final notifications = FakeNotificationsRepository({
         'me': [notice('mine')],
       })..online = false;
@@ -361,14 +393,18 @@ void main() {
       await expectLater(
         AuthUseCases(
           auth,
-          FakeLedgerRepository([solo]),
+          ledgers,
           FakePushRepository(),
-          FakeDeletionFeedbackRepository(),
+          feedback,
           notifications,
         ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed),
         throwsA(isA<FakeFailure>()),
       );
+      // 나간 뒤에 지워야 그 가계부의 새 알림이 더 생기지 않는다.
+      expect(ledgers.leaves.map((l) => l.ledgerId), ['solo', 'shared']);
       expect(notifications.notificationsOf('me'), hasLength(1));
+      // 다시 시도할 때 사유가 두 번 쌓이지 않는다.
+      expect(feedback.saved, isEmpty);
       expect(auth.deleteCalls, 0);
     });
 
@@ -786,4 +822,17 @@ void main() {
       expect(auth.displayNames, isEmpty);
     });
   });
+}
+
+/// 로그아웃이 끝나기 전에, 진행 중이던 기기 등록이 먼저 끝나는 로그인 저장소.
+class _RegistersWhileSigningOut extends FakeAuthRepository {
+  _RegistersWhileSigningOut(this._push) : super(signedIn: me);
+
+  final FakePushRepository _push;
+
+  @override
+  Future<void> signOut() async {
+    await _push.registerDevice('me');
+    await super.signOut();
+  }
 }

@@ -15,9 +15,9 @@ class WatchRecentNotificationsUseCase {
   }) => _notifications
       .watchRecent(uid)
       .map(
-        (items) => [
+        (items) => List.unmodifiable([
           for (final item in items)
             if (item.ledgerId == ledgerId) item,
-        ],
+        ]),
       );
 }
