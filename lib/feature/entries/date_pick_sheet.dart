@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/providers.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widget/keep_all.dart';
 import '../../core/widget/month_header.dart';
 import '../../domain/model/holidays.dart';
 import '../../domain/model/year_month.dart';
@@ -12,6 +15,7 @@ import 'calendar_colors.dart';
 ///
 /// [initial]이 고른 날로 보이는 달에서 열고, [first]부터 [last]까지의 날만 누를 수 있다(시각은 보지 않는다).
 /// [ledgerMonth]를 주면 [first]·[last] 대신 그달 가계부의 기간을 지켜봐서, 연 동안 가계부 시작일이 바뀌면 고를 수 있는 날도 바뀐다.
+/// 이때 기간 밖의 날을 누르면 고를 수 있는 기간과 그날을 적을 달을 토스트로 알린다(2026-12-24).
 /// [today]는 오늘 표시, [title]은 시트 제목(예: '받은 날')이다. 일요일·공휴일은 내역 달력처럼 빨갛다.
 /// 공휴일 이름은 화면에 적지 않고 화면 읽기 도구만 칸마다 읽는다(2026-12-14).
 Future<DateTime?> showDatePickSheet(
@@ -66,6 +70,47 @@ class _DatePickSheet extends ConsumerStatefulWidget {
 class _DatePickSheetState extends ConsumerState<_DatePickSheet> {
   late YearMonth _month = YearMonth.of(widget.initial);
 
+  // 스낵바는 이 시트 뒤에 가려져서, 시트보다 위에 그리는 토스트를 따로 띄운다.
+  final _toast = OverlayPortalController();
+  String _toastText = '';
+  Timer? _toastTimer;
+
+  void _showToast(String text) {
+    _toastTimer?.cancel();
+    setState(() => _toastText = text);
+    _toast.show();
+    _toastTimer = Timer(_toastDuration, _toast.hide);
+  }
+
+  @override
+  void dispose() {
+    _toastTimer?.cancel();
+    super.dispose();
+  }
+
+  // [date]가 든 가계부 달. [ledgerMonth]에서 시작해 기간이 [date]를 담을 때까지 옆 달로 간다.
+  YearMonth _ledgerMonthOf(DateTime date, YearMonth ledgerMonth) {
+    var month = ledgerMonth;
+    while (date.isBefore(ref.watch(ledgerPeriodProvider(month)).first)) {
+      month = month.previous;
+    }
+    while (date.isAfter(ref.watch(ledgerPeriodProvider(month)).last)) {
+      month = month.next;
+    }
+    return month;
+  }
+
+  // [date]를 고를 수 없는 이유. 가계부 달 없이 연 시트면 알릴 달이 없어 null이다.
+  String? _blockedReason(DateTime date) {
+    final ledgerMonth = widget.ledgerMonth;
+    if (ledgerMonth == null) return null;
+    final current = ref.watch(thisLedgerMonthProvider);
+    final period = ref.watch(ledgerPeriodProvider(ledgerMonth));
+    final target = _ledgerMonthOf(date, ledgerMonth);
+    return '${monthLabel(ledgerMonth, current: current)} 가계부는 ${ledgerPeriodLabel(period)}만 고를 수 있어요.\n'
+        '${date.month}월 ${date.day}일은 ${monthLabel(target, current: current)} 가계부에 적어 주세요.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -83,101 +128,160 @@ class _DatePickSheetState extends ConsumerState<_DatePickSheet> {
     final leading = DateTime(month.year, month.month).weekday % 7;
     final length = DateTime(month.year, month.month + 1, 0).day;
     final weeks = (leading + length + 6) ~/ 7;
-    final initial = widget.initial;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 6,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      widget.title,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    IconButton(
-                      key: const Key('date-pick-prev'),
-                      tooltip: '이전 달',
-                      icon: const Icon(Icons.chevron_left),
-                      onPressed: canGoBack
-                          ? () => setState(() => _month = month.previous)
-                          : null,
-                    ),
-                    Expanded(
+    return OverlayPortal(
+      controller: _toast,
+      overlayChildBuilder: (_) => _Toast(text: _toastText),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Semantics(
+                      header: true,
                       child: Text(
-                        yearMonthLabel(month),
-                        key: const Key('date-pick-month'),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleSmall,
+                        widget.title,
+                        style: theme.textTheme.titleMedium,
                       ),
                     ),
-                    IconButton(
-                      key: const Key('date-pick-next'),
-                      tooltip: '다음 달',
-                      icon: const Icon(Icons.chevron_right),
-                      onPressed: canGoForward
-                          ? () => setState(() => _month = month.next)
-                          : null,
-                    ),
-                  ],
-                ),
-                ExcludeSemantics(
-                  child: Row(
-                    children: [
-                      for (final (index, name) in weekdayNames.indexed)
-                        Expanded(
-                          child: Text(
-                            name,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: weekdayColor(context, index),
-                            ),
-                          ),
-                        ),
-                    ],
                   ),
-                ),
-                for (var week = 0; week < weeks; week++)
                   Row(
                     children: [
-                      for (var column = 0; column < 7; column++)
-                        Expanded(
-                          child: switch (week * 7 + column - leading + 1) {
-                            final day when day >= 1 && day <= length =>
-                              _DateCell(
-                                date: DateTime(month.year, month.month, day),
-                                holiday: holidays.nameOf(
-                                  DateTime(month.year, month.month, day),
-                                ),
-                                selected:
-                                    initial ==
-                                    DateTime(month.year, month.month, day),
-                                today:
-                                    widget.today ==
-                                    DateTime(month.year, month.month, day),
+                      IconButton(
+                        key: const Key('date-pick-prev'),
+                        tooltip: '이전 달',
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: canGoBack
+                            ? () => setState(() => _month = month.previous)
+                            : null,
+                      ),
+                      Expanded(
+                        child: Text(
+                          yearMonthLabel(month),
+                          key: const Key('date-pick-month'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      IconButton(
+                        key: const Key('date-pick-next'),
+                        tooltip: '다음 달',
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: canGoForward
+                            ? () => setState(() => _month = month.next)
+                            : null,
+                      ),
+                    ],
+                  ),
+                  ExcludeSemantics(
+                    child: Row(
+                      children: [
+                        for (final (index, name) in weekdayNames.indexed)
+                          Expanded(
+                            child: Text(
+                              name,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: weekdayColor(context, index),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  for (var week = 0; week < weeks; week++)
+                    Row(
+                      children: [
+                        for (var column = 0; column < 7; column++)
+                          Expanded(
+                            child: switch (week * 7 + column - leading + 1) {
+                              final day when day >= 1 && day <= length => _cell(
+                                DateTime(month.year, month.month, day),
+                                holidays: holidays,
                                 enabled: inRange(
                                   DateTime(month.year, month.month, day),
                                 ),
                               ),
-                            _ => const SizedBox(height: _cellHeight),
-                          },
-                        ),
-                    ],
+                              _ => const SizedBox(height: _cellHeight),
+                            },
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cell(
+    DateTime date, {
+    required Holidays holidays,
+    required bool enabled,
+  }) {
+    final reason = enabled ? null : _blockedReason(date);
+    return _DateCell(
+      date: date,
+      holiday: holidays.nameOf(date),
+      selected: widget.initial == date,
+      today: widget.today == date,
+      enabled: enabled,
+      blockedReason: reason,
+      onBlockedTap: reason == null ? null : () => _showToast(reason),
+    );
+  }
+}
+
+// 날짜 칸 높이. 누를 수 있는 것은 48 이상이다.
+const _cellHeight = 48.0;
+
+// 토스트를 보여 주는 시간. 스낵바의 기본값과 같다.
+const _toastDuration = Duration(seconds: 4);
+
+/// 날짜 시트 위, 화면 아래쪽에 잠깐 뜨는 안내. 색은 스낵바와 같다. 밑의 날짜 칸을 누를 수 있게 터치를 받지 않는다.
+class _Toast extends StatelessWidget {
+  const _Toast({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return IgnorePointer(
+      child: SafeArea(
+        minimum: const EdgeInsets.all(16),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Semantics(
+            liveRegion: true,
+            child: Material(
+              key: const Key('date-pick-toast'),
+              color: scheme.inverseSurface,
+              elevation: 6,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Text(
+                  keepAll(text),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onInverseSurface,
                   ),
-              ],
+                ),
+              ),
             ),
           ),
         ),
@@ -186,11 +290,8 @@ class _DatePickSheetState extends ConsumerState<_DatePickSheet> {
   }
 }
 
-// 날짜 칸 높이. 누를 수 있는 것은 48 이상이다.
-const _cellHeight = 48.0;
-
 /// 날짜 한 칸. 숫자 색은 고른 날 > 오늘 > 공휴일·일요일(빨강) > 토요일(파랑) > 나머지 순이다(내역 달력과 같다).
-/// 고를 수 없는 날은 흐리게 그리고 누를 수 없다. 누르면 그 날을 돌려주며 시트를 닫는다.
+/// 누르면 그 날을 돌려주며 시트를 닫는다. 고를 수 없는 날은 흐리게 그리고, 누르면 [onBlockedTap]을 부른다.
 class _DateCell extends StatelessWidget {
   const _DateCell({
     required this.date,
@@ -198,6 +299,8 @@ class _DateCell extends StatelessWidget {
     required this.selected,
     required this.today,
     required this.enabled,
+    required this.blockedReason,
+    required this.onBlockedTap,
   });
 
   final DateTime date;
@@ -207,6 +310,10 @@ class _DateCell extends StatelessWidget {
   final bool selected;
   final bool today;
   final bool enabled;
+
+  /// 고를 수 없는 이유. 화면 읽기 도구는 누르지 않아도 칸에서 바로 읽는다.
+  final String? blockedReason;
+  final VoidCallback? onBlockedTap;
 
   @override
   Widget build(BuildContext context) {
@@ -236,10 +343,11 @@ class _DateCell extends StatelessWidget {
       button: true,
       enabled: enabled,
       selected: selected,
+      hint: blockedReason,
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
-        onTap: onTap,
+        onTap: onTap ?? onBlockedTap,
         excludeFromSemantics: true,
         borderRadius: BorderRadius.circular(_cellHeight / 2),
         child: SizedBox(
