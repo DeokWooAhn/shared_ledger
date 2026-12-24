@@ -69,17 +69,9 @@ Future<FakeLedgerRepository> pumpWith(
 Finder inForm(Finder finder) =>
     find.descendant(of: find.byType(EntryFormScreen), matching: finder);
 
-// 날짜 고르기 시트에서 그 날을 누를 수 있는지.
+// 날짜 고르기 시트에서 그 날을 고를 수 있는지. 고를 수 없는 날도 누르면 이유를 알려서, 누를 수 있는지로는 가리지 못한다.
 bool canPick(WidgetTester tester, String key) =>
-    tester
-        .widget<InkWell>(
-          find.descendant(
-            of: find.byKey(Key(key)),
-            matching: find.byType(InkWell),
-          ),
-        )
-        .onTap !=
-    null;
+    tester.widget<Semantics>(find.byKey(Key(key))).properties.enabled ?? false;
 
 void main() {
   group('가계부 만들기의 가계부 시작일', () {
@@ -328,6 +320,67 @@ void main() {
       expect(inForm(find.text('2026년 9월 25일')), findsOneWidget);
     });
 
+    testWidgets('기간 밖의 날을 누르면 고를 수 있는 기간과 적을 달을 토스트로 알리고 시트는 그대로 둔다', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpWith(tester, paydayLedger);
+      await openTab(tester, HomeTab.entries);
+      await tester.tap(find.byKey(const Key('add-entry')));
+      await settleRoute(tester);
+      await chooseEntryKind(tester, EntryKind.extra);
+      final date = inForm(find.byKey(const Key('entry-date')));
+      await tester.scrollUntilVisible(
+        date,
+        200,
+        scrollable: inForm(find.byType(Scrollable)).first,
+      );
+      await tester.ensureVisible(date);
+      await settle(tester);
+      await tester.tap(date);
+      await settle(tester);
+      final toast = find.byKey(const Key('date-pick-toast'));
+      const november =
+          '10월 가계부는 9/25~10/22만 고를 수 있어요.\n10월 23일은 11월 가계부에 적어 주세요.';
+      expect(toast, findsNothing);
+      // 화면 읽기 도구는 누르지 않아도 칸에서 이유를 읽는다.
+      expect(
+        tester.getSemantics(find.byKey(const Key('date-pick-2026-10-23'))),
+        isSemantics(hint: november, isEnabled: false, hasEnabledState: true),
+      );
+
+      await tester.tap(find.byKey(const Key('date-pick-2026-10-23')));
+      await tester.pump();
+
+      expect(findSentence(november), findsOneWidget);
+      expect(find.byKey(const Key('date-pick-month')), findsOneWidget);
+
+      // 기간보다 앞선 날은 앞 달을 알린다. 떠 있던 토스트는 새 문구로 바뀐다.
+      await tester.tap(find.byKey(const Key('date-pick-prev')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('date-pick-2026-09-24')));
+      await tester.pump();
+      expect(toast, findsOneWidget);
+      expect(
+        findSentence('10월 가계부는 9/25~10/22만 고를 수 있어요.\n9월 24일은 9월 가계부에 적어 주세요.'),
+        findsOneWidget,
+      );
+
+      // 잠시 뒤 사라진다.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(toast, findsNothing);
+
+      // 토스트가 떠 있어도 고를 수 있는 날을 누르면 고르고 함께 닫힌다.
+      await tester.tap(find.byKey(const Key('date-pick-2026-09-24')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('date-pick-2026-09-30')));
+      await settleRoute(tester);
+      expect(toast, findsNothing);
+      expect(inForm(find.text('2026년 9월 30일')), findsOneWidget);
+      semantics.dispose();
+    });
+
     testWidgets('날짜 시트를 연 동안 가계부 시작일이 바뀌면 고를 수 있는 날도 새 기간으로 바뀐다', (
       tester,
     ) async {
@@ -348,7 +401,35 @@ void main() {
       await settle(tester);
       expect(canPick(tester, 'date-pick-2026-10-22'), isTrue);
 
-      // 다른 기기에서 시작일을 20일로 바꿨다. 10월 가계부는 10/19(월)에 끝난다.
+      await tester.tap(find.byKey(const Key('date-pick-2026-10-23')));
+      await tester.pump();
+      expect(
+        findSentence(
+          '10월 가계부는 9/25~10/22만 고를 수 있어요.\n10월 23일은 11월 가계부에 적어 주세요.',
+        ),
+        findsOneWidget,
+      );
+
+      // 다른 기기에서 시작일을 20일로 바꿨다. 10월 가계부는 9/18(금)~10/19(월)다.
+      await ledgers.setMonthStartDay(ledgerId: 'l1', startDay: 20, uid: 'me');
+      await tester.pump();
+      await tester.pump();
+
+      // 떠 있던 토스트도 새 기간을 알린다.
+      expect(
+        findSentence(
+          '10월 가계부는 9/18~10/19만 고를 수 있어요.\n10월 23일은 11월 가계부에 적어 주세요.',
+        ),
+        findsOneWidget,
+      );
+
+      // 달력대로로 바꾸면 10/23도 고를 수 있어서 토스트가 사라진다.
+      await ledgers.setMonthStartDay(ledgerId: 'l1', startDay: 1, uid: 'me');
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('date-pick-toast')), findsNothing);
+      expect(canPick(tester, 'date-pick-2026-10-23'), isTrue);
+
       await ledgers.setMonthStartDay(ledgerId: 'l1', startDay: 20, uid: 'me');
       await settle(tester);
 
