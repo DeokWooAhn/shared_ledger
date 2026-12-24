@@ -50,12 +50,18 @@ if $run_only; then
   fi
   # 뒤에 Flow 파일을 넘기면 그것만, 없으면 smoke Flow 전체를 돌린다.
   shift 2
-  maestro --device "$device" test "${@:-.maestro}" --include-tags smoke \
+  command=(maestro --device "$device" test "${@:-.maestro}" --include-tags smoke \
     -e "APP_ID=$app_id" -e "STARTUP_TIMEOUT_MS=$startup_timeout" \
     -e "SERVER_VERIFY_TIMEOUT_MS=$server_verify_timeout" \
     --format JUNIT --output "$result_dir/results.xml" \
     --test-output-dir "$result_dir/artifacts" \
-    --debug-output "$result_dir/debug" --flatten-debug-output
+    --debug-output "$result_dir/debug" --flatten-debug-output)
+  if [[ "$platform" == ios ]]; then
+    # 에뮬레이터가 iOS SDK의 PING을 too_many_pings로 끊지 않게 중계를 거친다(docs/maestro.md의 '핑 중계').
+    # 받는 포트는 testing/maestro_main.dart의 iOS 포트와 같아야 한다. 스크립트 테스트만 바꾼다.
+    command=(python3 .github/scripts/firestore_ping_relay.py "${MAESTRO_RELAY_PORT:-18081}" 18080 "${command[@]}")
+  fi
+  "${command[@]}"
   exit
 fi
 
