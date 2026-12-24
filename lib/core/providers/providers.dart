@@ -5,6 +5,7 @@ import '../../domain/budget/month_summary.dart';
 import '../../domain/budget/statistics.dart';
 import '../../domain/budget/stats_period.dart';
 import '../../domain/model/activity.dart';
+import '../../domain/model/app_notification.dart';
 import '../../domain/model/auth_user.dart';
 import '../../domain/model/category.dart';
 import '../../domain/model/expense_template.dart';
@@ -509,6 +510,19 @@ final recentActivityProvider = StreamProvider.autoDispose<List<Activity>>((
   if (ledgerId == null) return Stream.value(const []);
   return ref.watch(activityUseCasesProvider).watchRecentActivity(ledgerId);
 });
+
+/// 지금 가계부에서 내가 받은 최근 알림(새것부터). 로그아웃했거나 가계부가 없으면 빈 목록.
+///
+/// 알림 화면이 열려 있을 때만 구독한다(autoDispose).
+final recentNotificationsProvider =
+    StreamProvider.autoDispose<List<AppNotification>>((ref) {
+      final uid = ref.watch(authUserProvider.select((user) => user.value?.uid));
+      final ledgerId = ref.watch(currentLedgerProvider.select((l) => l?.id));
+      if (uid == null || ledgerId == null) return Stream.value(const []);
+      return ref
+          .watch(notificationUseCasesProvider)
+          .watchRecentNotifications(uid: uid, ledgerId: ledgerId);
+    });
 
 /// 만들기를 마친 사람이 홈에서 한 번 보는 초대 제안. 로그인 계정이 바뀌면 지운다.
 final inviteSuggestionProvider = NotifierProvider<InviteSuggestion, String?>(

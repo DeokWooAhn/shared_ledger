@@ -15,7 +15,6 @@ import 'package:shared_ledger/feature/settings/activity_screen.dart';
 
 import '../../../testing/app.dart';
 import '../../../testing/fakes.dart';
-import '../../../testing/provider_container.dart';
 
 const me = AuthUser(uid: 'me');
 const mine = Ledger(
@@ -103,6 +102,28 @@ List<Activity> history(int count) => [
       at: DateTime(2026, 10, 1).add(Duration(minutes: i)),
     ),
 ];
+
+/// 변경 기록에서 숨기는 동작.
+const hiddenActions = [
+  ActivityAction.ledgerRename,
+  ActivityAction.memberRename,
+  ActivityAction.memberPhotoSet,
+  ActivityAction.memberPhotoRemove,
+];
+
+/// 숨길 기록 [count]건. [history]의 기록보다 새것이다(10/2부터 1분 간격).
+List<Activity> hiddenHistory(int count) => [
+  for (var i = 0; i < count; i++)
+    Activity(
+      id: 'hidden-${i.toString().padLeft(3, '0')}',
+      actorUid: 'me',
+      action: hiddenActions[i % hiddenActions.length],
+      summary: '숨길 기록 $i',
+      at: DateTime(2026, 10, 2).add(Duration(minutes: i)),
+    ),
+];
+
+const emptyMessage = '아직 변경 기록이 없어요.\n항목이나 설정을 바꾸면 여기에 남아요.';
 
 void main() {
   group('변경 기록', () {
@@ -215,32 +236,59 @@ void main() {
       expect(inRow('partner', find.text('휴지통')), findsOneWidget);
     });
 
-    testWidgets('프로필 사진을 바꾸거나 지운 기록은 누가 했는지와 사진 변경·삭제로 보인다', (tester) async {
+    testWidgets('이름표·프로필 사진·가계부 이름을 바꾼 기록은 숨기고, 모르는 동작과 분류·결제수단 이름은 보인다', (
+      tester,
+    ) async {
       final activity = FakeActivityRepository([
-        Activity(
-          id: 'photo-set',
-          actorUid: 'partner-uid',
-          action: ActivityAction.memberPhotoSet,
-          summary: memberPhotoSetActivity.summary,
-          at: DateTime(2026, 10, 14, 20),
-        ),
-        Activity(
-          id: 'photo-remove',
-          actorUid: 'me',
-          action: ActivityAction.memberPhotoRemove,
-          summary: memberPhotoRemoveActivity.summary,
-          at: DateTime(2026, 10, 14, 21),
-        ),
+        for (final (index, action) in [
+          ...hiddenActions,
+          ActivityAction.categoryUpdate,
+          ActivityAction.paymentMethodRename,
+          null,
+        ].indexed)
+          Activity(
+            id: 'item-$index',
+            actorUid: 'me',
+            action: action,
+            summary: '기록 $index',
+            at: DateTime(2026, 10, 15, 7, index),
+          ),
       ]);
       await pumpActivityApp(tester, activity: activity);
       await openActivity(tester);
 
-      expect(inRow('photo-set', find.text('바다')), findsOneWidget);
-      expect(inRow('photo-set', find.text('사진 변경')), findsOneWidget);
-      expect(inRow('photo-set', findSentence('프로필 사진 변경')), findsOneWidget);
-      expect(inRow('photo-remove', find.text('하늘')), findsOneWidget);
-      expect(inRow('photo-remove', find.text('사진 삭제')), findsOneWidget);
-      expect(inRow('photo-remove', findSentence('프로필 사진 삭제')), findsOneWidget);
+      expect(find.byKey(const Key('activity-summary')), findsNWidgets(3));
+      for (final index in [0, 1, 2, 3]) {
+        expect(find.byKey(ValueKey('activity-item-$index')), findsNothing);
+      }
+      for (final index in [4, 5, 6]) {
+        expect(find.byKey(ValueKey('activity-item-$index')), findsOneWidget);
+      }
+    });
+
+    testWidgets('최근 50건이 모두 숨길 기록이어도 더 보기로 그 앞의 기록을 볼 수 있다', (tester) async {
+      final activity = FakeActivityRepository([
+        history(1).single,
+        ...hiddenHistory(activityPageSize),
+      ]);
+      await pumpActivityApp(tester, activity: activity);
+      await openActivity(tester);
+
+      expect(find.byKey(const Key('activity-summary')), findsNothing);
+      expect(inActivity(findSentence(emptyMessage)), findsNothing);
+      await tapShown(tester, find.byKey(const Key('activity-more')));
+
+      expect(find.byKey(const ValueKey('activity-old-000')), findsOneWidget);
+      expect(find.byKey(const Key('activity-more')), findsNothing);
+    });
+
+    testWidgets('숨길 기록뿐이고 더 볼 것이 없으면 기록이 없다고 안내한다', (tester) async {
+      final activity = FakeActivityRepository(hiddenHistory(3));
+      await pumpActivityApp(tester, activity: activity);
+      await openActivity(tester);
+
+      expect(inActivity(findSentence(emptyMessage)), findsOneWidget);
+      expect(find.byKey(const Key('activity-more')), findsNothing);
     });
 
     testWidgets('서버에 닿기 전 기록은 오늘 맨 위에 올리는 중으로 보인다', (tester) async {
@@ -315,10 +363,7 @@ void main() {
     testWidgets('기록이 없으면 안내한다', (tester) async {
       await pumpActivityApp(tester, activity: FakeActivityRepository());
       await openActivity(tester);
-      expect(
-        inActivity(findSentence('아직 변경 기록이 없어요.\n항목이나 설정을 바꾸면 여기에 남아요.')),
-        findsOneWidget,
-      );
+      expect(inActivity(findSentence(emptyMessage)), findsOneWidget);
     });
 
     testWidgets('기록을 불러오지 못하면 다시 열어 달라고 한다', (tester) async {
@@ -340,8 +385,8 @@ void main() {
         Activity(
           id: 'owner',
           actorUid: 'partner-uid',
-          action: ActivityAction.ledgerRename,
-          summary: "가계부 이름 '우리 가계부' → '하늘바다 가계부'",
+          action: ActivityAction.categoryCreate,
+          summary: "분류 '여행'",
           at: DateTime(2026, 10, 15, 8),
         ),
       ]);
@@ -350,7 +395,7 @@ void main() {
 
       // 보기 전용 가계부에서는 상대(관리자)가 owner 이름표다.
       expect(inRow('owner', find.text('하늘')), findsOneWidget);
-      expect(inRow('owner', find.text('이름 변경')), findsOneWidget);
+      expect(inRow('owner', find.text('추가')), findsOneWidget);
     });
 
     testWidgets('화면 읽기 도구는 기록 한 줄을 누가·무엇을·언제와 함께 읽는다', (tester) async {
@@ -382,48 +427,6 @@ void main() {
   });
 
   group('기록 표시', () {
-    test('날짜는 오늘·어제, 그 밖에는 월·일·요일, 해가 다르면 연도까지 적는다', () {
-      expect(
-        activityDayLabel(DateTime(2026, 10, 15, 23), today: testNow),
-        '오늘',
-      );
-      expect(activityDayLabel(DateTime(2026, 10, 14), today: testNow), '어제');
-      expect(
-        activityDayLabel(DateTime(2026, 10, 12), today: testNow),
-        '10월 12일 (월)',
-      );
-      expect(
-        activityDayLabel(DateTime(2025, 12, 31), today: testNow),
-        '2025년 12월 31일 (수)',
-      );
-      // 달이 바뀌는 날의 어제.
-      expect(
-        activityDayLabel(DateTime(2026, 9, 30), today: DateTime(2026, 10, 1)),
-        '어제',
-      );
-    });
-
-    test('시각은 오전·오후 12시간제로 적는다', () {
-      expect(activityTimeLabel(DateTime(2026, 10, 15, 0, 5)), '오전 12:05');
-      expect(activityTimeLabel(DateTime(2026, 10, 15, 9, 30)), '오전 9:30');
-      expect(activityTimeLabel(DateTime(2026, 10, 15, 12)), '오후 12:00');
-      expect(activityTimeLabel(DateTime(2026, 10, 15, 21, 30)), '오후 9:30');
-    });
-
-    test('프로필 사진 기록은 사진 변경·사진 삭제로 표시하고, 요약에는 이름이나 파일 경로를 적지 않는다', () {
-      expect(activityActionLabel(ActivityAction.memberPhotoSet), '사진 변경');
-      expect(activityActionLabel(ActivityAction.memberPhotoRemove), '사진 삭제');
-      expect(memberPhotoSetActivity.summary, '프로필 사진 변경');
-      expect(memberPhotoRemoveActivity.summary, '프로필 사진 삭제');
-      // Firestore action 값은 규칙의 '영문.영문' 형식이다.
-      expect(ActivityAction.memberPhotoSet.code, 'member.photoSet');
-      expect(ActivityAction.memberPhotoRemove.code, 'member.photoRemove');
-      expect(
-        ActivityAction.fromCode('member.photoSet'),
-        ActivityAction.memberPhotoSet,
-      );
-    });
-
     test('결제수단을 지운 기록은 삭제로 표시하고, 요약에는 종류와 이름을 적는다', () {
       expect(activityActionLabel(ActivityAction.paymentMethodDelete), '삭제');
       expect(

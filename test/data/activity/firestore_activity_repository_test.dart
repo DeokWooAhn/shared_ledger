@@ -338,7 +338,7 @@ void main() {
       );
     });
 
-    test('이름을 바꾸면 앞뒤 이름을 적고, 처음 생긴 이름표는 새 이름만 적는다', () {
+    test('가계부 이름을 바꾸면 앞뒤 이름을 적는다', () {
       expect(
         ledgerRenameActivity(from: '우리 가계부', to: '하늘바다 가계부'),
         const ActivityDraft(
@@ -346,11 +346,6 @@ void main() {
           "가계부 이름 '우리 가계부' → '하늘바다 가계부'",
         ),
       );
-      expect(
-        memberRenameActivity(from: '상대', to: '바다').summary,
-        "이름표 '상대' → '바다'",
-      );
-      expect(memberRenameActivity(to: '바다').summary, "이름표 '바다'");
     });
 
     test('가계부에서 나가면 나간 것과 관리자를 넘긴 것을 적고, 혼자 쓰던 가계부를 닫으면 남기지 않는다', () {
@@ -407,30 +402,6 @@ void main() {
         ).summary,
         "결제수단 '공동 통장' → '생활비 통장'",
       );
-    });
-  });
-
-  group('변경 기록을 남길 수 있는 사람', () {
-    const editorLedger = Ledger(
-      id: 'l1',
-      name: '우리 가계부',
-      ownerUid: 'owner',
-      roles: {'partner': MemberRole.editor},
-    );
-    const viewerLedger = Ledger(
-      id: 'l2',
-      name: '우리 가계부',
-      ownerUid: 'owner',
-      roles: {'partner': MemberRole.viewer},
-    );
-
-    test('관리자와 편집자는 남기고, 보기 전용과 구성원이 아닌 사람은 남기지 않는다', () {
-      expect(canLogActivityIn(editorLedger, 'owner'), isTrue);
-      expect(canLogActivityIn(editorLedger, 'partner'), isTrue);
-      // 규칙의 변경 기록 create는 canWriteIn이라 보기 전용은 쓸 수 없다. 이름표 쓰기와 같은 트랜잭션이라
-      // 남기려 하면 보기 전용의 이름·사진 저장까지 통째로 막힌다(2026-12-09).
-      expect(canLogActivityIn(viewerLedger, 'partner'), isFalse);
-      expect(canLogActivityIn(viewerLedger, 'stranger'), isFalse);
     });
   });
 }

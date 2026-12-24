@@ -22,14 +22,16 @@ class FirebasePushRepository implements PushRepository {
       _firestore.collection('users').doc(uid);
 
   @override
+  Future<PushPermission> permission() async {
+    final settings = await _messaging.getNotificationSettings();
+    return pushPermissionOf(settings.authorizationStatus);
+  }
+
+  @override
   Future<bool> requestPermission() async {
     final settings = await _messaging.requestPermission();
-    return switch (settings.authorizationStatus) {
-      AuthorizationStatus.authorized || AuthorizationStatus.provisional => true,
-      AuthorizationStatus.denied ||
-      AuthorizationStatus.deniedPermanently ||
-      AuthorizationStatus.notDetermined => false,
-    };
+    return pushPermissionOf(settings.authorizationStatus) ==
+        PushPermission.granted;
   }
 
   @override
@@ -75,6 +77,15 @@ class FirebasePushRepository implements PushRepository {
     });
   }
 }
+
+/// FCM이 알려 준 권한 상태를 앱의 [PushPermission]으로 바꾼다. iOS의 임시 허락(provisional)도 알림이 오니 허락이다.
+PushPermission pushPermissionOf(AuthorizationStatus status) => switch (status) {
+  AuthorizationStatus.authorized ||
+  AuthorizationStatus.provisional => PushPermission.granted,
+  AuthorizationStatus.denied ||
+  AuthorizationStatus.deniedPermanently => PushPermission.denied,
+  AuthorizationStatus.notDetermined => PushPermission.notAsked,
+};
 
 /// 토큰 목록 문서(`users/{uid}`)의 토큰. 문서나 목록이 없으면 빈 목록이고, 문자열이 아닌 값은 건너뛴다.
 List<String> pushTokensFromFirestore(Map<String, dynamic>? data) =>

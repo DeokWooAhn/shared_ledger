@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_ledger/domain/activity/activity_summary.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/category.dart';
 import 'package:shared_ledger/domain/model/expense_template.dart';
@@ -574,7 +573,7 @@ void main() {
       expect(photos.saved.single.uid, 'me');
       expect(photoIn('member-owner'), findsOneWidget);
       expect(photoIn('member-partner'), findsNothing);
-      expect(activity.logged, [memberPhotoSetActivity]);
+      expect(activity.logged, isEmpty);
     });
 
     testWidgets('고르기를 취소하면 시트에 남고 아무것도 올리거나 알리지 않는다', (tester) async {
@@ -707,7 +706,7 @@ void main() {
       expect(find.byType(ProfileSheet), findsOneWidget);
       expect(photoIn('member-owner'), findsNothing);
       expect(inSettings(find.text('하')), findsWidgets);
-      expect(activity.logged, [memberPhotoRemoveActivity]);
+      expect(activity.logged, isEmpty);
     });
 
     testWidgets('상대가 사진을 바꾸면 다시 열지 않아도 상대 아바타가 바뀐다', (tester) async {

@@ -2,6 +2,7 @@ import '../../model/deletion_feedback.dart';
 import '../../repository/auth_repository.dart';
 import '../../repository/deletion_feedback_repository.dart';
 import '../../repository/ledger_repository.dart';
+import '../../repository/notifications_repository.dart';
 import '../../repository/push_repository.dart';
 import '../../repository/settings_repository.dart';
 
@@ -43,14 +44,15 @@ final class FeedbackRejected extends DeleteAccountResult {
 /// 2. 내 가계부([ledgerIds]) 모두에서 나간다(`LeaveLedgerUseCase`와 같다). 함께 쓰는 가계부는 상대가 이어 쓰고
 ///    (관리자였으면 상대가 관리자가 된다), 혼자 쓰던 가계부는 모든 내역과 함께 지워진다. 그사이 이미 나간 가계부는 건너뛴다.
 /// 3. 내 알림 토큰 목록을 지우고 이 기기 토큰을 없앤다. 기기 토큰은 못 없애도 넘어간다(로그아웃과 같다).
-/// 4. 탈퇴 사유를 익명으로 남긴다. 앞 단계가 실패해 다시 시도할 때 두 번 쌓이지 않게 계정을 지우기 바로 전에 남기고,
-///    남기지 못해도(`DeletionFeedbackWriteException`) 탈퇴는 이어 간다(사유는 부가 정보다).
-/// 5. 지우기 바로 전에 내 가계부 목록을 한 번 더 읽어, 그사이 같은 계정으로 다른 기기에서 만들거나 들어간 가계부에서도 나간다.
+/// 4. 내 가계부 목록을 한 번 더 읽어, 그사이 같은 계정으로 다른 기기에서 만들거나 들어간 가계부에서도 나간다.
 ///    시작할 때 받은 [ledgerIds]만 보고 지우면 그 가계부에는 지워진 계정이 유일한 관리자로 남아 아무도 쓸 수 없다.
+///    모두 나간 다음 알림 내역을 지운다. 나간 가계부의 알림은 더 생기지 않으니, 나가기 전에 생긴 것까지 한 번에 지워진다.
+/// 5. 탈퇴 사유를 익명으로 남긴다. 앞 단계가 실패해 다시 시도할 때 두 번 쌓이지 않게 계정을 지우기 바로 전에 남기고,
+///    남기지 못해도(`DeletionFeedbackWriteException`) 탈퇴는 이어 간다(사유는 부가 정보다).
 /// 6. 계정을 지운다. 성공하면 로그아웃 상태가 되어 화면 이동 규칙(router.dart)이 로그인 화면으로 옮긴다.
 ///
 /// 다른 계정으로 다시 로그인하면 `AccountDeletionException`, 가계부에서 나가지 못하면 `SettingsWriteException`을 던진다.
-/// 토큰 목록을 지우지 못하면 저장소의 실패를 그대로 던진다.
+/// 토큰 목록이나 알림 내역을 지우지 못하면 저장소의 실패를 그대로 던진다.
 /// 어느 단계에서 실패해도 계정은 남아 있어 다시 시도할 수 있다.
 class DeleteAccountUseCase {
   const DeleteAccountUseCase(
@@ -58,12 +60,14 @@ class DeleteAccountUseCase {
     this._ledgers,
     this._push,
     this._feedback,
+    this._notifications,
   );
 
   final AuthRepository _auth;
   final LedgerRepository _ledgers;
   final PushRepository _push;
   final DeletionFeedbackRepository _feedback;
+  final NotificationsRepository _notifications;
 
   Future<DeleteAccountResult> call({
     required String uid,
@@ -77,12 +81,13 @@ class DeleteAccountUseCase {
     final normalized = deletionFeedbackOf(feedback.reason, detail);
     if (!await _auth.reauthenticate()) return const ReauthCancelled();
     await _leaveAll(uid, ledgerIds);
-    // 계정을 지우면 내 문서를 지울 권한도 없어지니 그 전에 지운다.
+    // 계정을 지우면 내 문서를 지울 권한도 없어지니 그 전에 지운다. 토큰 문서를 지워도 하위 컬렉션인 알림 내역은 남아 따로 지운다.
     await _push.deleteTokens(uid);
     await _push.forgetDevice();
-    await _saveFeedback(normalized);
     final left = await _ledgers.watchMyLedgers(uid).first;
     await _leaveAll(uid, [for (final ledger in left) ledger.id]);
+    await _notifications.deleteAll(uid);
+    await _saveFeedback(normalized);
     await _auth.deleteAccount();
     return const AccountDeleted();
   }

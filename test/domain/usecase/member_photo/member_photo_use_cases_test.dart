@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_ledger/domain/activity/activity_summary.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/member.dart';
 import 'package:shared_ledger/domain/repository/member_photo_repository.dart';
@@ -28,18 +27,14 @@ void main() {
   ({
     FakeSettingsRepository settings,
     FakeMemberPhotoRepository photos,
-    FakeActivityRepository activity,
     MemberPhotoUseCases useCases,
   })
   setUpFakes() {
-    final activity = FakeActivityRepository();
     final settings = FakeSettingsRepository();
-    final photos = FakeMemberPhotoRepository(settings: settings)
-      ..activity = activity;
+    final photos = FakeMemberPhotoRepository(settings: settings);
     return (
       settings: settings,
       photos: photos,
-      activity: activity,
       useCases: MemberPhotoUseCases(photos),
     );
   }
@@ -61,7 +56,6 @@ void main() {
       final photo = fakes.settings.photoOf('l1', MemberSlot.partner);
       expect(photo?.uid, 'you');
       expect(fakes.photos.fileOf(MemberSlot.partner, photo!), png);
-      expect(fakes.activity.logged, [memberPhotoSetActivity]);
     });
 
     test('보기 전용도 자기 자리에는 올리고, 구성원이 아니면 올리지 않는다', () async {
@@ -151,7 +145,6 @@ void main() {
         ),
       );
       expect(fakes.settings.photoOf('l1', MemberSlot.owner), isNull);
-      expect(fakes.activity.logged, isEmpty);
     });
   });
 
@@ -168,7 +161,6 @@ void main() {
       expect(problem, isNull);
       expect(fakes.settings.photoOf('l1', MemberSlot.owner), isNull);
       expect(fakes.photos.fileOf(MemberSlot.owner, photo), isNull);
-      expect(fakes.activity.logged, [memberPhotoRemoveActivity]);
     });
 
     test('사진이 없으면 다시 지워도 아무것도 쓰지 않는다', () async {
@@ -177,7 +169,6 @@ void main() {
       await fakes.useCases.removeMemberPhoto(ledger: ledger, uid: 'me');
 
       expect(fakes.photos.removed, isEmpty);
-      expect(fakes.activity.logged, isEmpty);
     });
 
     test('보기 전용은 자기 사진을 지우고, 구성원이 아니면 지우지 못한다', () async {

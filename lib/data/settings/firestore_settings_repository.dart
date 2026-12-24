@@ -4,7 +4,6 @@ import '../../domain/model/category.dart';
 import '../../domain/model/member.dart';
 import '../../domain/model/payment_method.dart';
 import '../activity/firestore_activity_repository.dart';
-import '../ledger/firestore_ledger_repository.dart';
 import '../../domain/activity/activity_summary.dart';
 import '../../domain/repository/settings_repository.dart';
 
@@ -19,9 +18,6 @@ class FirestoreSettingsRepository implements SettingsRepository {
     String ledgerId,
     String name,
   ) => _firestore.collection('ledgers').doc(ledgerId).collection(name);
-
-  DocumentReference<Map<String, dynamic>> _ledger(String ledgerId) =>
-      _firestore.collection('ledgers').doc(ledgerId);
 
   @override
   Stream<List<Member>> watchMembers(String ledgerId) =>
@@ -91,12 +87,6 @@ class FirestoreSettingsRepository implements SettingsRepository {
   }) {
     final doc = _settings(ledgerId, 'members').doc(slot.name);
     return _writeOnline(ledgerId, uid, (transaction) async {
-      // 보기 전용도 자기 이름은 바꾸지만 변경 기록은 쓸 수 없다. 같은 트랜잭션이라 남기려 하면
-      // 이름 바꾸기까지 막혀서, 기록을 남길 수 있는지 가계부를 읽어 먼저 본다([canLogActivityIn]).
-      final ledger = ledgerFromFirestore(
-        ledgerId,
-        (await transaction.get(_ledger(ledgerId))).data() ?? const {},
-      );
       final current = (await transaction.get(doc)).data();
       if (skipIf?.call(current) ?? false) return null;
       if (current != null) {
@@ -104,9 +94,8 @@ class FirestoreSettingsRepository implements SettingsRepository {
       } else {
         transaction.set(doc, newMemberData(name, uid: uid));
       }
-      return canLogActivityIn(ledger, uid)
-          ? memberRenameActivity(from: _name(current), to: name)
-          : null;
+      // 이름표는 가계부 내용이 아니라서 변경 기록을 남기지 않는다(2026-12-24).
+      return null;
     });
   }
 
@@ -291,8 +280,8 @@ class FirestoreSettingsRepository implements SettingsRepository {
 /// 설정 쓰기를 트랜잭션으로 한다. 연결이 없거나 10초 안에 서버가 답하지 않으면
 /// [SettingsWriteException]([SettingsWriteFailure.offline])으로 실패한다. 가계부 이름 바꾸기와 가계부 나가기도 쓴다.
 ///
-/// [write]가 돌려준 변경 기록을 [uid]의 이름으로 같은 트랜잭션에 남긴다. null이면 남기지 않는다(가계부 나가기에서
-/// 보기 전용이나 혼자 쓰던 관리자가 나갈 때).
+/// [write]가 돌려준 변경 기록을 [uid]의 이름으로 같은 트랜잭션에 남긴다. null이면 남기지 않는다(이름표 이름·프로필
+/// 사진을 바꿀 때, 가계부 나가기에서 보기 전용이나 혼자 쓰던 관리자가 나갈 때).
 Future<void> runSettingsWrite(
   FirebaseFirestore firestore, {
   required String ledgerId,

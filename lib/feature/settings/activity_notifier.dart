@@ -33,7 +33,9 @@ class ActivityState {
     this.failure,
   });
 
-  /// 새것부터. 아직 서버에 닿지 않은 기록(시간 없음)이 맨 앞이다.
+  /// 읽은 기록 전부. 새것부터이고, 아직 서버에 닿지 않은 기록(시간 없음)이 맨 앞이다.
+  ///
+  /// 화면에서 숨길 기록도 들어 있다. '더 보기'가 남았는지와 이어 읽을 자리를 읽은 그대로 정해야 기록이 끊기지 않는다.
   final List<Activity> items;
   final ActivityLoad load;
 
@@ -61,6 +63,12 @@ class ActivityState {
     loadedOlder: loadedOlder ?? this.loadedOlder,
     failure: failure,
   );
+
+  /// 화면에 보일 기록. 이름·사진을 바꾼 기록([Activity.isHidden])을 뺀다.
+  List<Activity> get visibleItems => [
+    for (final item in items)
+      if (!item.isHidden) item,
+  ];
 
   /// [failure]만 바꾼 상태.
   ActivityState withFailure(ActivityFailure? failure) => ActivityState(

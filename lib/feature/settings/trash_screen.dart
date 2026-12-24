@@ -12,6 +12,7 @@ import '../../core/widget/entry_kind_label.dart';
 import '../../core/widget/keep_all.dart';
 import '../../core/widget/member_avatar.dart';
 import '../../core/widget/month_header.dart';
+import '../../core/widget/sub_page.dart';
 import '../../core/widget/tab_page.dart';
 import '../../domain/format/won.dart';
 import 'setting_list.dart';

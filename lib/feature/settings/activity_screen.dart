@@ -6,8 +6,10 @@ import '../../domain/model/activity.dart';
 import '../../domain/model/ledger.dart';
 import '../../domain/model/member.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widget/date_labels.dart';
 import '../../core/widget/keep_all.dart';
 import '../../core/widget/member_avatar.dart';
+import '../../core/widget/sub_page.dart';
 import '../../core/widget/tab_page.dart';
 import 'activity_notifier.dart';
 import 'setting_list.dart';
@@ -40,30 +42,11 @@ String activityActionLabel(ActivityAction? action) => switch (action) {
   null => '변경',
 };
 
-const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
-
-/// 기록 묶음의 날짜 제목. 예: '오늘', '어제', '10월 21일 (화)', 해가 다르면 '2025년 12월 31일 (수)'
-String activityDayLabel(DateTime day, {required DateTime today}) {
-  final date = DateTime(day.year, day.month, day.day);
-  final todayDate = DateTime(today.year, today.month, today.day);
-  if (date == todayDate) return '오늘';
-  if (date == DateTime(today.year, today.month, today.day - 1)) return '어제';
-  final weekday = _weekdays[date.weekday - 1];
-  final monthDay = '${date.month}월 ${date.day}일 ($weekday)';
-  return date.year == today.year ? monthDay : '${date.year}년 $monthDay';
-}
-
-/// 기록 시각. 예: '오후 2:05', '오전 12:30'
-String activityTimeLabel(DateTime at) {
-  final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
-  final minute = at.minute.toString().padLeft(2, '0');
-  return '${at.hour < 12 ? '오전' : '오후'} $hour:$minute';
-}
-
 /// 변경 기록 화면. 설정 탭에서 들어온다(탭 막대는 그대로 보인다).
 ///
-/// 두 사람이 항목·고정 지출·설정을 바꾼 기록을 최근 것부터 날짜별로 묶어 보여준다. 줄마다 누가(이름표)·언제·무엇을.
+/// 두 사람이 항목·고정 지출·분류·결제수단을 바꾼 기록을 최근 것부터 날짜별로 묶어 보여준다. 줄마다 누가(이름표)·언제·무엇을.
 /// 최근 50건은 실시간으로 받고, 더 오래된 기록은 '더 보기'로 50건씩 읽는다. 보기 전용도 볼 수 있다.
+/// 이름·사진을 바꾼 기록은 숨긴다([ActivityState.visibleItems]). 읽은 기록이 모두 숨길 것이어도 더 읽을 것이 남았으면 '더 보기'를 보인다.
 class ActivityScreen extends ConsumerWidget {
   const ActivityScreen({super.key});
 
@@ -93,7 +76,8 @@ class ActivityScreen extends ConsumerWidget {
           ActivityLoad.failed => const SettingListMessage(
             '변경 기록을 불러오지 못했어요.\n잠시 후 다시 열어 주세요.',
           ),
-          ActivityLoad.ready when state.items.isEmpty =>
+          ActivityLoad.ready
+              when state.visibleItems.isEmpty && !state.hasMore =>
             const SettingListMessage('아직 변경 기록이 없어요.\n항목이나 설정을 바꾸면 여기에 남아요.'),
           ActivityLoad.ready => _ActivityContent(
             state: state,
@@ -118,7 +102,7 @@ class _ActivityContent extends ConsumerWidget {
     final members = ref.watch(membersProvider).value ?? const [];
     // 날짜별로 묶는다. 목록이 새것부터라 묶음도 새것부터다. 서버에 닿기 전 기록(시간 없음)은 방금 남긴 것이라 '오늘'에 둔다.
     final groups = <String, List<Activity>>{};
-    for (final item in state.items) {
+    for (final item in state.visibleItems) {
       final at = item.at?.toLocal();
       final title = activityDayLabel(at ?? today, today: today);
       (groups[title] ??= []).add(item);

@@ -1693,9 +1693,9 @@ describe('가계부 설정', () => {
     await assertSucceeds(create(VIEWER, VIEWER_LEDGER, 'partner'));
   });
 
-  // 앱은 이름표와 변경 기록을 한 트랜잭션에 쓴다(runSettingsWrite). 변경 기록 만들기는 canWriteIn이라
-  // 보기 전용이면 그쪽이 막혀 이름 바꾸기까지 통째로 실패한다. 그래서 앱은 보기 전용일 때 기록을 남기지 않는다
-  // (domain의 canLogActivityIn, 2026-12-09). 이 테스트는 기록을 같이 쓰면 왜 막히는지를 붙잡아 둔다.
+  // 변경 기록 만들기는 canWriteIn이라, 보기 전용이 이름표와 변경 기록을 한 번에 쓰면 이름 바꾸기까지 통째로 실패한다.
+  // 앱은 이제 누구든 이름표를 바꿀 때 기록을 남기지 않지만(2026-12-24), 옛 버전은 관리자·편집자일 때 남긴다.
+  // 이 테스트는 기록을 같이 쓰면 왜 막히는지를 붙잡아 둔다.
   test('보기 전용이 자기 이름을 바꾸며 변경 기록까지 남기면 통째로 막힌다 (기록 없이 쓰면 된다)', async () => {
     // 일괄 쓰기의 문서는 모두 같은 Firestore 인스턴스에서 와야 한다. db를 한 번만 만든다.
     const db = firestoreAs(VIEWER);
@@ -2118,6 +2118,70 @@ describe('알림 토큰 (users)', () => {
     await assertFails(setDoc(userRef(db), { updatedAt: serverTimestamp() }));
     await assertSucceeds(setDoc(userRef(db), tokens(['t1', 't2', 't3', 't4', 't5'])));
     await assertFails(setDoc(userRef(db), tokens(['t1', 't2', 't3', 't4', 't5', 't6'])));
+  });
+});
+
+describe('알림 내역 (users/{uid}/notifications)', () => {
+  function noticesRef(db, uid = OWNER) {
+    return collection(db, 'users', uid, 'notifications');
+  }
+
+  function noticeRef(db, { uid = OWNER, id = 'event-1' } = {}) {
+    return doc(noticesRef(db, uid), id);
+  }
+
+  function notice(overrides = {}) {
+    return {
+      type: 'memberJoined',
+      ledgerId: LEDGER,
+      at: Timestamp.now(),
+      expireAt: Timestamp.fromMillis(Date.now() + 90 * DAY),
+      ...overrides,
+    };
+  }
+
+  const recent = (uid, count) =>
+    getDocs(query(noticesRef(firestoreAs(uid)), orderBy('at', 'desc'), limit(count)));
+
+  test('본인은 자기 알림 내역을 읽고 지운다', async () => {
+    await seed((db) => setDoc(noticeRef(db), notice()));
+    const db = firestoreAs(OWNER);
+
+    await assertSucceeds(getDoc(noticeRef(db)));
+    await assertSucceeds(recent(OWNER, 50));
+    await assertSucceeds(deleteDoc(noticeRef(db)));
+  });
+
+  test('목록은 한 번에 50건까지만 읽는다', async () => {
+    await seed((db) => setDoc(noticeRef(db), notice()));
+
+    await assertSucceeds(recent(OWNER, 50));
+    await assertFails(recent(OWNER, 51));
+    await assertFails(getDocs(noticesRef(firestoreAs(OWNER))));
+  });
+
+  test('남의 알림 내역은 같은 가계부 구성원이라도, 로그인하지 않아도 읽거나 지울 수 없다', async () => {
+    await seed((db) => setDoc(noticeRef(db), notice()));
+
+    for (const uid of [EDITOR, OUTSIDER, null]) {
+      const db = firestoreAs(uid);
+      await assertFails(getDoc(noticeRef(db)));
+      await assertFails(getDocs(query(noticesRef(db), orderBy('at', 'desc'), limit(50))));
+      await assertFails(deleteDoc(noticeRef(db)));
+    }
+  });
+
+  // 서버 함수(notifyMemberJoined, notifyMemberLeft)가 관리자 권한으로 쓴다. 앱이 알림을 지어낼 수 없다.
+  test('앱에서는 본인도 상대도 알림을 만들거나 고칠 수 없다', async () => {
+    for (const uid of [OWNER, EDITOR, null]) {
+      await assertFails(setDoc(noticeRef(firestoreAs(uid), { id: 'made' }), notice()));
+    }
+    await seed((db) => setDoc(noticeRef(db), notice()));
+    for (const uid of [OWNER, EDITOR, null]) {
+      const db = firestoreAs(uid);
+      await assertFails(updateDoc(noticeRef(db), { type: 'memberLeft' }));
+      await assertFails(setDoc(noticeRef(db), notice({ type: 'memberLeft' })));
+    }
   });
 });
 

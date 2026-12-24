@@ -16,8 +16,14 @@ import {
   sameDays,
   yearInKorea,
 } from './holidays.js';
-import { becameEmpty, hasNoMembers, joinOf } from './ledgers.js';
-import { joinNotification, staleTokens, tokensOf } from './push.js';
+import { becameEmpty, hasNoMembers, isMember, joinOf, leaveNoticesOf } from './ledgers.js';
+import {
+  type NotificationType,
+  notificationData,
+  pushNotificationOf,
+  staleTokens,
+  tokensOf,
+} from './push.js';
 
 // Firestore와 같은 서울 지역에서 돌린다. 하루 한 번 도는 함수와 드물게 일하는 트리거뿐이라 인스턴스는 하나면 된다.
 setGlobalOptions({ region: 'asia-northeast3', maxInstances: 1 });
@@ -111,36 +117,98 @@ export const deleteClosedLedger = onDocumentUpdated(
 );
 
 /**
- * 초대 코드로 상대가 들어오면, 먼저 있던 구성원(초대 코드를 만든 관리자)의 기기에 알림을 보낸다(2026-12-09).
+ * 초대 코드로 상대가 들어오면, 먼저 있던 구성원(초대 코드를 만든 관리자)에게 알린다(2026-12-09). 보내는 방법은 [notify].
  *
- * - 토큰은 `users/{uid}.fcmTokens`에 있다. 관리자가 초대 코드를 만들며 알림을 허락하면 앱이 넣는다.
- *   토큰이 없으면(허락하지 않았거나 이 기능 전에 만든 코드) 보내지 않는다.
- * - FCM이 등록되지 않은 토큰이라고 하면(앱을 지웠거나 로그아웃한 기기) 그 토큰을 지운다.
- * - 다시 시도하지 않는다. 다시 보내면 같은 알림이 두 번 갈 수 있고, 한 번 못 받아도 앱을 열면 상대가 보인다.
  * - 가계부 문서를 고칠 때마다 깨지만, 구성원이 한 명 늘지 않았으면 바로 끝난다.
- * - uid·토큰·가계부 id는 로그에 남기지 않는다.
+ * - 다시 시도하지 않는다. 한 번 못 받아도 앱을 열면 상대가 보인다.
  */
 export const notifyMemberJoined = onDocumentUpdated(
   { document: 'ledgers/{ledgerId}' },
   async (event) => {
     const join = joinOf(event.data?.before.data(), event.data?.after.data());
     if (join === null) return;
-    const db = getFirestore();
     for (const uid of join.recipientUids) {
-      const user = db.doc(`users/${uid}`);
-      const tokens = tokensOf((await user.get()).data());
-      if (tokens.length === 0) continue;
-      const response = await getMessaging().sendEachForMulticast({
-        tokens,
-        notification: joinNotification,
-        // iOS는 소리를 따로 적어야 울린다. Android는 기본 채널이 소리를 낸다.
-        apns: { payload: { aps: { sound: 'default' } } },
-      });
-      const stale = staleTokens(tokens, response.responses);
-      if (stale.length > 0) {
-        await user.update({ fcmTokens: FieldValue.arrayRemove(...stale) });
-      }
-      logger.info('참여 알림을 보냄', { sent: response.successCount, stale: stale.length });
+      await notify({ uid, type: 'memberJoined', ledgerId: event.params.ledgerId, eventId: event.id });
     }
   },
 );
+
+/**
+ * 상대가 나가면 남은 사람에게 알린다(2026-12-24). 관리자가 나가며 넘겨받았으면 관리자가 됐다고 알린다.
+ *
+ * - 가계부 문서를 고칠 때마다 깨지만, 구성원이 한 명 줄지 않았거나 아무도 남지 않았으면 바로 끝난다.
+ * - 다시 시도하지 않는다([notifyMemberJoined]와 같다).
+ */
+export const notifyMemberLeft = onDocumentUpdated(
+  { document: 'ledgers/{ledgerId}' },
+  async (event) => {
+    const notices = leaveNoticesOf(event.data?.before.data(), event.data?.after.data());
+    for (const { uid, type } of notices) {
+      await notify({ uid, type, ledgerId: event.params.ledgerId, eventId: event.id });
+    }
+  },
+);
+
+/**
+ * [uid]의 알림 내역(`users/{uid}/notifications`)에 [type] 알림을 남기고, 그 사람의 기기에 푸시를 보낸다.
+ *
+ * - 내역을 먼저 남긴다. 토큰이 없어도(알림을 켜지 않은 사람) 앱의 알림 화면에서 볼 수 있다.
+ * - 받는 사람이 **지금** 그 가계부의 구성원일 때만 남기고 보낸다. 함수는 가계부가 바뀐 뒤 늦게 깰 수 있어, 그사이 나가거나 탈퇴했을 수 있다.
+ *   탈퇴는 가계부에서 나간 다음 알림 내역을 지운다. 구성원인지를 같은 트랜잭션에서 읽으므로, 나가기 전에 만든 것은 그때 지워지고
+ *   나간 뒤에는 만들어지지 않아 지워진 계정의 알림 내역이 남지 않는다.
+ * - 문서 id가 [eventId]라서 같은 이벤트가 두 번 와도 한 번만 남는다. 이미 있으면 푸시도 다시 보내지 않는다.
+ * - 트랜잭션 함수는 다시 실행될 수 있어 그 안에서 보내지 않고, 끝난 뒤 한 번만 보낸다.
+ * - 토큰은 `users/{uid}.fcmTokens`에 있다. FCM이 등록되지 않은 토큰이라고 하면(앱을 지웠거나 로그아웃한 기기) 지운다.
+ * - uid·토큰·가계부 id는 로그에 남기지 않는다.
+ */
+async function notify({
+  uid,
+  type,
+  ledgerId,
+  eventId,
+}: {
+  uid: string;
+  type: NotificationType;
+  ledgerId: string;
+  eventId: string;
+}): Promise<void> {
+  const db = getFirestore();
+  const ledger = db.doc(`ledgers/${ledgerId}`);
+  const user = db.doc(`users/${uid}`);
+  const notification = user.collection('notifications').doc(eventId);
+  const data = notificationData({ type, ledgerId, at: new Date() });
+  const outcome = await db.runTransaction(async (transaction) => {
+    const [ledgerNow, existing] = await Promise.all([
+      transaction.get(ledger),
+      transaction.get(notification),
+    ]);
+    if (!isMember(ledgerNow.data(), uid)) return 'notMember';
+    if (existing.exists) return 'alreadySaved';
+    transaction.create(notification, data);
+    return 'saved';
+  });
+  if (outcome === 'notMember') {
+    logger.info('받는 사람이 이제 구성원이 아니라 건너뜀', { type });
+    return;
+  }
+  if (outcome === 'alreadySaved') {
+    logger.info('이미 남긴 알림이라 건너뜀', { type });
+    return;
+  }
+  const tokens = tokensOf((await user.get()).data());
+  if (tokens.length === 0) {
+    logger.info('알림을 남김', { type, sent: 0, stale: 0 });
+    return;
+  }
+  const response = await getMessaging().sendEachForMulticast({
+    tokens,
+    notification: pushNotificationOf(type),
+    // iOS는 소리를 따로 적어야 울린다. Android는 기본 채널이 소리를 낸다.
+    apns: { payload: { aps: { sound: 'default' } } },
+  });
+  const stale = staleTokens(tokens, response.responses);
+  if (stale.length > 0) {
+    await user.update({ fcmTokens: FieldValue.arrayRemove(...stale) });
+  }
+  logger.info('알림을 남기고 보냄', { type, sent: response.successCount, stale: stale.length });
+}

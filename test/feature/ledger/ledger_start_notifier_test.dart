@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/core/providers/providers.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
@@ -21,6 +22,21 @@ const partnerLedger = Ledger(
 );
 
 const november = YearMonth(2026, 11);
+
+/// 참여는 됐지만 응답이 [answer]까지 오지 않는 가짜.
+class _SlowJoinLedgerRepository extends FakeLedgerRepository {
+  final answer = Completer<void>();
+
+  @override
+  Future<String> joinWithInvite({
+    required String code,
+    required String uid,
+  }) async {
+    final ledgerId = await super.joinWithInvite(code: code, uid: uid);
+    await answer.future;
+    return ledgerId;
+  }
+}
 
 void main() {
   group('가계부 만들기', () {
@@ -269,6 +285,93 @@ void main() {
       await notifier.join('ABCDEFGH23');
       expect(ledgers.joins, hasLength(2));
       expect(container.read(ledgerStartNotifierProvider).codeProblem, isNull);
+    });
+
+    group('들어온 뒤 알림', () {
+      /// [push] 기기로 참여를 마친 컨테이너.
+      Future<(ProviderContainer, FakeLedgerRepository)> join(
+        FakePushRepository push, {
+        JoinFailure? failure,
+      }) async {
+        final ledgers = FakeLedgerRepository()
+          ..joinable['ABCDEFGH23'] = (
+            ledger: partnerLedger,
+            role: MemberRole.editor,
+          )
+          ..nextJoinFailure = failure;
+        final container = createContainer(
+          auth: FakeAuthRepository(signedIn: me),
+          ledgers: ledgers,
+          push: push,
+        );
+        await loadSignedInUser(container);
+        recordStates(container, ledgerStartNotifierProvider);
+        await container
+            .read(ledgerStartNotifierProvider.notifier)
+            .join('ABCDEFGH23');
+        return (container, ledgers);
+      }
+
+      test('들어오면 알림 권한을 묻고 이 기기를 등록한다', () async {
+        final push = FakePushRepository();
+
+        await join(push);
+
+        expect(push.asks, 1);
+        expect(push.tokensOf('me'), ['device-token-1']);
+      });
+
+      test('목록이 먼저 바뀌어 입장 화면이 사라졌어도 묻고 등록한다', () async {
+        final push = FakePushRepository();
+        final ledgers = _SlowJoinLedgerRepository()
+          ..joinable['ABCDEFGH23'] = (
+            ledger: partnerLedger,
+            role: MemberRole.editor,
+          );
+        final container = createContainer(
+          auth: FakeAuthRepository(signedIn: me),
+          ledgers: ledgers,
+          push: push,
+        );
+        await loadSignedInUser(container);
+        final screen = container.listen(ledgerStartNotifierProvider, (_, _) {});
+        final joining = container
+            .read(ledgerStartNotifierProvider.notifier)
+            .join('ABCDEFGH23');
+
+        // 참여 응답이 오기 전에 홈으로 옮겨져 입장 화면이 사라진다.
+        screen.close();
+        await pumpEventQueue();
+        ledgers.answer.complete();
+        await joining;
+
+        expect(push.asks, 1);
+        expect(push.tokensOf('me'), ['device-token-1']);
+      });
+
+      test('허락하지 않거나 등록하지 못해도 참여는 그대로이고 실패로 알리지 않는다', () async {
+        for (final push in [
+          FakePushRepository(grants: false),
+          FakePushRepository()..online = false,
+        ]) {
+          final (container, ledgers) = await join(push);
+
+          expect(ledgers.joins, hasLength(1));
+          expect(push.hasTokenDoc('me'), isFalse);
+          expect(
+            container.read(ledgerStartNotifierProvider),
+            const LedgerStartState(),
+          );
+        }
+      });
+
+      test('들어오지 못했으면 묻지 않는다', () async {
+        final push = FakePushRepository();
+
+        await join(push, failure: JoinFailure.expired);
+
+        expect(push.asks, 0);
+      });
     });
 
     test('네트워크 오류처럼 예상하지 못한 실패는 스낵바로 알린다', () async {

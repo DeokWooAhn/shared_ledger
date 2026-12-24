@@ -18,6 +18,7 @@ import 'auto_settle_notifier.dart';
 import 'installment_fill_notifier.dart';
 import 'month_fill_notifier.dart';
 import 'months_backfill_notifier.dart';
+import 'push_register_notifier.dart';
 
 /// 이 폭부터 아래 탭 막대 대신 옆 탭 막대를 쓴다. 아이패드·Mac, 가로로 눕힌 휴대폰이 해당한다.
 const wideLayoutMinWidth = 600.0;
@@ -112,6 +113,8 @@ class HomeShell extends ConsumerWidget {
     });
     // 목록이 생기기 전에 만든 가계부면 항목 있는 달을 한 번 모은다. Notifier가 스스로 듣고, 여기서는 살려 두기만 한다.
     ref.listen(monthsBackfillNotifierProvider, (_, _) {});
+    // 이미 알림을 허락한 기기는 로그인마다 한 번 조용히 등록한다. 여기서도 살려 두기만 한다.
+    ref.listen(pushRegisterNotifierProvider, (_, _) {});
     // 기다리지 않고 더한 항목을 서버가 거부하면 목록에서 조용히 빠지므로, 어느 탭에 있든 알린다.
     ref.listen(rejectedEntriesProvider, (_, rejected) {
       if (rejected case AsyncData(value: final entry)) {

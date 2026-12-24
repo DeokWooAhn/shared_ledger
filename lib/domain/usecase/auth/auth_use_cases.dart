@@ -1,6 +1,7 @@
 import '../../repository/auth_repository.dart';
 import '../../repository/deletion_feedback_repository.dart';
 import '../../repository/ledger_repository.dart';
+import '../../repository/notifications_repository.dart';
 import '../../repository/push_repository.dart';
 import 'cancel_sign_up_use_case.dart';
 import 'delete_account_use_case.dart';
@@ -18,6 +19,7 @@ class AuthUseCases {
     LedgerRepository ledgers,
     PushRepository push,
     DeletionFeedbackRepository deletionFeedback,
+    NotificationsRepository notifications,
   ) : watchAuthUser = WatchAuthUserUseCase(auth),
       signInWithGoogle = SignInWithGoogleUseCase(auth),
       signInWithApple = SignInWithAppleUseCase(auth),
@@ -28,8 +30,9 @@ class AuthUseCases {
         ledgers,
         push,
         deletionFeedback,
+        notifications,
       ),
-      cancelSignUp = CancelSignUpUseCase(auth, push);
+      cancelSignUp = CancelSignUpUseCase(auth, push, notifications);
 
   final WatchAuthUserUseCase watchAuthUser;
   final SignInWithGoogleUseCase signInWithGoogle;

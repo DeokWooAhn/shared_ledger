@@ -573,7 +573,7 @@ service cloud.firestore {
     // ---------- 알림 토큰 ----------
 
     // 사람마다 기기의 푸시 알림 토큰 목록(2026-12-09). 앱은 자기 문서만 읽고 쓴다. 같은 가계부의 상대도 읽을 수 없다.
-    // 참여 알림을 보내는 함수(notifyMemberJoined)가 관리자 권한으로 읽고, FCM이 거부한 토큰을 지운다.
+    // 알림을 보내는 함수(notifyMemberJoined, notifyMemberLeft)가 관리자 권한으로 읽고, FCM이 거부한 토큰을 지운다.
     match /users/{userId} {
       function isSelf() {
         return signedIn() && uid() == userId;
@@ -592,6 +592,14 @@ service cloud.firestore {
       allow list: if false;
       allow create, update: if isSelf() && validTokens();
       allow delete: if isSelf();
+
+      // 내가 받은 알림 내역(2026-12-24). 알림을 보내는 함수가 관리자 권한으로 쓰고, 앱은 읽고 지우기만 한다(탈퇴할 때 지운다).
+      // 앱에서 알림을 지어낼 수 없게 만들기·고치기는 본인도 막는다. 90일이 지나면 TTL 정책(expireAt)이 지운다.
+      match /notifications/{notificationId} {
+        allow get, delete: if isSelf();
+        allow list: if isSelf() && request.query.limit <= 50;
+        allow create, update: if false;
+      }
     }
 
     // ---------- 탈퇴 사유 ----------

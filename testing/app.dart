@@ -43,6 +43,7 @@ Future<void> pumpApp(
   FakeEntryPreferencesRepository? entryPreferences,
   FakeThemeModeRepository? themeMode,
   FakePushRepository? push,
+  FakeNotificationsRepository? notifications,
   FakeDeletionFeedbackRepository? deletionFeedback,
   Size size = phoneSize,
   bool settleAfterPump = true,
@@ -85,6 +86,9 @@ Future<void> pumpApp(
           holidays ?? FakeHolidaysRepository(),
         ),
         pushRepositoryProvider.overrideWithValue(push ?? FakePushRepository()),
+        notificationsRepositoryProvider.overrideWithValue(
+          notifications ?? FakeNotificationsRepository(),
+        ),
         deletionFeedbackRepositoryProvider.overrideWithValue(
           deletionFeedback ?? FakeDeletionFeedbackRepository(),
         ),

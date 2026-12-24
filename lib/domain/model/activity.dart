@@ -10,7 +10,7 @@ const activitySummaryMaxLength = 200;
 
 /// 변경 기록에 남기는 동작. [code]가 Firestore `action` 값이다(`entry.create` 형식, 규칙이 형식을 확인한다).
 ///
-/// 항목·고정 지출·설정을 바꿀 때 남긴다. 반복 설정으로 그달 고정 지출을 자동으로 만드는 것은 남기지 않는다.
+/// 항목·고정 지출·분류·결제수단을 바꿀 때 남긴다. 이름표 이름과 프로필 사진은 남기지 않는다. 반복 설정으로 그달 고정 지출을 자동으로 만드는 것은 남기지 않는다.
 enum ActivityAction {
   entryCreate('entry.create'),
   entryUpdate('entry.update'),
@@ -42,6 +42,35 @@ enum ActivityAction {
   const ActivityAction(this.code);
 
   final String code;
+
+  /// 변경 기록 화면과 홈의 '최근 변경'에서 숨길 동작인지. 가계부 내용이 아니라 이름·사진을 바꾼 것이다(2026-12-24).
+  ///
+  /// 이제 이름표·사진은 기록을 남기지 않지만, 예전 기록은 지울 수 없고 옛 버전 앱이 계속 남길 수 있어 읽을 때 거른다.
+  bool get isHidden => switch (this) {
+    ledgerRename || memberRename || memberPhotoSet || memberPhotoRemove => true,
+    entryCreate ||
+    entryUpdate ||
+    entryTrash ||
+    entryRestore ||
+    entryPurge ||
+    templateCreate ||
+    templateUpdate ||
+    templateDelete ||
+    templateRestore ||
+    installmentCreate ||
+    installmentDelete ||
+    installmentRestore ||
+    ledgerLeave ||
+    categoryCreate ||
+    categoryUpdate ||
+    categoryHide ||
+    categoryShow ||
+    paymentMethodCreate ||
+    paymentMethodRename ||
+    paymentMethodHide ||
+    paymentMethodShow ||
+    paymentMethodDelete => false,
+  };
 
   /// Firestore `action` 값의 동작. 모르는 값(새 버전 앱이 남긴 것)이면 null.
   static ActivityAction? fromCode(Object? code) =>
@@ -89,6 +118,9 @@ class Activity {
 
   /// 바꾼 때. 오프라인에서 남겨 아직 서버에 닿지 않았으면 null.
   final DateTime? at;
+
+  /// 화면에서 숨길 기록인지([ActivityAction.isHidden]). 모르는 동작은 숨기지 않는다.
+  bool get isHidden => action?.isHidden ?? false;
 
   @override
   bool operator ==(Object other) =>

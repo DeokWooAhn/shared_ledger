@@ -26,6 +26,7 @@ class SummaryScreen extends ConsumerWidget {
   const SummaryScreen({
     required this.openMonths,
     required this.openInvite,
+    required this.openNotifications,
     required this.openActivity,
     required this.activityLabel,
     required this.buildRow,
@@ -35,6 +36,7 @@ class SummaryScreen extends ConsumerWidget {
   final void Function(BuildContext context) openMonths;
   final void Function(BuildContext context, String ledgerId, String uid)
   openInvite;
+  final void Function(BuildContext context) openNotifications;
   final void Function(BuildContext context) openActivity;
   final String Function(ActivityAction?) activityLabel;
   final SummaryRowBuilder buildRow;
@@ -94,9 +96,9 @@ class SummaryScreen extends ConsumerWidget {
             icon: const Icon(Icons.person_add_alt_outlined),
           ),
         IconButton(
-          key: const Key('home-activity'),
-          tooltip: '변경 기록',
-          onPressed: () => openActivity(context),
+          key: const Key('home-notifications'),
+          tooltip: '알림',
+          onPressed: () => openNotifications(context),
           icon: const Icon(Icons.notifications_none_rounded),
         ),
       ],
@@ -161,6 +163,7 @@ class _RecentActivity extends ConsumerWidget {
         .watch(recentActivityProvider)
         .asData
         ?.value
+        .where((item) => !item.isHidden)
         .firstOrNull;
     if (activity == null) return const SizedBox.shrink();
     final slot = ref.watch(currentLedgerProvider)?.slotOf(activity.actorUid);

@@ -122,8 +122,13 @@ void main() {
     Future<(ProviderContainer, List<NicknameState>)> prepare(
       FakeAuthRepository auth, {
       FakeLedgerRepository? ledgers,
+      FakeNotificationsRepository? notifications,
     }) async {
-      final container = createContainer(auth: auth, ledgers: ledgers);
+      final container = createContainer(
+        auth: auth,
+        ledgers: ledgers,
+        notifications: notifications,
+      );
       await loadSignedInUser(container);
       container.listen(myLedgersProvider, (_, _) {});
       await container.read(myLedgersProvider.future);
@@ -191,6 +196,23 @@ void main() {
 
       notifier.failureShown();
       expect(container.read(nicknameNotifierProvider), const NicknameState());
+    });
+
+    test('알림 내역을 지우지 못하면 계정을 지우지 않고 실패를 켠다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final (container, _) = await prepare(
+        auth,
+        notifications: FakeNotificationsRepository()..online = false,
+      );
+
+      await container.read(nicknameNotifierProvider.notifier).cancelSignUp();
+
+      expect(
+        container.read(nicknameNotifierProvider),
+        const NicknameState(failure: NicknameFailure.cancel),
+      );
+      expect(auth.recentDeleteCalls, 0);
+      expect(container.read(authUserProvider).value, me);
     });
 
     test('다른 계정으로 다시 로그인하면 처음 계정으로 다시 하라는 실패를 켠다', () async {
