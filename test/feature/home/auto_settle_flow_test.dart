@@ -85,6 +85,9 @@ Future<void> pumpHomeWithClock(
         activityRepositoryProvider.overrideWithValue(fakes.activity),
         holidaysRepositoryProvider.overrideWithValue(FakeHolidaysRepository()),
         pushRepositoryProvider.overrideWithValue(FakePushRepository()),
+        notificationsRepositoryProvider.overrideWithValue(
+          FakeNotificationsRepository(),
+        ),
         deletionFeedbackRepositoryProvider.overrideWithValue(
           FakeDeletionFeedbackRepository(),
         ),

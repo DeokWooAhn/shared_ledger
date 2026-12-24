@@ -1,13 +1,25 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { joinNotification, staleTokens, tokensOf } from './push.js';
+import { notificationData, pushNotificationOf, staleTokens, tokensOf } from './push.js';
 
-describe('joinNotification', () => {
-  test('잠금 화면에 보이는 문구에 사용자 입력값 자리가 없다', () => {
-    assert.deepEqual(joinNotification, {
-      title: '심플 공유 가계부',
-      body: '상대가 가계부에 들어왔어요.',
+describe('pushNotificationOf', () => {
+  test('종류마다 정해진 문구를 보낸다. 잠금 화면에 보이므로 사용자 입력값 자리가 없다', () => {
+    const title = '심플 공유 가계부';
+    assert.deepEqual(pushNotificationOf('memberJoined'), { title, body: '상대가 가계부에 들어왔어요.' });
+    assert.deepEqual(pushNotificationOf('memberLeft'), { title, body: '상대가 가계부에서 나갔어요.' });
+    assert.deepEqual(pushNotificationOf('becameOwner'), { title, body: '상대가 나가서 관리자가 됐어요.' });
+  });
+});
+
+describe('notificationData', () => {
+  test('종류·가계부·보낸 때와 90일 뒤 지울 때만 적는다', () => {
+    const at = new Date('2026-10-15T00:00:00Z');
+    assert.deepEqual(notificationData({ type: 'memberLeft', ledgerId: 'ledger-1', at }), {
+      type: 'memberLeft',
+      ledgerId: 'ledger-1',
+      at,
+      expireAt: new Date('2027-01-13T00:00:00Z'),
     });
   });
 });

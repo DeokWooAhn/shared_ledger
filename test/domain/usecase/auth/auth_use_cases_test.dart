@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_ledger/domain/model/app_notification.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/deletion_feedback.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
@@ -15,6 +16,14 @@ import '../../../../testing/fakes.dart';
 const me = AuthUser(uid: 'me');
 const rarelyUsed = DeletionFeedback(reason: DeletionReason.rarelyUsed);
 
+AppNotification notice(String id, {String ledgerId = 'solo'}) =>
+    AppNotification(
+      id: id,
+      type: NotificationType.memberJoined,
+      ledgerId: ledgerId,
+      at: DateTime(2026, 10, 15),
+    );
+
 void main() {
   test('로그인 상태를 지켜보다가 로그아웃하면 null을 받는다', () async {
     final auth = FakeAuthRepository(signedIn: me);
@@ -23,6 +32,7 @@ void main() {
       FakeLedgerRepository(),
       FakePushRepository(),
       FakeDeletionFeedbackRepository(),
+      FakeNotificationsRepository(),
     );
     final users = <AuthUser?>[];
     final subscription = useCases.watchAuthUser().listen(users.add);
@@ -46,6 +56,7 @@ void main() {
         FakeLedgerRepository(),
         push,
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       );
 
       await useCases.signOut();
@@ -63,6 +74,7 @@ void main() {
         FakeLedgerRepository(),
         push,
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       ).signOut();
 
       expect((push.forgets, auth.signOutCalls), (0, 1));
@@ -77,6 +89,7 @@ void main() {
       FakeLedgerRepository(),
       FakePushRepository(),
       FakeDeletionFeedbackRepository(),
+      FakeNotificationsRepository(),
     );
 
     expect(await useCases.signInWithGoogle(), isTrue);
@@ -92,6 +105,7 @@ void main() {
       FakeLedgerRepository(),
       FakePushRepository(),
       FakeDeletionFeedbackRepository(),
+      FakeNotificationsRepository(),
     );
 
     await expectLater(useCases.signInWithGoogle(), throwsA(isA<FakeFailure>()));
@@ -120,6 +134,7 @@ void main() {
         ledgers,
         FakePushRepository(),
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       );
 
       final deleted = await useCases.deleteAccount(
@@ -155,6 +170,7 @@ void main() {
         ledgers,
         FakePushRepository(),
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
 
       expect(deleted, const AccountDeleted());
@@ -173,6 +189,7 @@ void main() {
         ledgers,
         FakePushRepository(),
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       ).deleteAccount(uid: 'me', ledgerIds: ['shared'], feedback: rarelyUsed);
 
       expect(deleted, const ReauthCancelled());
@@ -191,6 +208,7 @@ void main() {
           ledgers,
           FakePushRepository(),
           FakeDeletionFeedbackRepository(),
+          FakeNotificationsRepository(),
         ).deleteAccount(uid: 'me', ledgerIds: ['shared'], feedback: rarelyUsed),
         throwsA(
           isA<AccountDeletionException>().having(
@@ -214,6 +232,7 @@ void main() {
             ledgers,
             FakePushRepository(),
             FakeDeletionFeedbackRepository(),
+            FakeNotificationsRepository(),
           ).deleteAccount(
             uid: 'me',
             ledgerIds: ['gone', 'solo'],
@@ -235,6 +254,7 @@ void main() {
         FakeLedgerRepository([solo]),
         push,
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
 
       expect(deleted, const AccountDeleted());
@@ -254,10 +274,101 @@ void main() {
           FakeLedgerRepository([solo]),
           push,
           FakeDeletionFeedbackRepository(),
+          FakeNotificationsRepository(),
         ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed),
         throwsA(isA<FakeFailure>()),
       );
       expect(push.tokensOf('me'), ['device-token-1']);
+      expect(auth.deleteCalls, 0);
+    });
+
+    test('내 알림 내역만 모두 지운 뒤 계정을 지운다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final notifications = FakeNotificationsRepository({
+        'me': [notice('mine')],
+        'you': [notice('yours')],
+      });
+
+      final deleted = await AuthUseCases(
+        auth,
+        FakeLedgerRepository([solo]),
+        FakePushRepository(),
+        FakeDeletionFeedbackRepository(),
+        notifications,
+      ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
+
+      expect(deleted, const AccountDeleted());
+      expect(notifications.notificationsOf('me'), isEmpty);
+      expect(notifications.notificationsOf('you'), hasLength(1));
+      expect(auth.deleteCalls, 1);
+      // 그사이 들어간 가계부가 없으면 사유를 남긴 뒤에 다시 지우지 않는다(실패할 수 있는 단계를 늘리지 않는다).
+      expect(notifications.deletes, 1);
+    });
+
+    test('그사이 들어간 가계부의 알림이 내역을 지운 뒤에 생겼으면, 나간 뒤 한 번 더 지우고 계정을 지운다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final ledgers = FakeLedgerRepository([solo, shared]);
+      final notifications = FakeNotificationsRepository({
+        'me': [notice('mine')],
+      });
+      notifications.afterNextDelete = () =>
+          notifications.put('me', [notice('late', ledgerId: 'shared')]);
+
+      final deleted = await AuthUseCases(
+        auth,
+        ledgers,
+        FakePushRepository(),
+        FakeDeletionFeedbackRepository(),
+        notifications,
+      ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
+
+      expect(deleted, const AccountDeleted());
+      expect(ledgers.leaves.map((l) => l.ledgerId), ['solo', 'shared']);
+      expect(notifications.notificationsOf('me'), isEmpty);
+      expect(auth.deleteCalls, 1);
+    });
+
+    test('그사이 들어간 가계부의 알림을 지우지 못하면, 나가기는 했어도 계정을 지우지 않는다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final ledgers = FakeLedgerRepository([solo, shared]);
+      final notifications = FakeNotificationsRepository();
+      notifications.afterNextDelete = () => notifications
+        ..put('me', [notice('late', ledgerId: 'shared')])
+        ..online = false;
+
+      await expectLater(
+        AuthUseCases(
+          auth,
+          ledgers,
+          FakePushRepository(),
+          FakeDeletionFeedbackRepository(),
+          notifications,
+        ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed),
+        throwsA(isA<FakeFailure>()),
+      );
+      // 나간 뒤에 지워야 그 가계부의 새 알림이 더 생기지 않는다.
+      expect(ledgers.leaves.map((l) => l.ledgerId), ['solo', 'shared']);
+      expect(notifications.notificationsOf('me'), hasLength(1));
+      expect(auth.deleteCalls, 0);
+    });
+
+    test('알림 내역을 지우지 못하면 계정을 지우지 않는다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final notifications = FakeNotificationsRepository({
+        'me': [notice('mine')],
+      })..online = false;
+
+      await expectLater(
+        AuthUseCases(
+          auth,
+          FakeLedgerRepository([solo]),
+          FakePushRepository(),
+          FakeDeletionFeedbackRepository(),
+          notifications,
+        ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed),
+        throwsA(isA<FakeFailure>()),
+      );
+      expect(notifications.notificationsOf('me'), hasLength(1));
       expect(auth.deleteCalls, 0);
     });
 
@@ -271,6 +382,7 @@ void main() {
           ledgers,
           FakePushRepository(),
           FakeDeletionFeedbackRepository(),
+          FakeNotificationsRepository(),
         ).deleteAccount(uid: 'me', ledgerIds: ['shared'], feedback: rarelyUsed),
         throwsA(
           isA<SettingsWriteException>().having(
@@ -300,6 +412,7 @@ void main() {
           FakeLedgerRepository([solo]),
           push,
           feedback,
+          FakeNotificationsRepository(),
         ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: other);
         await pumpEventQueue();
 
@@ -322,6 +435,7 @@ void main() {
           FakeLedgerRepository([solo]),
           FakePushRepository(),
           feedback,
+          FakeNotificationsRepository(),
         ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
 
         expect(deleted, const AccountDeleted());
@@ -340,6 +454,7 @@ void main() {
           ledgers,
           FakePushRepository(),
           feedback,
+          FakeNotificationsRepository(),
         ).deleteAccount(uid: 'me', ledgerIds: ['shared'], feedback: rarelyUsed);
 
         expect(deleted, const ReauthCancelled());
@@ -358,6 +473,7 @@ void main() {
             FakeLedgerRepository([shared])..offline = true,
             FakePushRepository(),
             feedback,
+            FakeNotificationsRepository(),
           ).deleteAccount(
             uid: 'me',
             ledgerIds: ['shared'],
@@ -391,6 +507,7 @@ void main() {
               ledgers,
               FakePushRepository(),
               feedback,
+              FakeNotificationsRepository(),
             ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: wrong),
             FeedbackRejected(problem),
           );
@@ -420,6 +537,7 @@ void main() {
               FakeLedgerRepository([solo]),
               FakePushRepository(),
               feedback,
+              FakeNotificationsRepository(),
             ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: given),
             const AccountDeleted(),
           );
@@ -434,6 +552,7 @@ void main() {
           FakeLedgerRepository([solo]),
           FakePushRepository(),
           feedback,
+          FakeNotificationsRepository(),
         );
 
         expect(
@@ -473,6 +592,7 @@ void main() {
         FakeLedgerRepository(),
         push,
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       );
 
       final cancelled = await useCases.cancelSignUp(uid: 'me');
@@ -492,6 +612,7 @@ void main() {
         FakeLedgerRepository(),
         FakePushRepository(),
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       );
 
       final cancelled = await useCases.cancelSignUp(uid: 'me');
@@ -514,6 +635,7 @@ void main() {
         FakeLedgerRepository(),
         FakePushRepository(),
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       ).cancelSignUp(uid: 'me');
 
       expect(cancelled, isFalse);
@@ -532,6 +654,7 @@ void main() {
           FakeLedgerRepository(),
           FakePushRepository(),
           FakeDeletionFeedbackRepository(),
+          FakeNotificationsRepository(),
         ).cancelSignUp(uid: 'me'),
         throwsA(
           isA<AccountDeletionException>().having(
@@ -557,10 +680,53 @@ void main() {
           FakeLedgerRepository(),
           push,
           FakeDeletionFeedbackRepository(),
+          FakeNotificationsRepository(),
         ).cancelSignUp(uid: 'me'),
         throwsA(isA<FakeFailure>()),
       );
       expect(auth.recentDeleteCalls, 0);
+      expect(await auth.authStateChanges().first, me);
+    });
+
+    test('계정을 지우기 전에 내 알림 내역만 모두 지운다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final notifications = FakeNotificationsRepository({
+        'me': [notice('mine')],
+        'you': [notice('yours')],
+      });
+
+      final cancelled = await AuthUseCases(
+        auth,
+        FakeLedgerRepository(),
+        FakePushRepository(),
+        FakeDeletionFeedbackRepository(),
+        notifications,
+      ).cancelSignUp(uid: 'me');
+
+      expect(cancelled, isTrue);
+      expect(notifications.notificationsOf('me'), isEmpty);
+      expect(notifications.notificationsOf('you'), hasLength(1));
+      expect(auth.recentDeleteCalls, 1);
+    });
+
+    test('알림 내역을 지우지 못하면 계정을 지우지 않는다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      final notifications = FakeNotificationsRepository({
+        'me': [notice('mine')],
+      })..online = false;
+
+      await expectLater(
+        AuthUseCases(
+          auth,
+          FakeLedgerRepository(),
+          FakePushRepository(),
+          FakeDeletionFeedbackRepository(),
+          notifications,
+        ).cancelSignUp(uid: 'me'),
+        throwsA(isA<FakeFailure>()),
+      );
+      expect(notifications.notificationsOf('me'), hasLength(1));
+      expect((auth.recentDeleteCalls, auth.deleteCalls), (0, 0));
       expect(await auth.authStateChanges().first, me);
     });
   });
@@ -573,6 +739,7 @@ void main() {
         FakeLedgerRepository(),
         FakePushRepository(),
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       );
       final users = <AuthUser?>[];
       final subscription = useCases.watchAuthUser().listen(users.add);
@@ -594,6 +761,7 @@ void main() {
         FakeLedgerRepository(),
         FakePushRepository(),
         FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
       );
 
       expect(await useCases.updateDisplayName('  '), NameProblem.missing);
@@ -611,6 +779,7 @@ void main() {
           FakeLedgerRepository(),
           FakePushRepository(),
           FakeDeletionFeedbackRepository(),
+          FakeNotificationsRepository(),
         ).updateDisplayName('하늘'),
         throwsA(isA<FakeFailure>()),
       );

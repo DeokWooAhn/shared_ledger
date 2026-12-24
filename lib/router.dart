@@ -27,6 +27,7 @@ import 'feature/entries/entry_form_notifier.dart';
 import 'feature/entries/entry_form_screen.dart';
 import 'feature/home/home_shell.dart';
 import 'feature/ledger/ledger_start_screen.dart';
+import 'feature/notifications/notifications_screen.dart';
 import 'feature/settings/activity_screen.dart';
 import 'feature/settings/invite_sheet.dart';
 import 'feature/settings/setting_sheet.dart';
@@ -71,6 +72,9 @@ abstract final class Routes {
   static const stats = '/stats';
   static const settings = '/settings';
 
+  /// 홈 탭 안의 알림 내역. 홈 머리말의 알림 단추로 열고, 탭 막대는 그대로 보인다.
+  static const notifications = '/notifications';
+
   /// 항목 입력·수정. 탭 막대를 가리는 전체 화면이고, 무엇을 열지는 [EntryFormArgs]를 `extra`로 넘긴다.
   static const entry = '/entry';
 
@@ -111,8 +115,14 @@ Widget _tabScreen(HomeTab tab) => switch (tab) {
   ),
 };
 
-// 설정 탭의 하위 경로. 탭 막대를 다시 누르면 설정 첫 화면으로 돌아간다.
+// 홈·설정 탭의 하위 경로. 탭 막대를 다시 누르면 그 탭의 첫 화면으로 돌아간다.
 List<RouteBase> _tabRoutes(HomeTab tab) => switch (tab) {
+  HomeTab.home => [
+    GoRoute(
+      path: _subPath(Routes.notifications),
+      builder: (_, _) => const NotificationsScreen(),
+    ),
+  ],
   HomeTab.settings => [
     GoRoute(
       path: _subPath(Routes.categories),
@@ -135,7 +145,7 @@ List<RouteBase> _tabRoutes(HomeTab tab) => switch (tab) {
       builder: (_, _) => const DeleteAccountScreen(),
     ),
   ],
-  HomeTab.home || HomeTab.entries || HomeTab.stats => const [],
+  HomeTab.entries || HomeTab.stats => const [],
 };
 
 // 하위 GoRoute의 path는 앞의 탭 경로를 뺀 나머지다. 예: '/settings/categories' → 'categories'
@@ -153,6 +163,9 @@ void _openTrash(BuildContext context) =>
 
 void _openActivity(BuildContext context) =>
     unawaited(context.push<void>(Routes.activity));
+
+void _openNotifications(BuildContext context) =>
+    unawaited(context.push<void>(Routes.notifications));
 
 void _openDeleteAccount(BuildContext context) =>
     unawaited(context.push<void>(Routes.deleteAccount));
@@ -181,6 +194,7 @@ class _HomeSummary extends ConsumerWidget {
     }
     return SummaryScreen(
       openMonths: _openMonths,
+      openNotifications: _openNotifications,
       openActivity: _openActivity,
       activityLabel: activityActionLabel,
       openInvite: (context, ledgerId, uid) => unawaited(

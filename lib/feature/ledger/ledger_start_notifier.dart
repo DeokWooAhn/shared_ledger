@@ -113,6 +113,8 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
   /// 모양이 다른 코드는 서버에 묻지 않고 바로 알린다([inviteCodeProblemOf]).
   /// 들어가면 내 이름표를 이번 로그인에서 닉네임 화면에서 정한 이름으로 바꾼다(`JoinLedgerUseCase`).
   /// 표시 이름 변경이 로그인 사용자 흐름으로 아직 오지 않았을 수 있어 정한 이름을 먼저 쓰고, 없으면 로그인 계정의 표시 이름을 쓴다.
+  ///
+  /// 들어간 뒤에는 초대한 사람처럼 알림 권한을 묻고 이 기기를 등록한다(2026-12-24). 허락하지 않거나 등록하지 못해도 참여는 그대로다.
   Future<void> join(String input) async {
     final user = ref.read(authUserProvider).value;
     if (state.busy || user == null) return;
@@ -122,6 +124,8 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
       return;
     }
     state = const LedgerStartState(pending: LedgerStartAction.join);
+    // 가계부 목록이 참여 결과보다 먼저 갱신되면 이미 홈으로 이동했을 수 있다. 알림까지 묻고 놓는다.
+    final link = ref.keepAlive();
     try {
       final refused = await ref
           .read(ledgerUseCasesProvider)
@@ -133,10 +137,24 @@ class LedgerStartNotifier extends Notifier<LedgerStartState> {
           );
       if (!ref.mounted) return;
       state = LedgerStartState(codeProblem: refused);
+      if (refused == null) await _enablePush(user.uid);
     } on Exception catch (e) {
       debugPrint('가계부 참여 실패: $e');
       if (!ref.mounted) return;
       state = const LedgerStartState(failure: LedgerStartFailure.join);
+    } finally {
+      link.close();
+    }
+  }
+
+  // 알림은 덤이다. 실패해도 알리지 않는다(이미 들어왔고, 알림 화면에서 다시 켤 수 있다).
+  Future<void> _enablePush(String uid) async {
+    // 그사이 로그아웃했거나 다른 계정으로 바뀌었으면 그 사람 이름으로 등록하지 않는다.
+    if (ref.read(authUserProvider).value?.uid != uid) return;
+    try {
+      await ref.read(pushUseCasesProvider).enablePush(uid: uid);
+    } on Exception catch (e) {
+      debugPrint('알림 등록 실패: $e');
     }
   }
 

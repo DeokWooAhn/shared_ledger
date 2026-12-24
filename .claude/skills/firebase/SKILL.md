@@ -50,6 +50,9 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 
 ## 보안 규칙 배포
 
+**아직 배포하지 않은 것(2026-12-24):** 알림 내역(`users/{uid}/notifications`, 본인만 50건까지 읽고 지움, 앱에서 만들기·고치기 막음) 규칙과
+`notifications.expireAt` TTL 정책, 함수 `notifyMemberJoined`(고침)·`notifyMemberLeft`(새로 만듦). 순서는 아래 '푸시 알림 (FCM)'의 배포.
+
 저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-22, PR #83의 탈퇴 사유
 (`deletionFeedback`, 로그인한 사람이 정해진 모양으로 만들기만 하고 앱에서는 읽기·고치기·지우기가 모두 막힘)이다. 내용은 Firebase 콘솔에서 본다.
 새 컬렉션을 여는 넓히는 변경이라 옛 앱은 그대로 돈다. 합친 뒤에 배포해서, 그 사이 새 빌드에서 탈퇴하면 사유만 저장되지 않고 탈퇴는 됐다.
@@ -152,12 +155,19 @@ firebase deploy --only hosting --project simple-shared-ledger
 
 ## 푸시 알림 (FCM)
 
-상대가 초대 코드로 들어오면 관리자 기기에 알림이 간다(2026-12-09). 앱은 `firebase_messaging`으로 토큰을 받아 `users/{uid}`에 넣고,
-함수 `notifyMemberJoined`가 그 토큰으로 보낸다. 구조와 정리 규칙은 `docs/firestore.md`의 users.
+상대가 초대 코드로 들어오거나(`notifyMemberJoined`, 2026-12-09) 나가면(`notifyMemberLeft`, 2026-12-24) 남아 있던 사람의 기기에 알림이 간다.
+앱은 `firebase_messaging`으로 토큰을 받아 `users/{uid}`에 넣고, 함수가 받는 사람의 알림 내역(`users/{uid}/notifications`)에 남긴 뒤 그 토큰으로 보낸다.
+구조와 정리 규칙은 `docs/firestore.md`의 users.
 
-- **배포:** 규칙(`users` 추가)과 함수를 PR이 합쳐진 뒤 같이 배포한다(`--only firestore:rules,functions`). 2026-12-10에 배포했다. 새 컬렉션을 여는 변경이라
+- **알림 내역 배포(2026-12-24, 아직 안 함):** PR이 합쳐진 뒤, **새 앱을 깔거나 올리기 전에** 규칙 → TTL 정책 → 함수 순서로 한다.
+  한 번에 하려면 `firebase deploy --only firestore:rules,firestore:indexes,functions --project simple-shared-ledger`이고, 줄마다의 결과로 모두 올라갔는지 본다.
+  - 규칙 없이 새 앱이 돌면 알림 화면이 '불러오지 못했어요'로 보이고, **탈퇴와 회원가입 취소도 실패한다**(알림 내역을 읽고 지우지 못하면 계정을 지우지 않는다).
+  - TTL 정책(`notifications.expireAt`)이 없으면 90일이 지나도 지워지지 않는다. 배포 뒤 콘솔의 TTL 목록에 7개가 보이는지 확인한다.
+  - 함수가 옛 버전이면 푸시만 가고 내역이 남지 않는다. 배포 전에 보낸 알림은 내역에 나오지 않는다.
+  - 셋 다 새로 여는 변경이라 옛 앱은 그대로 돈다. 두 함수는 다시 시도(`retry`)를 켜지 않아 CLI가 확인을 묻지 않는다.
+- **배포(토큰, 2026-12-10에 함):** 규칙(`users` 추가)과 함수를 PR이 합쳐진 뒤 같이 배포했다(`--only firestore:rules,functions`). 새 컬렉션을 여는 변경이라
   먼저 배포해도 옛 앱에 영향이 없다. 규칙 없이 새 앱이 돌면 토큰 쓰기가 거부되고(알림만 안 감), 함수 없이 돌면 토큰만 쌓인다.
-- **Android**는 따로 설정할 것이 없다. 알림 권한(`POST_NOTIFICATIONS`)은 플러그인 매니페스트가 선언하고, Android 13부터 초대 코드를 만들 때 묻는다.
+- **Android**는 따로 설정할 것이 없다. 알림 권한(`POST_NOTIFICATIONS`)은 플러그인 매니페스트가 선언하고, Android 13부터 초대 코드를 만들 때, 초대 코드로 들어온 직후, 알림 화면의 '알림 켜기'에서 묻는다.
 - **iOS**는 APNs 인증 키를 Firebase에 올려야 알림이 간다. 사용자가 직접 한다. 키 파일(.p8)과 키 ID는 저장소에 넣지 않는다.
   1. Apple Developer → Certificates, IDs & Profiles → Keys → + → 'Apple Push Notifications service (APNs)'를 켜고 만든다.
      .p8은 **한 번만** 받을 수 있다. 키 ID를 적어 둔다.
@@ -166,7 +176,9 @@ firebase deploy --only hosting --project simple-shared-ledger
   3. App ID(`com.ahn.SharedLedger`)의 Push Notifications는 `Runner.entitlements`의 `aps-environment`를 보고 Xcode 자동 서명이 켠다.
      기기 빌드가 프로비저닝 오류로 멈추면 Xcode에서 한 번 빌드해 프로필을 새로 받는다.
 - 키가 없으면 iOS 앱은 토큰을 받지 못한다(`apns-token-not-set`). 앱은 등록을 건너뛰고 초대는 그대로 된다. 시뮬레이터도 같다.
-- **확인:** 기기 두 대로 초대·참여한 뒤 `firebase functions:log --only notifyMemberJoined`에 '참여 알림을 보냄'(`sent`, `stale` 수)이 남는다.
+- **확인:** 기기 두 대로 초대·참여·나가기를 한 뒤 `firebase functions:log --only notifyMemberJoined,notifyMemberLeft`에 '알림을 남기고 보냄'(`type`, `sent`, `stale` 수)이
+  남는다. 받는 사람의 토큰이 없으면 '알림을 남김', 같은 이벤트가 두 번 오면 '이미 남긴 알림이라 건너뜀',
+  받는 사람이 그사이 나갔거나 탈퇴했으면 '받는 사람이 이제 구성원이 아니라 건너뜀'이다. 홈의 알림 단추로 내역도 본다.
   보내기가 'Firebase Cloud Messaging API has not been used'로 실패하면 Google Cloud 콘솔에서 FCM API를 켠다.
 - 관리자가 앱을 보고 있으면 알림이 화면에 뜨지 않는다(Android·iOS 기본값). 초대 시트를 띄워 둔 채면 시트가 닫히며 알린다.
   알림을 확인할 때는 관리자 기기에서 앱을 내리거나 다른 화면으로 옮긴다.
@@ -175,7 +187,8 @@ firebase deploy --only hosting --project simple-shared-ledger
 
 `functions/`(TypeScript, Node 22, 서울 지역). 공휴일을 받아 두는 `syncHolidays`(`docs/firestore.md`의 holidays),
 구성원이 빈 가계부를 하위 문서까지 지우는 Firestore 트리거 `deleteClosedLedger`(2026-11-10, `docs/firestore.md`의 '가계부 나가기'),
-상대가 들어오면 관리자에게 푸시 알림을 보내는 Firestore 트리거 `notifyMemberJoined`(2026-12-09, `docs/firestore.md`의 users)가 있다.
+상대가 들어오거나 나가면 남아 있던 사람에게 알리는 Firestore 트리거 `notifyMemberJoined`(2026-12-09)·`notifyMemberLeft`(2026-12-24, 아직 배포 안 함.
+`docs/firestore.md`의 users)가 있다.
 
 - `deleteClosedLedger`는 규칙의 `ownerClosesAlone`과 짝이다. 규칙만 배포하고 함수를 배포하지 않으면 혼자 나간 가계부가 지워지지 않고
   (아무도 읽을 수 없는 채로) 남으니, 규칙과 함수를 같이 배포한다(`--only firestore:rules,functions`).

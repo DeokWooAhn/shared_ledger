@@ -11,11 +11,13 @@ import 'package:shared_ledger/domain/repository/holidays_repository.dart';
 import 'package:shared_ledger/domain/repository/installments_repository.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/repository/member_photo_repository.dart';
+import 'package:shared_ledger/domain/repository/notifications_repository.dart';
 import 'package:shared_ledger/domain/repository/push_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
 import 'package:shared_ledger/domain/repository/templates_repository.dart';
 import 'package:shared_ledger/domain/repository/theme_mode_repository.dart';
 import 'package:shared_ledger/domain/model/activity.dart';
+import 'package:shared_ledger/domain/model/app_notification.dart';
 import 'package:shared_ledger/domain/model/app_theme_mode.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/category.dart';
@@ -796,8 +798,6 @@ class FakeSettingsRepository with LogsActivity implements SettingsRepository {
     _checkOnline();
     renamedMembers.add((ledgerId: ledgerId, slot: slot, name: name, uid: uid));
     _memberEditors[slot] = uid;
-    final before = _members.where((m) => m.slot == slot).firstOrNull?.name;
-    logActivity(memberRenameActivity(from: before, to: name), uid);
     final renamed = Member(slot: slot, name: name.trim());
     put(
       members: [
@@ -1053,11 +1053,9 @@ class FakeSettingsRepository with LogsActivity implements SettingsRepository {
 ///
 /// 실제 약속을 지킨다: 쓰기는 [offline]이면 [MemberPhotoWriteFailure.offline]으로 실패하고 아무것도 바꾸지 않는다.
 /// 사진을 바꾸면 바꾸기 전 내 파일을 지우고, 지우기는 이름표에서 먼저 지운 뒤 내 파일을 지운다. 이미 사진이 없으면
-/// 지우기가 아무것도 쓰지 않는다(변경 기록도 없다). 파일이 없으면 받기는 null이다.
+/// 지우기가 아무것도 쓰지 않는다. 변경 기록은 남기지 않는다. 파일이 없으면 받기는 null이다.
 /// 기록은 `saved`·`removed`·`downloads`, 지금 파일은 [fileOf]. 진행을 붙잡으려면 [holdWrite]·[holdDownload].
-class FakeMemberPhotoRepository
-    with LogsActivity
-    implements MemberPhotoRepository {
+class FakeMemberPhotoRepository implements MemberPhotoRepository {
   FakeMemberPhotoRepository({this.settings});
 
   /// 사진 포인터를 두는 이름표. `linkActivity`가 같은 가짜 설정 저장소로 잇는다.
@@ -1160,7 +1158,6 @@ class FakeMemberPhotoRepository
       revision: _newRevision(),
     );
     _files[_key(slot, photo)] = png;
-    logActivity(memberPhotoSetActivity, uid);
     _settings.setPhoto(ledgerId, slot, photo);
     if (nextFailureAfterSave case final failure?) {
       // 실패를 알렸으니 실제 저장소처럼 바꾸기 전 파일은 지우지 않는다.
@@ -1181,7 +1178,6 @@ class FakeMemberPhotoRepository
     final before = _settings.photoOf(ledgerId, slot);
     if (before == null) return;
     removed.add((ledgerId: ledgerId, slot: slot, uid: uid));
-    logActivity(memberPhotoRemoveActivity, uid);
     _settings.setPhoto(ledgerId, slot, null);
     if (before.uid == uid) _files.remove(_key(slot, before));
   }
@@ -2779,11 +2775,24 @@ class FakePushRepository implements PushRepository {
   /// 권한을 물은 답. null이면 아직 묻지 않았다.
   bool? answered;
 
+  /// true면 다음 권한 읽기가 실패한다.
+  bool failNextPermission = false;
+
+  /// true면 다음 권한 묻기가 답을 받지 못하고 실패한다.
+  bool failNextRequest = false;
+
   /// OS 권한 창을 띄운 횟수.
   int asks = 0;
 
   /// 기기 토큰을 없앤 횟수(성공한 것만).
   int forgets = 0;
+
+  /// 기기 등록을 부른 횟수(실패한 것 포함).
+  int registrations = 0;
+
+  /// 값을 넣으면 그 뒤에 부른 기기 등록이 이것이 끝나기를 기다린다. 성공할지는 끝난 뒤의 상태로 정한다.
+  /// 등록하는 동안 다른 일이 생기는 경우를 흉내 낸다.
+  Future<void>? holdRegister;
 
   final _tokens = <String, List<String>>{};
 
@@ -2798,7 +2807,24 @@ class FakePushRepository implements PushRepository {
       _tokens[uid] = [...tokens];
 
   @override
+  Future<PushPermission> permission() async {
+    if (failNextPermission) {
+      failNextPermission = false;
+      throw const FakeFailure('permission failed');
+    }
+    return switch (answered) {
+      null => PushPermission.notAsked,
+      true => PushPermission.granted,
+      false => PushPermission.denied,
+    };
+  }
+
+  @override
   Future<bool> requestPermission() async {
+    if (failNextRequest) {
+      failNextRequest = false;
+      throw const FakeFailure('request failed');
+    }
     final previous = answered;
     if (previous != null) return previous;
     asks++;
@@ -2807,6 +2833,9 @@ class FakePushRepository implements PushRepository {
 
   @override
   Future<bool> registerDevice(String uid) async {
+    registrations++;
+    final hold = holdRegister;
+    if (hold != null) await hold;
     if (!deviceGivesToken) return false;
     if (!online) throw const FakeFailure('offline');
     final next = [
@@ -2874,5 +2903,84 @@ class FakeEntryPreferencesRepository implements EntryPreferencesRepository {
   }) async {
     if (fail) throw const FakeFailure('save');
     methods[(uid, ledgerId)] = methodId;
+  }
+}
+
+/// 알림 내역 가짜. 사람마다 서버가 남긴 알림을 메모리에 둔다([put]).
+///
+/// 실제처럼 새것부터 정한 개수만 구독으로 알리고, 여러 가계부의 알림이 섞여 있어도 거르지 않는다.
+/// 연결이 없으면([online]이 false) 지우기는 실패하고 아무것도 지우지 않는다.
+class FakeNotificationsRepository implements NotificationsRepository {
+  FakeNotificationsRepository([
+    Map<String, List<AppNotification>> initial = const {},
+  ]) : _items = {
+         for (final MapEntry(key: uid, value: items) in initial.entries)
+           uid: [...items],
+       };
+
+  final Map<String, List<AppNotification>> _items;
+  final _changes = StreamController<void>.broadcast();
+
+  /// false면 연결이 없다.
+  bool online = true;
+
+  /// true면 다음 구독이 권한 오류처럼 실패한다.
+  bool failNextWatch = false;
+
+  /// 값을 넣으면 다음 모두 지우기가 끝난 바로 뒤에 한 번 부른다. 지운 뒤 새 알림이 오거나 연결이 끊기는 경우를 흉내 낸다.
+  void Function()? afterNextDelete;
+
+  /// 모두 지우기를 부른 횟수(실패한 것 포함).
+  int deletes = 0;
+
+  /// 구독한 사람과 개수.
+  final watched = <({String uid, int limit})>[];
+
+  /// 지금 듣고 있는 구독 수.
+  int listening = 0;
+
+  /// 서버에 있는 [uid]의 알림 내역.
+  List<AppNotification> notificationsOf(String uid) =>
+      List.unmodifiable(_items[uid] ?? const []);
+
+  /// 서버가 남긴 것처럼 [uid]의 알림 내역을 바꾼다. 구독 중인 곳에 다시 알린다.
+  void put(String uid, List<AppNotification> items) {
+    _items[uid] = [...items];
+    _changes.add(null);
+  }
+
+  @override
+  Stream<List<AppNotification>> watchRecent(
+    String uid, {
+    int limit = notificationPageSize,
+  }) {
+    watched.add((uid: uid, limit: limit));
+    if (failNextWatch) {
+      failNextWatch = false;
+      return Stream.error(const FakeFailure('watchRecent failed'));
+    }
+    List<AppNotification> newest() => [
+      ...([...?_items[uid]]..sort((a, b) => b.at.compareTo(a.at))).take(limit),
+    ];
+    return Stream.multi((controller) {
+      listening++;
+      controller.add(newest());
+      final changes = _changes.stream.listen((_) => controller.add(newest()));
+      controller.onCancel = () {
+        listening--;
+        return changes.cancel();
+      };
+    });
+  }
+
+  @override
+  Future<void> deleteAll(String uid) async {
+    deletes++;
+    if (!online) throw const FakeFailure('offline');
+    _items.remove(uid);
+    _changes.add(null);
+    final after = afterNextDelete;
+    afterNextDelete = null;
+    after?.call();
   }
 }

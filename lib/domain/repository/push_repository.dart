@@ -1,11 +1,24 @@
 /// 한 사람이 알림을 받을 수 있는 기기 수. 보안 규칙의 `users/{uid}` 토큰 목록 길이와 같다.
 const pushTokensMax = 5;
 
+/// 이 기기의 알림 권한.
+enum PushPermission {
+  /// 아직 묻지 않았다. 물으면 권한 창이 뜬다.
+  notAsked,
+  granted,
+
+  /// 허락하지 않았거나 휴대폰 설정에서 껐다. 휴대폰 설정에서 켤 수 있다.
+  denied,
+}
+
 /// 이 기기의 푸시 알림(2026-12-09).
 ///
 /// 알림 권한을 묻고, 이 기기의 토큰을 내 토큰 목록(Firestore `users/{uid}`)에 넣고 뺀다.
-/// 알림은 서버 함수(notifyMemberJoined)가 이 목록으로 보낸다. 앱은 받기만 한다.
+/// 알림은 서버 함수(notifyMemberJoined, notifyMemberLeft)가 이 목록으로 보낸다. 앱은 받기만 한다.
 abstract interface class PushRepository {
+  /// 지금 알림 권한. 권한 창을 띄우지 않고 읽기만 한다.
+  Future<PushPermission> permission();
+
   /// 알림 권한을 묻고 허락했으면 true를 돌려준다. 이미 답했으면 다시 묻지 않고 그 답을 돌려준다.
   Future<bool> requestPermission();
 

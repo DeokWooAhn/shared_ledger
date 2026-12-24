@@ -1,9 +1,26 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/data/push/firebase_push_repository.dart';
 import 'package:shared_ledger/domain/repository/push_repository.dart';
 
 void main() {
+  test('FCM의 권한 상태를 안 물음·허락·거절로 바꾼다', () {
+    expect(
+      {
+        for (final status in AuthorizationStatus.values)
+          status: pushPermissionOf(status),
+      },
+      {
+        AuthorizationStatus.authorized: PushPermission.granted,
+        AuthorizationStatus.provisional: PushPermission.granted,
+        AuthorizationStatus.denied: PushPermission.denied,
+        AuthorizationStatus.deniedPermanently: PushPermission.denied,
+        AuthorizationStatus.notDetermined: PushPermission.notAsked,
+      },
+    );
+  });
+
   group('withPushToken', () {
     test('새 토큰은 맨 뒤에 넣는다', () {
       expect(withPushToken(['a'], 'b'), ['a', 'b']);

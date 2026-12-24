@@ -2,6 +2,8 @@
  * 가계부 문서(`ledgers/{ledgerId}`)를 보고 판단하는 규칙. Firebase 없이 테스트한다(ledgers.test.ts).
  */
 
+import type { NotificationType } from './push.js';
+
 /** 가계부 문서의 구성원 uid 목록. 목록이 아니면 null. */
 function memberUidsOf(data: Record<string, unknown> | undefined): unknown[] | null {
   const memberUids = data?.['memberUids'];
@@ -26,6 +28,11 @@ export function becameEmpty(
 export function hasNoMembers(data: Record<string, unknown> | undefined): boolean {
   const memberUids = memberUidsOf(data);
   return memberUids !== null && memberUids.length === 0;
+}
+
+/** [uid]가 지금 문서의 구성원인지. 가계부가 지워졌거나 목록이 없으면 아니다. 알림을 남기기 바로 전에 확인한다. */
+export function isMember(data: Record<string, unknown> | undefined, uid: string): boolean {
+  return memberUidsOf(data)?.includes(uid) ?? false;
 }
 
 /** 이번 고치기로 누가 들어왔고, 누구에게 알릴지. */
@@ -54,4 +61,29 @@ export function joinOf(
   const added = afterUids.filter((uid) => !beforeUids.includes(uid));
   if (added.length !== 1) return null;
   return { joinedUid: added[0] as string, recipientUids: beforeUids as string[] };
+}
+
+/** 나갔다는 알림 하나: 받을 사람과 종류. */
+export interface LeaveNotice {
+  uid: string;
+  type: Extract<NotificationType, 'memberLeft' | 'becameOwner'>;
+}
+
+/**
+ * 누가 나갔을 때 남은 사람에게 보낼 알림(2026-12-24). 나가기는 구성원을 정확히 한 명 줄인다.
+ *
+ * 관리자가 나가며 넘겨서 남은 사람이 관리자가 됐으면 `becameOwner`, 아니면 `memberLeft`다.
+ * 구성원이 줄지 않았거나, 남은 사람이 앞의 구성원이 아니거나, 아무도 남지 않았으면(deleteClosedLedger의 일) 빈 목록이다.
+ */
+export function leaveNoticesOf(
+  before: Record<string, unknown> | undefined,
+  after: Record<string, unknown> | undefined,
+): LeaveNotice[] {
+  const beforeUids = memberUidsOf(before)?.filter((uid) => typeof uid === 'string');
+  const afterUids = memberUidsOf(after)?.filter((uid) => typeof uid === 'string');
+  if (beforeUids === undefined || afterUids === undefined) return [];
+  if (afterUids.length !== beforeUids.length - 1) return [];
+  if (!afterUids.every((uid) => beforeUids.includes(uid))) return [];
+  const newOwner = after?.['ownerUid'] === before?.['ownerUid'] ? undefined : after?.['ownerUid'];
+  return afterUids.map((uid) => ({ uid, type: uid === newOwner ? 'becameOwner' : 'memberLeft' }));
 }

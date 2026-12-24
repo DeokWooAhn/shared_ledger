@@ -100,6 +100,36 @@ void main() {
     expect(state.loadingMore, isFalse);
   });
 
+  test('숨길 기록은 보여 줄 목록에서만 빼고, 읽은 목록과 더 보기 위치는 그대로다', () async {
+    final hidden = [
+      for (var i = 0; i < activityPageSize; i++)
+        Activity(
+          id: 'hidden${i.toString().padLeft(3, '0')}',
+          actorUid: 'me',
+          action: ActivityAction.memberRename,
+          summary: '숨길 기록 $i',
+          at: DateTime(2026, 10, 2).add(Duration(minutes: i)),
+        ),
+    ];
+    final (container, activity) = await pumpActivity([
+      ...history(2),
+      ...hidden,
+    ]);
+
+    expect(stateOf(container).items, hasLength(activityPageSize));
+    expect(stateOf(container).visibleItems, isEmpty);
+    expect(stateOf(container).hasMore, isTrue);
+
+    await container.read(activityNotifierProvider.notifier).loadMore();
+
+    // 숨긴 기록까지 센 가장 오래된 시각부터 이어 읽는다.
+    expect(activity.loads.single.before, DateTime(2026, 10, 2));
+    final state = stateOf(container);
+    expect(state.items, hasLength(activityPageSize + 2));
+    expect(state.visibleItems.map((a) => a.summary), ['기록 1', '기록 0']);
+    expect(state.hasMore, isFalse);
+  });
+
   test('더 본 뒤 새 기록이 와도 최근 목록에서 밀려난 기록이 사라지지 않는다', () async {
     final (container, activity) = await pumpActivity(
       history(activityPageSize + 3),

@@ -112,15 +112,6 @@ ActivityDraft installmentActivity(
   );
 }
 
-/// [uid]가 [ledger]에 변경 기록을 남길 수 있는지. 관리자·편집자만 된다.
-///
-/// `firestore.rules`의 변경 기록 create는 `canWriteIn`이라 보기 전용은 쓰지 못한다. 저장소는 설정 쓰기와 변경 기록을
-/// **같은 트랜잭션**에 담으므로(`runSettingsWrite`), 보기 전용이 자기 이름표를 고칠 때 기록까지 남기려 하면
-/// 트랜잭션이 통째로 막혀 이름·사진이 저장되지 않는다(2026-12-09). 그래서 그때는 기록 없이 쓴다.
-/// 규칙을 넓히지 않으려는 선택이라, 보기 전용이 자기 이름표를 고친 것은 변경 기록에 남지 않는다.
-bool canLogActivityIn(Ledger ledger, String uid) =>
-    ledger.roleOf(uid)?.canWrite ?? false;
-
 /// 가계부 이름을 바꾼 기록. 예: `가계부 이름 '우리 가계부' → '하늘바다 가계부'`
 ActivityDraft ledgerRenameActivity({String? from, required String to}) =>
     ActivityDraft(ActivityAction.ledgerRename, '가계부 이름 ${_renamed(from, to)}');
@@ -139,23 +130,6 @@ ActivityDraft? ledgerLeaveActivity(LeaveOutcome outcome) => switch (outcome) {
   ),
   LeaveOutcome.closes => null,
 };
-
-/// 이름표 이름을 바꾼 기록. 이름표가 없던 옛 가계부면 [from]이 null이다. 예: `이름표 '상대' → '바다'`
-ActivityDraft memberRenameActivity({String? from, required String to}) =>
-    ActivityDraft(ActivityAction.memberRename, '이름표 ${_renamed(from, to)}');
-
-/// 자기 이름표의 프로필 사진을 넣거나 바꾼 기록. 누가 바꿨는지는 기록의 작성자로 보이고,
-/// 이름·파일 경로·사진 내용은 적지 않는다.
-const memberPhotoSetActivity = ActivityDraft(
-  ActivityAction.memberPhotoSet,
-  '프로필 사진 변경',
-);
-
-/// 자기 이름표의 프로필 사진을 지운 기록.
-const memberPhotoRemoveActivity = ActivityDraft(
-  ActivityAction.memberPhotoRemove,
-  '프로필 사진 삭제',
-);
 
 /// 분류를 더하거나 숨기거나 다시 보이게 한 기록. 예: `분류 '여행'`
 ActivityDraft categoryActivity(ActivityAction action, String name) =>

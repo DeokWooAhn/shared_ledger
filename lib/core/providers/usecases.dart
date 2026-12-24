@@ -8,6 +8,7 @@ import '../../domain/usecase/installment/installment_use_cases.dart';
 import '../../domain/usecase/ledger/ledger_use_cases.dart';
 import '../../domain/usecase/member_photo/member_photo_use_cases.dart';
 import '../../domain/usecase/month/month_use_cases.dart';
+import '../../domain/usecase/notification/notification_use_cases.dart';
 import '../../domain/usecase/push/push_use_cases.dart';
 import '../../domain/usecase/settings/settings_use_cases.dart';
 import '../../domain/usecase/summary/summary_use_cases.dart';
@@ -26,11 +27,16 @@ final authUseCasesProvider = Provider<AuthUseCases>(
     ref.watch(ledgerRepositoryProvider),
     ref.watch(pushRepositoryProvider),
     ref.watch(deletionFeedbackRepositoryProvider),
+    ref.watch(notificationsRepositoryProvider),
   ),
 );
 
 final pushUseCasesProvider = Provider<PushUseCases>(
   (ref) => PushUseCases(ref.watch(pushRepositoryProvider)),
+);
+
+final notificationUseCasesProvider = Provider<NotificationUseCases>(
+  (ref) => NotificationUseCases(ref.watch(notificationsRepositoryProvider)),
 );
 
 final ledgerUseCasesProvider = Provider<LedgerUseCases>(

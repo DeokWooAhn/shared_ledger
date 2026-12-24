@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { becameEmpty, hasNoMembers, joinOf } from './ledgers.js';
+import { becameEmpty, hasNoMembers, isMember, joinOf, leaveNoticesOf } from './ledgers.js';
 
 describe('becameEmpty', () => {
   test('혼자 쓰던 관리자가 나가 구성원이 비면 true', () => {
@@ -35,6 +35,21 @@ describe('hasNoMembers', () => {
   });
 });
 
+describe('isMember', () => {
+  test('지금 구성원 목록에 있을 때만 true', () => {
+    assert.equal(isMember({ memberUids: ['owner', 'partner'] }, 'partner'), true);
+    // 알림을 보내기 전에 나갔거나 탈퇴했다. 관리자 칸에 옛 uid가 남아 있어도 구성원이 아니다.
+    assert.equal(isMember({ memberUids: ['owner'] }, 'partner'), false);
+    assert.equal(isMember({ ownerUid: 'owner', memberUids: [] }, 'owner'), false);
+  });
+
+  test('가계부가 지워졌거나 구성원 목록이 없으면 false', () => {
+    assert.equal(isMember(undefined, 'owner'), false);
+    assert.equal(isMember({}, 'owner'), false);
+    assert.equal(isMember({ memberUids: 'owner' }, 'owner'), false);
+  });
+});
+
 describe('joinOf', () => {
   test('혼자인 가계부에 한 명이 들어오면 들어온 사람과 관리자를 돌려준다', () => {
     assert.deepEqual(joinOf({ memberUids: ['owner'] }, { memberUids: ['owner', 'partner'] }), {
@@ -58,5 +73,45 @@ describe('joinOf', () => {
     assert.equal(joinOf(undefined, { memberUids: ['owner', 'partner'] }), null);
     assert.equal(joinOf({ memberUids: ['owner'] }, undefined), null);
     assert.equal(joinOf({ memberUids: ['owner'] }, {}), null);
+  });
+});
+
+describe('leaveNoticesOf', () => {
+  const both = { ownerUid: 'owner', memberUids: ['owner', 'partner'] };
+
+  test('초대로 들어온 사람이 나가면 남은 관리자에게 상대가 나갔다고 알린다', () => {
+    assert.deepEqual(leaveNoticesOf(both, { ownerUid: 'owner', memberUids: ['owner'] }), [
+      { uid: 'owner', type: 'memberLeft' },
+    ]);
+  });
+
+  test('관리자가 나가며 넘겨 남은 사람이 관리자가 됐으면 관리자가 됐다고 알린다', () => {
+    assert.deepEqual(leaveNoticesOf(both, { ownerUid: 'partner', memberUids: ['partner'] }), [
+      { uid: 'partner', type: 'becameOwner' },
+    ]);
+  });
+
+  test('혼자 쓰던 관리자가 나가 구성원이 비면 보내지 않는다', () => {
+    assert.deepEqual(
+      leaveNoticesOf({ ownerUid: 'owner', memberUids: ['owner'] }, { ownerUid: 'owner', memberUids: [] }),
+      [],
+    );
+  });
+
+  test('들어오기·이름 바꾸기처럼 구성원이 줄지 않으면 보내지 않는다', () => {
+    assert.deepEqual(leaveNoticesOf({ ownerUid: 'owner', memberUids: ['owner'] }, both), []);
+    assert.deepEqual(leaveNoticesOf(both, { ...both, name: '새 이름' }), []);
+  });
+
+  test('한 번에 두 명이 줄거나 남은 사람이 다른 사람으로 바뀌었으면 보내지 않는다', () => {
+    const three = { ownerUid: 'owner', memberUids: ['owner', 'partner', 'third'] };
+    assert.deepEqual(leaveNoticesOf(three, { ownerUid: 'owner', memberUids: ['owner'] }), []);
+    assert.deepEqual(leaveNoticesOf(both, { ownerUid: 'other', memberUids: ['other'] }), []);
+  });
+
+  test('문서나 구성원 목록이 없으면 보내지 않는다', () => {
+    assert.deepEqual(leaveNoticesOf(undefined, { ownerUid: 'owner', memberUids: ['owner'] }), []);
+    assert.deepEqual(leaveNoticesOf(both, undefined), []);
+    assert.deepEqual(leaveNoticesOf(both, { ownerUid: 'owner' }), []);
   });
 });

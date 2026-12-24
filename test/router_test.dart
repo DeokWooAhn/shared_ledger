@@ -167,6 +167,7 @@ void main() {
       expect(redirectFor(AppGate.ready, Routes.entries), isNull);
       expect(redirectFor(AppGate.ready, Routes.settings), isNull);
       expect(redirectFor(AppGate.ready, Routes.categories), isNull);
+      expect(redirectFor(AppGate.ready, Routes.notifications), isNull);
     });
 
     test('가계부가 없으면 시작 화면과 그 아래의 만들기·입장 화면에 머문다', () {
@@ -174,6 +175,7 @@ void main() {
       expect(redirectFor(AppGate.noLedger, Routes.startCreate), isNull);
       expect(redirectFor(AppGate.noLedger, Routes.startJoin), isNull);
       expect(redirectFor(AppGate.noLedger, Routes.trash), Routes.start);
+      expect(redirectFor(AppGate.noLedger, Routes.notifications), Routes.start);
       expect(redirectFor(AppGate.signedOut, Routes.startJoin), Routes.signIn);
     });
 

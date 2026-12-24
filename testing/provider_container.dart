@@ -46,7 +46,6 @@ linkActivity({
   for (final fake in <LogsActivity>[
     ?ledgers,
     linked.settings,
-    linked.memberPhotos,
     linked.entries,
     linked.templates,
     linked.installments,
@@ -82,6 +81,7 @@ ProviderContainer createContainer({
   FakeEntryPreferencesRepository? entryPreferences,
   FakeThemeModeRepository? themeMode,
   FakePushRepository? push,
+  FakeNotificationsRepository? notifications,
   FakeDeletionFeedbackRepository? deletionFeedback,
   DateTime? now,
 }) {
@@ -115,6 +115,9 @@ ProviderContainer createContainer({
       ),
       themeModeRepositoryProvider.overrideWithValue(themeModeFake),
       pushRepositoryProvider.overrideWithValue(push ?? FakePushRepository()),
+      notificationsRepositoryProvider.overrideWithValue(
+        notifications ?? FakeNotificationsRepository(),
+      ),
       deletionFeedbackRepositoryProvider.overrideWithValue(
         deletionFeedback ?? FakeDeletionFeedbackRepository(),
       ),

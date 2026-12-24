@@ -9,6 +9,7 @@ import '../../domain/model/member.dart';
 import '../../core/widget/keep_all.dart';
 import '../../core/widget/member_avatar.dart';
 import '../../core/widget/sign_out.dart';
+import '../../core/widget/sub_page.dart';
 import '../../core/widget/tab_page.dart';
 import 'invite_sheet.dart';
 import 'leave_ledger_notifier.dart';

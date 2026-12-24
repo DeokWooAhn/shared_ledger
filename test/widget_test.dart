@@ -9,6 +9,7 @@ import 'package:shared_ledger/feature/ledger/join_ledger_screen.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/model/auth_user.dart';
 import 'package:shared_ledger/domain/model/activity.dart';
+import 'package:shared_ledger/feature/notifications/notifications_screen.dart';
 import 'package:shared_ledger/feature/settings/activity_screen.dart';
 import 'package:shared_ledger/domain/model/category.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
@@ -520,13 +521,46 @@ void main() {
           summary: '간식 구입',
           at: DateTime(2026, 10, 15),
         ),
+        // 변경 기록에서 숨기는 기록은 더 새것이어도 최근 변경으로 보이지 않는다.
+        Activity(
+          id: 'hidden',
+          actorUid: 'partner',
+          action: ActivityAction.memberRename,
+          summary: "이름표 '상대' → '바다'",
+          at: DateTime(2026, 10, 15, 1),
+        ),
       ]);
       await settle(tester);
       expect(find.byKey(const Key('home-invite')), findsNothing);
       expect(inMonthHeader(find.byType(MemberAvatar)), findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home-recent')),
+          matching: find.text('간식 구입'),
+        ),
+        findsOneWidget,
+      );
       await tapVisible(tester, const Key('home-recent'));
       await settleRoute(tester);
       expect(find.byType(ActivityScreen), findsOneWidget);
+    });
+
+    testWidgets('머리말의 알림 단추는 변경 기록이 아니라 알림 내역을 연다', (tester) async {
+      await pumpApp(
+        tester,
+        auth: FakeAuthRepository(signedIn: me),
+        ledgers: FakeLedgerRepository([shared]),
+      );
+
+      await tester.tap(find.byKey(const Key('home-notifications')));
+      await settleRoute(tester);
+
+      expect(find.byType(NotificationsScreen), findsOneWidget);
+      expect(find.byType(ActivityScreen), findsNothing);
+      // 탭 막대는 그대로 보이고, 홈 탭을 다시 누르면 홈 첫 화면으로 돌아간다.
+      await openTab(tester, HomeTab.home);
+      await settleRoute(tester);
+      expect(find.byType(NotificationsScreen), findsNothing);
     });
 
     testWidgets('달을 옮기면 내역 탭도 같은 달을 보고, 해를 넘어간다', (tester) async {
@@ -560,7 +594,7 @@ void main() {
       );
 
       expect(inMonthHeader(find.byType(IconButton)), findsOneWidget);
-      expect(inMonthHeader(find.byTooltip('변경 기록')), findsOneWidget);
+      expect(inMonthHeader(find.byTooltip('알림')), findsOneWidget);
       final title = tester.getRect(find.byKey(const Key('month-title')));
       final mark = tester.getRect(
         inMonthHeader(find.byIcon(Icons.keyboard_arrow_down)),
