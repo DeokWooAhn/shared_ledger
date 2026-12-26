@@ -214,6 +214,88 @@ void main() {
       expect(auth.deleteCalls, 1);
     });
 
+    test('그사이 들어간 가계부가 기기 캐시에 아직 없어도 서버 목록으로 찾아 나간다', () async {
+      final auth = FakeAuthRepository(signedIn: me);
+      // 서버에는 shared가 있지만 이 기기는 아직 받지 못했다.
+      final ledgers = FakeLedgerRepository([solo, shared])
+        ..cachedLedgers = const [];
+
+      final deleted = await AuthUseCases(
+        auth,
+        ledgers,
+        FakePushRepository(),
+        FakeDeletionFeedbackRepository(),
+        FakeNotificationsRepository(),
+      ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed);
+
+      expect(deleted, const AccountDeleted());
+      expect(ledgers.leaves.map((l) => l.ledgerId), ['solo', 'shared']);
+      // 지워진 계정이 구성원이나 관리자로 남은 가계부가 없다.
+      expect(await ledgers.fetchMyLedgers('me'), isEmpty);
+      expect(auth.deleteCalls, 1);
+    });
+
+    test(
+      '서버에서 가계부 목록을 확인하지 못하면 계정을 지우지 않고, 다시 시도하면 사유를 한 번만 남기고 탈퇴한다',
+      () async {
+        final auth = FakeAuthRepository(signedIn: me);
+        final ledgers = FakeLedgerRepository([solo, shared])
+          ..cachedLedgers = const []
+          ..failNextFetch = true;
+        final feedback = FakeDeletionFeedbackRepository();
+        final useCases = AuthUseCases(
+          auth,
+          ledgers,
+          FakePushRepository(),
+          feedback,
+          FakeNotificationsRepository(),
+        );
+        Future<DeleteAccountResult> delete() => useCases.deleteAccount(
+          uid: 'me',
+          ledgerIds: ['solo'],
+          feedback: rarelyUsed,
+        );
+
+        await expectLater(
+          delete(),
+          throwsA(
+            isA<SettingsWriteException>().having(
+              (e) => e.reason,
+              'reason',
+              SettingsWriteFailure.offline,
+            ),
+          ),
+        );
+        expect(ledgers.leaves.map((l) => l.ledgerId), ['solo']);
+        expect(feedback.saved, isEmpty);
+        expect(auth.deleteCalls, 0);
+
+        expect(await delete(), const AccountDeleted());
+        expect(ledgers.leaves.map((l) => l.ledgerId), ['solo', 'shared']);
+        expect(feedback.saved, [rarelyUsed]);
+        expect(auth.deleteCalls, 1);
+      },
+    );
+
+    test('서버에서 가계부 목록을 확인하지 못하면 알림 토큰을 지우지 않는다(계정을 계속 쓸 수 있다)', () async {
+      final push = FakePushRepository()
+        ..seedTokens('me', ['device-token-1', 'other-phone']);
+
+      await expectLater(
+        AuthUseCases(
+          FakeAuthRepository(signedIn: me),
+          FakeLedgerRepository([solo])..failNextFetch = true,
+          push,
+          FakeDeletionFeedbackRepository(),
+          FakeNotificationsRepository(),
+        ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed),
+        throwsA(isA<SettingsWriteException>()),
+      );
+
+      expect(push.tokensOf('me'), ['device-token-1', 'other-phone']);
+      expect(push.forgets, 0);
+    });
+
     test('다시 로그인을 취소하면 가계부에서 나가지도, 계정을 지우지도 않는다', () async {
       final auth = FakeAuthRepository(signedIn: me)..cancelNextReauth = true;
       final ledgers = FakeLedgerRepository([shared]);

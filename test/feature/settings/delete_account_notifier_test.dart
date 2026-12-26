@@ -235,4 +235,29 @@ void main() {
     );
     expect(auth.deleteCalls, 0);
   });
+
+  test('가계부에서 나간 뒤 서버에서 목록을 확인하지 못하면 계정을 지우지 않고 연결 문제로 알린다', () async {
+    final auth = FakeAuthRepository(signedIn: me);
+    final ledgers = FakeLedgerRepository([solo])..failNextFetch = true;
+    final feedback = FakeDeletionFeedbackRepository();
+    final container = await signedIn(auth, ledgers, deletionFeedback: feedback);
+    recordStates(container, deleteAccountNotifierProvider);
+    chooseAndAgree(container);
+
+    expect(
+      await container
+          .read(deleteAccountNotifierProvider.notifier)
+          .deleteAccount(),
+      isFalse,
+    );
+
+    expect(ledgers.leaves.map((l) => l.ledgerId), ['solo']);
+    expect(
+      container.read(deleteAccountNotifierProvider).failure,
+      DeleteAccountFailure.offline,
+    );
+    expect(feedback.saved, isEmpty);
+    expect(auth.deleteCalls, 0);
+    expect(container.read(deletingAccountProvider), isFalse);
+  });
 }
