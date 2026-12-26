@@ -1,11 +1,68 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_ledger/data/ledger/firestore_ledger_repository.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
 import 'package:shared_ledger/domain/model/member.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
+import 'package:shared_ledger/domain/repository/settings_repository.dart';
 
 void main() {
+  group('서버에서 읽기', () {
+    final offline = throwsA(
+      isA<SettingsWriteException>().having(
+        (e) => e.reason,
+        'reason',
+        SettingsWriteFailure.offline,
+      ),
+    );
+
+    test('읽은 값을 그대로 돌려준다', () async {
+      expect(await readFromServer(() async => 'value'), 'value');
+    });
+
+    test('서버에 닿지 못하면 연결 문제로 실패한다', () async {
+      for (final code in ['unavailable', 'deadline-exceeded']) {
+        await expectLater(
+          readFromServer<void>(
+            () async =>
+                throw FirebaseException(plugin: 'cloud_firestore', code: code),
+          ),
+          offline,
+        );
+      }
+    });
+
+    test('답이 오지 않으면 기다리다 연결 문제로 실패한다', () async {
+      await expectLater(
+        readFromServer(
+          () => Completer<void>().future,
+          timeout: const Duration(milliseconds: 1),
+        ),
+        offline,
+      );
+    });
+
+    test('연결과 상관없는 실패는 그대로 던진다', () async {
+      await expectLater(
+        readFromServer<void>(
+          () async => throw FirebaseException(
+            plugin: 'cloud_firestore',
+            code: 'permission-denied',
+          ),
+        ),
+        throwsA(
+          isA<FirebaseException>().having(
+            (e) => e.code,
+            'code',
+            'permission-denied',
+          ),
+        ),
+      );
+    });
+  });
+
   test('새 가계부 ID는 만든 사람 uid로 시작한다(보안 규칙이 이 모양만 받는다)', () {
     expect(
       newLedgerId('me', 'aB3dE5gH7jK9mN1pQ3sT'),

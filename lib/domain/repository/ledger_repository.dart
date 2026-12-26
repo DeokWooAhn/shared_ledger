@@ -32,7 +32,15 @@ class JoinLedgerException implements Exception {
 
 abstract interface class LedgerRepository {
   /// 내가 속한 가계부 목록. 먼저 만든 가계부가 앞에 온다.
+  ///
+  /// 첫 값은 기기 캐시일 수 있다. 서버의 지금 목록이 꼭 필요하면 [fetchMyLedgers]를 쓴다.
   Stream<List<Ledger>> watchMyLedgers(String uid);
+
+  /// 내가([uid]) 속한 가계부 목록을 기기 캐시가 아니라 서버에서 한 번 읽는다. 순서는 [watchMyLedgers]와 같다.
+  ///
+  /// 탈퇴처럼 다른 기기에서 막 들어간 가계부까지 빠뜨리면 안 될 때 쓴다. 서버에서 확인하지 못하면(연결 없음, 시간 초과)
+  /// 캐시로 대신하지 않고 `SettingsWriteException`(`SettingsWriteFailure.offline`)으로 실패한다(settings_repository.dart).
+  Future<List<Ledger>> fetchMyLedgers(String uid);
 
   /// 나를 관리자로 하는 가계부를 만들고 id를 돌려준다.
   ///

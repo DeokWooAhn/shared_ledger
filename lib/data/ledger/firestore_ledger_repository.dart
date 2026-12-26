@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../domain/model/holidays.dart';
@@ -12,6 +13,9 @@ import '../settings/firestore_settings_repository.dart';
 import '../templates/firestore_templates_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 import '../../domain/repository/ledger_repository.dart';
+
+/// 내 가계부 목록을 서버에서 읽을 때 기다리는 시간. 연결이 없으면 멈춰 있지 않고 실패한다.
+const ledgerServerReadTimeout = Duration(seconds: 10);
 
 class FirestoreLedgerRepository implements LedgerRepository {
   FirestoreLedgerRepository(
@@ -32,15 +36,23 @@ class FirestoreLedgerRepository implements LedgerRepository {
       _firestore.collection('invites');
 
   @override
-  Stream<List<Ledger>> watchMyLedgers(String uid) => _ledgers
-      .where('memberUids', arrayContains: uid)
-      .snapshots()
-      .map((snapshot) {
-        final docs = [...snapshot.docs]..sort(_byCreatedAt);
-        return [
-          for (final doc in docs) ledgerFromFirestore(doc.id, doc.data()),
-        ];
-      });
+  Stream<List<Ledger>> watchMyLedgers(String uid) =>
+      _myLedgers(uid).snapshots().map(_ledgersIn);
+
+  @override
+  Future<List<Ledger>> fetchMyLedgers(String uid) async => _ledgersIn(
+    await readFromServer(
+      () => _myLedgers(uid).get(const GetOptions(source: Source.server)),
+    ),
+  );
+
+  Query<Map<String, dynamic>> _myLedgers(String uid) =>
+      _ledgers.where('memberUids', arrayContains: uid);
+
+  static List<Ledger> _ledgersIn(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    final docs = [...snapshot.docs]..sort(_byCreatedAt);
+    return [for (final doc in docs) ledgerFromFirestore(doc.id, doc.data())];
+  }
 
   @override
   Future<String> create({
@@ -490,3 +502,23 @@ MemberRole? _invitedRole(Object? value) => switch (value) {
   'viewer' => MemberRole.viewer,
   _ => null,
 };
+
+/// 서버 읽기 [read]를 [timeout]까지 기다린다. 연결이 없거나 시간이 지나면 [SettingsWriteException]
+/// ([SettingsWriteFailure.offline])으로 바꿔 던지고, 다른 실패는 그대로 던진다.
+///
+/// Firebase 없이 시험하려고 읽기를 함수로 받는다.
+Future<T> readFromServer<T>(
+  Future<T> Function() read, {
+  Duration timeout = ledgerServerReadTimeout,
+}) async {
+  try {
+    return await read().timeout(timeout);
+  } on TimeoutException {
+    throw const SettingsWriteException(SettingsWriteFailure.offline);
+  } on FirebaseException catch (e) {
+    if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+      throw const SettingsWriteException(SettingsWriteFailure.offline);
+    }
+    rethrow;
+  }
+}

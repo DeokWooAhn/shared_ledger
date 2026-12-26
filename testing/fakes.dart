@@ -303,6 +303,13 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
   /// true면 다음 나가기가 [SettingsWriteException]이 아닌 오류로 실패한다.
   bool failNextLeave = false;
 
+  /// 값을 넣으면 [watchMyLedgers]가 서버의 지금 목록 대신 이것을 낸다. 다른 기기에서 바뀐 것을 아직 받지 못한
+  /// 기기 캐시를 흉내 낸다. [fetchMyLedgers]는 그대로 서버의 목록을 읽는다.
+  List<Ledger>? cachedLedgers;
+
+  /// true면 다음 [fetchMyLedgers]만 서버에 닿지 못해 [SettingsWriteFailure.offline]으로 실패한다.
+  bool failNextFetch = false;
+
   static Never _fail(String what) => throw FakeFailure('$what failed');
 
   /// 그사이 가계부 목록이 바뀐 것처럼(나간 가계부가 빠지거나 다른 가계부가 앞에 오거나) 목록을 [ledgers]로 바꾼다.
@@ -346,8 +353,19 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     _changes.add(null);
   }
 
-  List<Ledger> _of(String uid) =>
-      _ledgers.where((l) => l.memberUids.contains(uid)).toList();
+  List<Ledger> _of(String uid, {bool cached = false}) =>
+      ((cached ? cachedLedgers : null) ?? _ledgers)
+          .where((l) => l.memberUids.contains(uid))
+          .toList();
+
+  @override
+  Future<List<Ledger>> fetchMyLedgers(String uid) async {
+    if (offline || failNextFetch) {
+      failNextFetch = false;
+      throw const SettingsWriteException(SettingsWriteFailure.offline);
+    }
+    return _of(uid);
+  }
 
   /// 실제 구독처럼 첫 값을 보내기 전에 변경을 듣기 시작한다. 첫 값 바로 뒤에 바뀐 것(달 목록 더하기)도 놓치지 않는다.
   @override
@@ -356,11 +374,13 @@ class FakeLedgerRepository with LogsActivity implements LedgerRepository {
     late final StreamController<List<Ledger>> controller;
     controller = StreamController<List<Ledger>>(
       onListen: () {
-        changes = _changes.stream.listen((_) => controller.add(_of(uid)));
-        controller.add(_of(uid));
+        changes = _changes.stream.listen(
+          (_) => controller.add(_of(uid, cached: true)),
+        );
+        controller.add(_of(uid, cached: true));
       },
       // 취소를 기다리게 하지 않는다. 방송 구독의 취소 Future는 위젯 테스트의 가짜 시간 밖에서 끝나서
-      // 돌려주면 `.first`(탈퇴 직전에 가계부 목록 다시 읽기)가 테스트 안에서 끝나지 않는다.
+      // 돌려주면 `.first`가 테스트 안에서 끝나지 않는다.
       onCancel: () {
         final subscription = changes;
         if (subscription != null) unawaited(subscription.cancel());
