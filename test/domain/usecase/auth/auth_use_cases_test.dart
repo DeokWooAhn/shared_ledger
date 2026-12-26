@@ -277,6 +277,25 @@ void main() {
       },
     );
 
+    test('서버에서 가계부 목록을 확인하지 못하면 알림 토큰을 지우지 않는다(계정을 계속 쓸 수 있다)', () async {
+      final push = FakePushRepository()
+        ..seedTokens('me', ['device-token-1', 'other-phone']);
+
+      await expectLater(
+        AuthUseCases(
+          FakeAuthRepository(signedIn: me),
+          FakeLedgerRepository([solo])..failNextFetch = true,
+          push,
+          FakeDeletionFeedbackRepository(),
+          FakeNotificationsRepository(),
+        ).deleteAccount(uid: 'me', ledgerIds: ['solo'], feedback: rarelyUsed),
+        throwsA(isA<SettingsWriteException>()),
+      );
+
+      expect(push.tokensOf('me'), ['device-token-1', 'other-phone']);
+      expect(push.forgets, 0);
+    });
+
     test('다시 로그인을 취소하면 가계부에서 나가지도, 계정을 지우지도 않는다', () async {
       final auth = FakeAuthRepository(signedIn: me)..cancelNextReauth = true;
       final ledgers = FakeLedgerRepository([shared]);

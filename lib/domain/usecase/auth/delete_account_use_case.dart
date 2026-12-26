@@ -43,10 +43,11 @@ final class FeedbackRejected extends DeleteAccountResult {
 /// 1. 지금 로그인 방법으로 한 번 더 로그인해 본인인지 확인한다(Firebase가 최근 로그인을 요구한다).
 /// 2. 내 가계부([ledgerIds]) 모두에서 나간다(`LeaveLedgerUseCase`와 같다). 함께 쓰는 가계부는 상대가 이어 쓰고
 ///    (관리자였으면 상대가 관리자가 된다), 혼자 쓰던 가계부는 모든 내역과 함께 지워진다. 그사이 이미 나간 가계부는 건너뛴다.
-/// 3. 내 알림 토큰 목록을 지우고 이 기기 토큰을 없앤다. 기기 토큰은 못 없애도 넘어간다(로그아웃과 같다).
-/// 4. 내 가계부 목록을 서버에서 한 번 더 읽어(기기 캐시에는 아직 없을 수 있다), 그사이 같은 계정으로 다른 기기에서 만들거나 들어간 가계부에서도 나간다.
+/// 3. 내 가계부 목록을 서버에서 한 번 더 읽어(기기 캐시에는 아직 없을 수 있다), 그사이 같은 계정으로 다른 기기에서 만들거나 들어간 가계부에서도 나간다.
 ///    시작할 때 받은 [ledgerIds]만 보고 지우면 그 가계부에는 지워진 계정이 유일한 관리자로 남아 아무도 쓸 수 없다.
-///    모두 나간 다음 알림 내역을 지운다. 나간 가계부의 알림은 더 생기지 않으니, 나가기 전에 생긴 것까지 한 번에 지워진다.
+/// 4. 모두 나간 다음 내 알림 토큰 목록을 지우고 이 기기 토큰을 없앤다. 기기 토큰은 못 없애도 넘어간다(로그아웃과 같다).
+///    앞에서 실패해 계정을 계속 쓰면 다른 기기의 알림까지 끊기지 않게 나간 뒤에 지운다.
+///    이어서 알림 내역을 지운다. 나간 가계부의 알림은 더 생기지 않으니, 나가기 전에 생긴 것까지 한 번에 지워진다.
 /// 5. 탈퇴 사유를 익명으로 남긴다. 앞 단계가 실패해 다시 시도할 때 두 번 쌓이지 않게 계정을 지우기 바로 전에 남기고,
 ///    남기지 못해도(`DeletionFeedbackWriteException`) 탈퇴는 이어 간다(사유는 부가 정보다).
 /// 6. 계정을 지운다. 성공하면 로그아웃 상태가 되어 화면 이동 규칙(router.dart)이 로그인 화면으로 옮긴다.
@@ -82,11 +83,11 @@ class DeleteAccountUseCase {
     final normalized = deletionFeedbackOf(feedback.reason, detail);
     if (!await _auth.reauthenticate()) return const ReauthCancelled();
     await _leaveAll(uid, ledgerIds);
+    final left = await _ledgers.fetchMyLedgers(uid);
+    await _leaveAll(uid, [for (final ledger in left) ledger.id]);
     // 계정을 지우면 내 문서를 지울 권한도 없어지니 그 전에 지운다. 토큰 문서를 지워도 하위 컬렉션인 알림 내역은 남아 따로 지운다.
     await _push.deleteTokens(uid);
     await _push.forgetDevice();
-    final left = await _ledgers.fetchMyLedgers(uid);
-    await _leaveAll(uid, [for (final ledger in left) ledger.id]);
     await _notifications.deleteAll(uid);
     await _saveFeedback(normalized);
     await _auth.deleteAccount();
