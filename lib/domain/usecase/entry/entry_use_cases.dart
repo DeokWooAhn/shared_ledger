@@ -1,5 +1,6 @@
 import '../../repository/entries_repository.dart';
 import '../../repository/entry_preferences_repository.dart';
+import '../../repository/product_events_repository.dart';
 import 'load_last_payment_method_use_case.dart';
 import 'save_last_payment_method_use_case.dart';
 import 'purge_entry_use_case.dart';
@@ -15,11 +16,12 @@ class EntryUseCases {
     EntriesRepository entries,
     EntryPreferencesRepository preferences, {
     required DateTime Function() now,
+    ProductEventsRepository events = const NoProductEventsRepository(),
   }) : loadLastPaymentMethod = LoadLastPaymentMethodUseCase(preferences),
        saveLastPaymentMethod = SaveLastPaymentMethodUseCase(preferences),
        watchMonth = WatchMonthUseCase(entries),
        watchRejectedEntries = WatchRejectedEntriesUseCase(entries),
-       saveEntry = SaveEntryUseCase(entries),
+       saveEntry = SaveEntryUseCase(entries, events),
        trashEntry = TrashEntryUseCase(entries, now),
        restoreEntry = RestoreEntryUseCase(entries),
        purgeEntry = PurgeEntryUseCase(entries, now);

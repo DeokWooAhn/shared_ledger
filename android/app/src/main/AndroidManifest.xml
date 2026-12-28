@@ -48,6 +48,13 @@
         <meta-data
             android:name="firebase_crashlytics_collection_enabled"
             android:value="false" />
+        <!-- 사용 기록도 릴리스 빌드에서만 앱이 켠다(lib/main.dart). 화면 이름은 앱이 직접 남겨서 자동 기록은 끈다. -->
+        <meta-data
+            android:name="firebase_analytics_collection_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="google_analytics_automatic_screen_reporting_enabled"
+            android:value="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

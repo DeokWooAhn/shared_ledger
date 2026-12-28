@@ -91,6 +91,9 @@ Future<void> pumpHomeWithClock(
         deletionFeedbackRepositoryProvider.overrideWithValue(
           FakeDeletionFeedbackRepository(),
         ),
+        productEventsRepositoryProvider.overrideWithValue(
+          FakeProductEventsRepository(),
+        ),
         clockProvider.overrideWithValue(now),
       ],
       child: const SharedLedgerApp(),

@@ -1,6 +1,7 @@
 import '../../repository/entries_repository.dart';
 import '../../repository/holidays_repository.dart';
 import '../../repository/ledger_repository.dart';
+import '../../repository/product_events_repository.dart';
 import '../ledger/set_month_start_day_use_case.dart';
 import 'add_month_use_case.dart';
 import 'auto_settle_use_case.dart';
@@ -22,6 +23,7 @@ class MonthUseCases {
     LedgerRepository ledgers,
     HolidaysRepository holidays, {
     required DateTime Function() now,
+    ProductEventsRepository events = const NoProductEventsRepository(),
   }) : planMonthFill = PlanMonthFillUseCase(now),
        fillMonthFromTemplates = FillMonthFromTemplatesUseCase(
          entries,
@@ -29,7 +31,7 @@ class MonthUseCases {
        ),
        planAutoSettle = PlanAutoSettleUseCase(now),
        autoSettle = AutoSettleUseCase(entries, now),
-       addMonth = AddMonthUseCase(entries, holidays, now),
+       addMonth = AddMonthUseCase(entries, holidays, now, events),
        planMonthsBackfill = PlanMonthsBackfillUseCase(now),
        backfillMonths = BackfillMonthsUseCase(entries, ledgers, now),
        setMonthStartDay = SetMonthStartDayUseCase(ledgers, holidays, now);

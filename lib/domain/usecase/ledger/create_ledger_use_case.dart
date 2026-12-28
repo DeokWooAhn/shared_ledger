@@ -1,8 +1,10 @@
 import '../../model/auth_user.dart';
 import '../../model/ledger.dart';
 import '../../model/member.dart';
+import '../../model/product_event.dart';
 import '../../model/year_month.dart';
 import '../../repository/ledger_repository.dart';
+import '../../repository/product_events_repository.dart';
 
 /// 가계부 만들기([CreateLedgerUseCase])의 결과.
 sealed class CreateLedgerResult {
@@ -50,9 +52,10 @@ final class LedgerCreateRejected extends CreateLedgerResult {
 /// 한 달의 시작일은 [monthStartDay]다(기본 1, 달력대로). 범위 밖이면 저장소를 부르지 않고 그 문제를
 /// [LedgerCreateRejected]로 돌려준다([monthStartDayProblemOf]). 만들면 [LedgerCreated]이고, 저장소의 실패는 그대로 던진다.
 class CreateLedgerUseCase {
-  const CreateLedgerUseCase(this._ledgers);
+  const CreateLedgerUseCase(this._ledgers, this._events);
 
   final LedgerRepository _ledgers;
+  final ProductEventsRepository _events;
 
   Future<CreateLedgerResult> call({
     required String name,
@@ -70,6 +73,7 @@ class CreateLedgerUseCase {
       firstMonth: firstMonth,
       monthStartDay: monthStartDay,
     );
+    _events.log(const LedgerCreatedEvent());
     return LedgerCreated(id);
   }
 }

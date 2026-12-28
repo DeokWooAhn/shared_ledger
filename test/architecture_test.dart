@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// lib의 import를 읽어 어기면 실패한다.
 ///
 /// - domain: 다른 레이어와 패키지를 import하지 않는다(순수 Dart, dart: 만)
-/// - data: domain과 Firebase(Storage 포함)·RxDart·shared_preferences(기기 저장) 패키지만
+/// - data: domain과 Firebase(Storage·Analytics 포함)·RxDart·shared_preferences(기기 저장) 패키지만
 /// - core: domain과 Flutter·Riverpod만. data·feature는 못 본다
 /// - feature/<기능>: domain·core와 자기 기능 폴더, Flutter·Riverpod·go_router만. data와 다른 기능은 못 본다.
 ///   사진 선택기(image_picker)와 QR 그리기(qr_flutter)는 설정 기능(feature/settings)만,
@@ -20,6 +20,7 @@ const _allowedPackages = <String, Set<String>>{
   'domain': {},
   'data': {
     'cloud_firestore',
+    'firebase_analytics',
     'firebase_auth',
     'firebase_messaging',
     'firebase_storage',

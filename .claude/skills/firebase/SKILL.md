@@ -47,13 +47,13 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 - 올리려면 google_sign_in_ios가 GoogleSignIn 10(gtm-session-fetcher 4 이상)을 지원하는지 먼저 확인하고,
   `fvm flutter build ios --simulator --debug`까지 통과시킨다.
 - iOS 최소 버전은 15.0이다(Firebase 요구). Xcode 프로젝트와 `ios/Flutter/AppFrameworkInfo.plist`를 같이 맞춘다.
-- `firebase_messaging` 16.7.0과 `firebase_crashlytics` 5.4.0은 `^` 없이 고정했다. 다음 패치 버전부터 다른 Firebase iOS SDK를 끌어온다.
+- `firebase_messaging` 16.7.0, `firebase_crashlytics` 5.4.0, `firebase_analytics` 12.6.0은 `^` 없이 고정했다. 다음 패치 버전부터 다른 Firebase iOS SDK를 끌어온다.
   올릴 때는 Firebase 패키지를 한꺼번에 같은 SDK 버전으로 맞춘다.
 
 ## 오류 보고 (Crashlytics)
 
 - **릴리스 빌드에서만 보낸다.** 네이티브 기본값은 꺼짐이고(`AndroidManifest.xml`, `Info.plist`), `lib/main.dart`가
-  `startCrashReporting(enabled: kReleaseMode)`로 켠다. Maestro 시작점은 부르지 않는다.
+  `startCrashReporting(enabled: kReleaseMode)`로 켠다. Maestro 시작점은 이 함수를 부르지 않고 수집을 직접 끈다.
 - **한 기기에 릴리스와 디버그 빌드를 덮어 설치하면 섞일 수 있다.** 두 빌드의 앱 ID가 같아 켜 둔 수집 설정과 보내지 않은 보고서를 같이 쓴다.
   릴리스 위에 디버그를 깔면 앱이 수집을 끄기 전에 전송이 시작될 수 있고, 디버그의 네이티브 충돌은 다음 릴리스 실행 때 올라갈 수 있다.
   개발 기기에서만 생기는 일이다. 콘솔에 섞이면 안 될 때는 앱을 지우고 다시 설치한다.
@@ -63,6 +63,20 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 - iOS 디버그 심볼(dSYM)은 Xcode의 `Upload Crashlytics Symbols` 단계가 릴리스 기기 빌드에서만 올린다. FlutterFire CLI가 필요 없다.
   그래서 `firebase.json`의 `uploadDebugSymbols`는 `false`로 둔다. `true`면 `flutterfire configure`가 같은 일을 하는 단계를 하나 더 넣는다.
 - `flutter build`에 `--obfuscate`를 쓰기 시작하면 Dart 스택을 읽을 심볼도 따로 올려야 한다(`firebase crashlytics:symbols:upload`).
+
+## 사용 기록 (Google Analytics)
+
+- **릴리스 빌드에서만 모은다.** 네이티브 기본값은 꺼짐이고(`AndroidManifest.xml`, `Info.plist`), `lib/main.dart`가 켠다.
+  Maestro 시작점은 `ProductEvent`를 버리고, 릴리스가 켜 둔 값이 기기에 남아 있어도 이어지지 않게 수집을 직접 끈다.
+  한 기기에 릴리스와 디버그를 덮어 설치할 때 섞일 수 있는 것은 위의 '오류 보고'와 같다.
+- **콘솔에서 Google Analytics를 연결해야 쌓인다(2026-12-28에 아직 연결 전).** 프로젝트 소유자가 Firebase 콘솔의 프로젝트 설정 → 통합에서 연결하고,
+  설정 파일을 다시 받는다(위 '설정 파일 다시 만들기'). `GoogleService-Info.plist`의 `IS_ANALYTICS_ENABLED`가 연결 전에는 `false`다.
+- 남길 일은 `ProductEvent`(domain)에 더하고 이름은 `analyticsEventOf`(data)가 정한다. 그 일을 하는 UseCase가 **성공한 뒤에만** 남긴다.
+  이벤트 이름을 바꾸면 콘솔에서 앞의 기록과 이어지지 않는다.
+- 화면 조회는 `router.dart`가 경로의 틀(`fullPath`)로 남긴다. 실제 주소를 쓰면 초대 코드가 들어간다. SDK의 자동 화면 기록은 껐다.
+- 금액·제목·메모·이름·uid·가계부 id·초대 코드를 보내지 않고, `setUserId`·`setUserProperty`를 쓰지 않는다.
+- 광고를 넣을 예정이라 `AD_ID` 권한을 빼지 않는다(`docs/plan.md`). 스토어 개인정보 양식에 광고 ID 수집을 적어야 한다.
+- 새 항목은 서버를 기다리지 않고 남긴다. 오프라인으로 더한 항목을 서버가 나중에 거부해도 `entry_added`는 남아 있다.
 
 ## 보안 규칙 배포
 

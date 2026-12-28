@@ -1,8 +1,10 @@
 import '../../model/installment.dart';
 import '../../model/ledger.dart';
 import '../../model/ledger_entries.dart';
+import '../../model/product_event.dart';
 import '../../model/year_month.dart';
 import '../../repository/installments_repository.dart';
+import '../../repository/product_events_repository.dart';
 
 /// [ledger]의 [month]에 신용카드 할부를 더한다. 1회차가 [month]에 들어간다. 작성자는 [uid]다.
 ///
@@ -11,9 +13,10 @@ import '../../repository/installments_repository.dart';
 /// 그달에 처음 넣는 항목이면 가계부의 항목 있는 달 목록에 그달을 같이 더한다([Ledger.needsToRecord]).
 /// 온라인에서만 되고, 못 하면 [InstallmentWriteException]을 던진다.
 class AddInstallmentUseCase {
-  const AddInstallmentUseCase(this._installments);
+  const AddInstallmentUseCase(this._installments, this._events);
 
   final InstallmentsRepository _installments;
+  final ProductEventsRepository _events;
 
   Future<InstallmentProblems> call({
     required Ledger ledger,
@@ -56,6 +59,7 @@ class AddInstallmentUseCase {
       uid: uid,
       recordMonth: ledger.needsToRecord(month),
     );
+    _events.log(const InstallmentAdded());
     return problems;
   }
 }

@@ -61,6 +61,9 @@ dependencies:
   # 배포한 앱에서 처리하지 못한 오류를 모은다. 릴리스 빌드에서만 켠다(lib/crash_reporting.dart).
   # firebase_messaging과 같은 이유로 정확히 고정한다. 5.4.1은 Firebase iOS SDK 12.19.3을 끌어온다.
   firebase_crashlytics: 5.4.0
+  # 앱을 어떻게 쓰는지(가입 흐름, 기록 습관)를 본다. 릴리스 빌드에서만 켠다(lib/main.dart).
+  # 같은 이유로 정확히 고정한다. 12.6.0이 Firebase iOS SDK 12.19.0 묶음이다.
+  firebase_analytics: 12.6.0
 
 dev_dependencies:
   flutter_test:
