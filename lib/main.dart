@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'crash_reporting.dart';
 import 'data/entries/firestore_entries_repository.dart';
 import 'di.dart';
 import 'firebase_options.dart';
@@ -26,6 +28,14 @@ Future<void> main() async {
   // 시스템 바 뒤까지 그리고, 화면은 SafeArea로 가려지지 않게 한다. 바 색은 app.dart에서 정한다.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // 뒤의 준비 단계에서 난 오류도 남도록 Firebase 바로 다음에 켠다. 개발 중의 오류는 보내지 않는다.
+  final crashlytics = FirebaseCrashlytics.instance;
+  await startCrashReporting(
+    enabled: kReleaseMode,
+    setCollectionEnabled: crashlytics.setCrashlyticsCollectionEnabled,
+    record: (error, stack, {required fatal}) =>
+        crashlytics.recordError(error, stack, fatal: fatal),
+  );
   if (kDebugMode && _firestoreEmulatorHost.isNotEmpty) {
     // Firestore와 Storage는 같이 에뮬레이터로 보낸다. 사진 포인터(Firestore)만 로컬이고 사진 파일(Storage)이
     // 운영 버킷이면, 사진을 바꾸거나 지울 때 포인터는 로컬에서 바뀌는데 운영 사진 파일이 실제로 지워진다.

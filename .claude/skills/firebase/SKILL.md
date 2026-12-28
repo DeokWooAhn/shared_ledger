@@ -47,6 +47,22 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 - 올리려면 google_sign_in_ios가 GoogleSignIn 10(gtm-session-fetcher 4 이상)을 지원하는지 먼저 확인하고,
   `fvm flutter build ios --simulator --debug`까지 통과시킨다.
 - iOS 최소 버전은 15.0이다(Firebase 요구). Xcode 프로젝트와 `ios/Flutter/AppFrameworkInfo.plist`를 같이 맞춘다.
+- `firebase_messaging` 16.7.0과 `firebase_crashlytics` 5.4.0은 `^` 없이 고정했다. 다음 패치 버전부터 다른 Firebase iOS SDK를 끌어온다.
+  올릴 때는 Firebase 패키지를 한꺼번에 같은 SDK 버전으로 맞춘다.
+
+## 오류 보고 (Crashlytics)
+
+- **릴리스 빌드에서만 보낸다.** 네이티브 기본값은 꺼짐이고(`AndroidManifest.xml`, `Info.plist`), `lib/main.dart`가
+  `startCrashReporting(enabled: kReleaseMode)`로 켠다. Maestro 시작점은 부르지 않는다.
+- **한 기기에 릴리스와 디버그 빌드를 덮어 설치하면 섞일 수 있다.** 두 빌드의 앱 ID가 같아 켜 둔 수집 설정과 보내지 않은 보고서를 같이 쓴다.
+  릴리스 위에 디버그를 깔면 앱이 수집을 끄기 전에 전송이 시작될 수 있고, 디버그의 네이티브 충돌은 다음 릴리스 실행 때 올라갈 수 있다.
+  개발 기기에서만 생기는 일이다. 콘솔에 섞이면 안 될 때는 앱을 지우고 다시 설치한다.
+- **Dart 오류의 글은 보내지 않는다.** 입력값이나 uid가 든 문서 경로가 섞일 수 있어 종류·코드와 스택만 남긴다(`crashSummaryOf`).
+  `FlutterError.onError`와 `PlatformDispatcher.onError`로 들어온 오류에만 해당한다. 앱을 끄는 네이티브 오류는 SDK가 직접 기록해 이 요약을 거치지 않는다.
+  `setUserIdentifier`·`setCustomKey`·`log`를 쓰게 되면 금액·메모·이메일·uid를 넣지 않는다.
+- iOS 디버그 심볼(dSYM)은 Xcode의 `Upload Crashlytics Symbols` 단계가 릴리스 기기 빌드에서만 올린다. FlutterFire CLI가 필요 없다.
+  그래서 `firebase.json`의 `uploadDebugSymbols`는 `false`로 둔다. `true`면 `flutterfire configure`가 같은 일을 하는 단계를 하나 더 넣는다.
+- `flutter build`에 `--obfuscate`를 쓰기 시작하면 Dart 스택을 읽을 심볼도 따로 올려야 한다(`firebase crashlytics:symbols:upload`).
 
 ## 보안 규칙 배포
 

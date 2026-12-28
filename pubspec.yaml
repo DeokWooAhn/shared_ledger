@@ -58,6 +58,9 @@ dependencies:
   # Firebase iOS SDK 버전 하나를 못 박는데, 16.7.1은 firebase_core 4.15.2와 SDK 12.19.3을 끌어와
   # SDK 12.19.0에 고정된 auth·firestore·storage와 iOS(SPM)에서 충돌한다. 16.7.0이 같은 12.19.0 묶음이다.
   firebase_messaging: 16.7.0
+  # 배포한 앱에서 처리하지 못한 오류를 모은다. 릴리스 빌드에서만 켠다(lib/crash_reporting.dart).
+  # firebase_messaging과 같은 이유로 정확히 고정한다. 5.4.1은 Firebase iOS SDK 12.19.3을 끌어온다.
+  firebase_crashlytics: 5.4.0
 
 dev_dependencies:
   flutter_test:
