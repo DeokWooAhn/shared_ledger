@@ -87,20 +87,28 @@ void main() {
     expect(crashes.single.fatal, isTrue);
   });
 
-  test('오류를 보내지 못해도 새 오류를 만들지 않는다', () async {
-    final leaked = <Object>[];
-    await runZonedGuarded(() async {
-      await start(
-        enabled: true,
-        recorder: (error, stack, {required fatal}) async =>
-            throw PlatformException(code: 'unavailable'),
-      );
-      PlatformDispatcher.instance.onError!(StateError('오류'), StackTrace.empty);
-      await pumpEventQueue();
-    }, (error, _) => leaked.add(error));
+  // Error도 새면 안 된다. 새면 onError가 다시 받아 보고가 끝없이 돈다.
+  for (final failure in <Object>[
+    PlatformException(code: 'unavailable'),
+    StateError('보고 실패'),
+  ]) {
+    test('보내다 ${failure.runtimeType}가 나도 새 오류를 만들지 않는다', () async {
+      final leaked = <Object>[];
+      await runZonedGuarded(() async {
+        await start(
+          enabled: true,
+          recorder: (error, stack, {required fatal}) async => throw failure,
+        );
+        PlatformDispatcher.instance.onError!(
+          StateError('오류'),
+          StackTrace.empty,
+        );
+        await pumpEventQueue();
+      }, (error, _) => leaked.add(error));
 
-    expect(leaked, isEmpty);
-  });
+      expect(leaked, isEmpty);
+    });
+  }
 
   test('수집을 켜지 못하면 오류 처리를 바꾸지 않고 앱을 계속 띄운다', () async {
     final before = PlatformDispatcher.instance.onError;

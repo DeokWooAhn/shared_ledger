@@ -187,7 +187,8 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
   `StreamSubscription`과 Notifier는 닫는 곳이 있어야 한다.
 - **오류:** 빈 `catch`를 쓰지 않는다. 처리할 예외만 `on XxxException`으로 잡고 나머지는 다시 던진다.
   `Error`(StateError, TypeError 같은 프로그래머 오류)를 잡아 숨기지 않는다. 사용자가 취소한 것은 실패가 아니다(로그인은 false를 돌려준다).
-  기록된 예외는 앱 테마 읽기(`SharedPreferencesThemeModeRepository.load`) 한 곳으로, 기기에 남은 다른 형식 값에 플러그인이 던지는 `TypeError`만 잡아 시스템 테마로 둔다(앱 시작 전이라 놓치면 앱이 뜨지 않는다).
+  기록된 예외는 두 곳이다. 오류 보고(`startCrashReporting`)는 보고 실패가 다시 보고로 돌아와 끝없이 돌지 않게 `Error`까지 잡아 기기 로그에 남긴다.
+  앱 테마 읽기(`SharedPreferencesThemeModeRepository.load`)는 기기에 남은 다른 형식 값에 플러그인이 던지는 `TypeError`만 잡아 시스템 테마로 둔다(앱 시작 전이라 놓치면 앱이 뜨지 않는다).
   Notifier의 마지막 처리도 `catch (e)`가 아니라 `on Exception catch (e)`다(2026-11-06). 가짜 저장소는 예상 밖 실패를 `FakeFailure`(Exception)로 흉내 낸다.
   Riverpod은 공급자가 `Exception`으로 실패하면 최대 10번 다시 시도하고 `Error`는 다시 시도하지 않는다. 테스트는 `noRetry`로 끈다(`testing/provider_container.dart`).
 - **실패는 문구가 아니라 값으로:** 저장소는 도메인 실패(`JoinFailure`)를, UseCase와 domain 검사는 입력 문제(`InviteCodeProblem`, `NameProblem`)를,
