@@ -53,7 +53,7 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 ## 오류 보고 (Crashlytics)
 
 - **릴리스 빌드에서만 보낸다.** 네이티브 기본값은 꺼짐이고(`AndroidManifest.xml`, `Info.plist`), `lib/main.dart`가
-  `startCrashReporting(enabled: kReleaseMode)`로 켠다. Maestro 시작점은 부르지 않는다.
+  `startCrashReporting(enabled: kReleaseMode)`로 켠다. Maestro 시작점은 이 함수를 부르지 않고 수집을 직접 끈다.
 - **한 기기에 릴리스와 디버그 빌드를 덮어 설치하면 섞일 수 있다.** 두 빌드의 앱 ID가 같아 켜 둔 수집 설정과 보내지 않은 보고서를 같이 쓴다.
   릴리스 위에 디버그를 깔면 앱이 수집을 끄기 전에 전송이 시작될 수 있고, 디버그의 네이티브 충돌은 다음 릴리스 실행 때 올라갈 수 있다.
   개발 기기에서만 생기는 일이다. 콘솔에 섞이면 안 될 때는 앱을 지우고 다시 설치한다.

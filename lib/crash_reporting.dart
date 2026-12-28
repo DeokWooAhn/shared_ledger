@@ -15,7 +15,7 @@ typedef RecordCrash =
 /// 처리하지 못한 오류를 Crashlytics로 보내기 시작한다. 시작점(main.dart)이 첫 화면을 그리기 전에 한 번 부른다.
 ///
 /// [enabled]가 false면(디버그·프로필 빌드) 수집을 끄고 오류 처리도 바꾸지 않는다. 수집 여부는 기기에 남으므로 끌 때도 알린다.
-/// 네이티브 기본값도 꺼 두었다(AndroidManifest.xml, Info.plist). 그래서 이 함수를 부르지 않는 Maestro 시작점도 새로 설치하면 보내지 않는다.
+/// 네이티브 기본값도 꺼 두었다(AndroidManifest.xml, Info.plist). Maestro 시작점은 이 함수를 부르지 않고 수집을 직접 끈다.
 /// 한 기기에서 릴리스와 디버그 빌드를 덮어 설치할 때의 예외는 firebase 스킬의 '오류 보고'에 있다.
 /// 오류 보고를 켜지 못해도 앱은 그대로 뜬다.
 Future<void> startCrashReporting({
