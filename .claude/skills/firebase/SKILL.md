@@ -69,8 +69,12 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 - **릴리스 빌드에서만 모은다.** 네이티브 기본값은 꺼짐이고(`AndroidManifest.xml`, `Info.plist`), `lib/main.dart`가 켠다.
   Maestro 시작점은 `ProductEvent`를 버리고, 릴리스가 켜 둔 값이 기기에 남아 있어도 이어지지 않게 수집을 직접 끈다.
   한 기기에 릴리스와 디버그를 덮어 설치할 때 섞일 수 있는 것은 위의 '오류 보고'와 같다.
-- **콘솔에서 Google Analytics를 연결해야 쌓인다(2026-12-28에 아직 연결 전).** 프로젝트 소유자가 Firebase 콘솔의 프로젝트 설정 → 통합에서 연결하고,
-  설정 파일을 다시 받는다(위 '설정 파일 다시 만들기'). `GoogleService-Info.plist`의 `IS_ANALYTICS_ENABLED`가 연결 전에는 `false`다.
+- 콘솔의 Google Analytics는 2026-12-28에 연결했다(프로젝트 설정 → 통합, Android·iOS 앱 둘 다). Android 릴리스 빌드의 `screen_view`와 `entry_added`가
+  콘솔의 DebugView에 오는 것을 같은 날 실기기로 확인했다. iOS는 아직 확인하지 않았다.
+  연결한 뒤 새로 받은 설정 파일이 전과 같아 바꾸지 않았다. `GoogleService-Info.plist`의 `IS_ANALYTICS_ENABLED`는 연결한 뒤에도 `false`지만
+  iOS SDK(12.19.0)가 읽지 않는 값이라 수집과 관계없다.
+- Android 기록을 바로 보려면 릴리스 빌드를 깔고 `adb shell setprop debug.firebase.analytics.app com.ahn.sharedledger`를 실행한 뒤 앱을 켠다.
+  콘솔의 DebugView에서 그 기기를 고른다(기기마다 따로, 최근 30분만 보인다). 끝나면 값을 `.none.`으로 되돌린다.
 - 남길 일은 `ProductEvent`(domain)에 더하고 이름은 `analyticsEventOf`(data)가 정한다. 그 일을 하는 UseCase가 **성공한 뒤에만** 남긴다.
   이벤트 이름을 바꾸면 콘솔에서 앞의 기록과 이어지지 않는다.
 - 화면 조회는 `router.dart`가 경로의 틀(`fullPath`)로 남긴다. 실제 주소를 쓰면 초대 코드가 들어간다. SDK의 자동 화면 기록은 껐다.
