@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'crash_reporting.dart';
+import 'data/analytics/firebase_product_events_repository.dart';
 import 'data/entries/firestore_entries_repository.dart';
 import 'di.dart';
 import 'firebase_options.dart';
@@ -36,6 +38,12 @@ Future<void> main() async {
     record: (error, stack, {required fatal}) =>
         crashlytics.recordError(error, stack, fatal: fatal),
   );
+  // 사용 기록도 릴리스 빌드에서만 모은다. 켠 값이 기기에 남으므로 끌 때도 알린다.
+  final productEvents = FirebaseProductEventsRepository(
+    FirebaseAnalytics.instance,
+    onFailure: (error) =>
+        debugPrint('사용 기록을 남기지 못했다: ${crashSummaryOf(error)}'),
+  )..setEnabled(kReleaseMode);
   if (kDebugMode && _firestoreEmulatorHost.isNotEmpty) {
     // Firestore와 Storage는 같이 에뮬레이터로 보낸다. 사진 포인터(Firestore)만 로컬이고 사진 파일(Storage)이
     // 운영 버킷이면, 사진을 바꾸거나 지울 때 포인터는 로컬에서 바뀌는데 운영 사진 파일이 실제로 지워진다.
@@ -58,6 +66,9 @@ Future<void> main() async {
   final entries = FirestoreEntriesRepository(FirebaseFirestore.instance);
   unawaited(entries.checkUnsentFromLastRun());
   // 앱 테마를 기기에서 읽어 둔 뒤에 띄워서, 로그인·불러오는 중 화면부터 고른 밝기로 그린다.
-  final overrides = await repositoryOverrides(entries: entries);
+  final overrides = await repositoryOverrides(
+    entries: entries,
+    productEvents: productEvents,
+  );
   runApp(ProviderScope(overrides: overrides, child: const SharedLedgerApp()));
 }

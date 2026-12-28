@@ -10,6 +10,7 @@ import '../../domain/repository/installments_repository.dart';
 import '../../domain/repository/ledger_repository.dart';
 import '../../domain/repository/member_photo_repository.dart';
 import '../../domain/repository/notifications_repository.dart';
+import '../../domain/repository/product_events_repository.dart';
 import '../../domain/repository/push_repository.dart';
 import '../../domain/repository/settings_repository.dart';
 import '../../domain/repository/templates_repository.dart';
@@ -74,4 +75,8 @@ final notificationsRepositoryProvider = Provider<NotificationsRepository>(
 
 final deletionFeedbackRepositoryProvider = Provider<DeletionFeedbackRepository>(
   (ref) => _notProvided('deletionFeedbackRepositoryProvider'),
+);
+
+final productEventsRepositoryProvider = Provider<ProductEventsRepository>(
+  (ref) => _notProvided('productEventsRepositoryProvider'),
 );

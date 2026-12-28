@@ -1,8 +1,10 @@
 import '../../model/entry_edit.dart';
 import '../../model/ledger.dart';
 import '../../model/ledger_entries.dart';
+import '../../model/product_event.dart';
 import '../../model/year_month.dart';
 import '../../repository/entries_repository.dart';
+import '../../repository/product_events_repository.dart';
 
 /// [ledger]의 [month]에 [draft]를 저장한다. [original]이 없으면 새 항목을 더하고, 있으면 그 항목을 고친다.
 ///
@@ -12,9 +14,10 @@ import '../../repository/entries_repository.dart';
 /// 고치기는 [original](고치기 화면을 열 때의 항목)과 견주어 내가 바꾼 칸만 쓴다. 그사이 상대가 같은 칸을 다르게
 /// 바꿨으면 [choice]대로 고르고, 없으면 [EntryEditConflict]를 던진다([EntriesRepository.update]).
 class SaveEntryUseCase {
-  const SaveEntryUseCase(this._entries);
+  const SaveEntryUseCase(this._entries, this._events);
 
   final EntriesRepository _entries;
+  final ProductEventsRepository _events;
 
   Future<Set<EntryProblem>> call({
     required Ledger ledger,
@@ -34,6 +37,7 @@ class SaveEntryUseCase {
         uid: uid,
         recordMonth: ledger.needsToRecord(month),
       );
+      _events.log(EntryAdded(draft.kind));
     } else {
       await _entries.update(
         ledgerId: ledger.id,

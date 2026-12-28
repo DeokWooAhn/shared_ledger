@@ -2,8 +2,10 @@ import '../../model/expense_template.dart';
 import '../../model/holidays.dart';
 import '../../model/ledger.dart';
 import '../../model/ledger_entries.dart';
+import '../../model/product_event.dart';
 import '../../model/year_month.dart';
 import '../../repository/holidays_repository.dart';
+import '../../repository/product_events_repository.dart';
 import '../../repository/templates_repository.dart';
 import '../holiday/load_holidays_use_case.dart';
 
@@ -17,10 +19,11 @@ import '../holiday/load_holidays_use_case.dart';
 /// 그달에 처음 넣는 항목이면 가계부의 항목 있는 달 목록에 그달을 같이 더한다([Ledger.needsToRecord]).
 /// 온라인에서만 되고, 못 하면 [TemplateWriteException]을 던진다.
 class AddFixedEntryUseCase {
-  const AddFixedEntryUseCase(this._templates, this._holidays);
+  const AddFixedEntryUseCase(this._templates, this._holidays, this._events);
 
   final TemplatesRepository _templates;
   final HolidaysRepository _holidays;
+  final ProductEventsRepository _events;
 
   Future<Set<EntryProblem>> call({
     required Ledger ledger,
@@ -70,6 +73,7 @@ class AddFixedEntryUseCase {
       recordMonth: ledger.needsToRecord(month),
       startDay: startDay,
     );
+    _events.log(EntryAdded(entry.kind));
     return const {};
   }
 }

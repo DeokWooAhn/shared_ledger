@@ -2,6 +2,7 @@ import '../../repository/auth_repository.dart';
 import '../../repository/deletion_feedback_repository.dart';
 import '../../repository/ledger_repository.dart';
 import '../../repository/notifications_repository.dart';
+import '../../repository/product_events_repository.dart';
 import '../../repository/push_repository.dart';
 import 'cancel_sign_up_use_case.dart';
 import 'delete_account_use_case.dart';
@@ -19,20 +20,21 @@ class AuthUseCases {
     LedgerRepository ledgers,
     PushRepository push,
     DeletionFeedbackRepository deletionFeedback,
-    NotificationsRepository notifications,
-  ) : watchAuthUser = WatchAuthUserUseCase(auth),
-      signInWithGoogle = SignInWithGoogleUseCase(auth),
-      signInWithApple = SignInWithAppleUseCase(auth),
-      updateDisplayName = UpdateDisplayNameUseCase(auth),
-      signOut = SignOutUseCase(auth, push),
-      deleteAccount = DeleteAccountUseCase(
-        auth,
-        ledgers,
-        push,
-        deletionFeedback,
-        notifications,
-      ),
-      cancelSignUp = CancelSignUpUseCase(auth, push, notifications);
+    NotificationsRepository notifications, {
+    ProductEventsRepository events = const NoProductEventsRepository(),
+  }) : watchAuthUser = WatchAuthUserUseCase(auth),
+       signInWithGoogle = SignInWithGoogleUseCase(auth, events),
+       signInWithApple = SignInWithAppleUseCase(auth, events),
+       updateDisplayName = UpdateDisplayNameUseCase(auth),
+       signOut = SignOutUseCase(auth, push),
+       deleteAccount = DeleteAccountUseCase(
+         auth,
+         ledgers,
+         push,
+         deletionFeedback,
+         notifications,
+       ),
+       cancelSignUp = CancelSignUpUseCase(auth, push, notifications);
 
   final WatchAuthUserUseCase watchAuthUser;
   final SignInWithGoogleUseCase signInWithGoogle;

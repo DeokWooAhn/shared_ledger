@@ -45,6 +45,7 @@ Future<void> pumpApp(
   FakePushRepository? push,
   FakeNotificationsRepository? notifications,
   FakeDeletionFeedbackRepository? deletionFeedback,
+  FakeProductEventsRepository? productEvents,
   Size size = phoneSize,
   bool settleAfterPump = true,
 }) async {
@@ -91,6 +92,9 @@ Future<void> pumpApp(
         ),
         deletionFeedbackRepositoryProvider.overrideWithValue(
           deletionFeedback ?? FakeDeletionFeedbackRepository(),
+        ),
+        productEventsRepositoryProvider.overrideWithValue(
+          productEvents ?? FakeProductEventsRepository(),
         ),
         clockProvider.overrideWithValue(() => testNow),
       ],

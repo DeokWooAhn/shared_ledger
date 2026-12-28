@@ -1,4 +1,5 @@
 import '../../repository/installments_repository.dart';
+import '../../repository/product_events_repository.dart';
 import 'add_installment_use_case.dart';
 import 'fill_month_installments_use_case.dart';
 import 'plan_installment_fill_use_case.dart';
@@ -11,8 +12,9 @@ class InstallmentUseCases {
   InstallmentUseCases(
     InstallmentsRepository installments, {
     required DateTime Function() now,
+    ProductEventsRepository events = const NoProductEventsRepository(),
   }) : watchInstallments = WatchInstallmentsUseCase(installments),
-       addInstallment = AddInstallmentUseCase(installments),
+       addInstallment = AddInstallmentUseCase(installments, events),
        stopInstallment = StopInstallmentUseCase(installments),
        resumeInstallment = ResumeInstallmentUseCase(installments),
        fillMonthInstallments = FillMonthInstallmentsUseCase(installments),

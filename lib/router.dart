@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/providers/providers.dart';
+import 'core/providers/usecases.dart';
 import 'domain/model/auth_user.dart';
 import 'domain/model/invite.dart';
 import 'domain/model/ledger.dart';
@@ -480,6 +481,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
-  ref.onDispose(router.dispose);
+  // 화면이 바뀔 때마다 경로의 틀을 남긴다. 탭을 바꾸는 것은 NavigatorObserver로 잡히지 않아서 라우터를 본다.
+  String? viewed;
+  void logScreenView() {
+    final screen = router.state.fullPath;
+    // 잠깐 거치는 불러오는 중 화면과, 화면은 그대로인데 다시 알려 온 것은 건너뛴다.
+    if (screen == null || screen == Routes.loading || screen == viewed) return;
+    viewed = screen;
+    ref.read(productEventUseCasesProvider).logScreenView(screen);
+  }
+
+  router.routerDelegate.addListener(logScreenView);
+  ref
+    ..onDispose(() => router.routerDelegate.removeListener(logScreenView))
+    ..onDispose(router.dispose);
   return router;
 });

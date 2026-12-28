@@ -1,7 +1,9 @@
 import '../../model/invite.dart';
 import '../../model/member.dart';
 import '../../model/name_problem.dart';
+import '../../model/product_event.dart';
 import '../../repository/ledger_repository.dart';
+import '../../repository/product_events_repository.dart';
 import '../../repository/settings_repository.dart';
 
 /// 서버에 닿지 못해 참여가 실패했을 때([JoinFailure.offline]) 다시 시도하기 전에 기다리는 시간.
@@ -26,12 +28,14 @@ const joinRetryDelays = [
 class JoinLedgerUseCase {
   const JoinLedgerUseCase(
     this._ledgers,
-    this._settings, {
+    this._settings,
+    this._events, {
     Future<void> Function(Duration)? wait,
   }) : _wait = wait ?? Future<void>.delayed;
 
   final LedgerRepository _ledgers;
   final SettingsRepository _settings;
+  final ProductEventsRepository _events;
   final Future<void> Function(Duration) _wait;
 
   Future<InviteCodeProblem?> call({
@@ -45,6 +49,7 @@ class JoinLedgerUseCase {
     for (var attempt = 0; ; attempt++) {
       try {
         final ledgerId = await _ledgers.joinWithInvite(code: code, uid: uid);
+        _events.log(const LedgerJoined());
         // 여기부터는 참여가 끝난 뒤다. 이름표 단계의 실패로 참여를 실패라고 알리지 않는다.
         try {
           await _renameMySlot(

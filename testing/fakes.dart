@@ -12,6 +12,7 @@ import 'package:shared_ledger/domain/repository/installments_repository.dart';
 import 'package:shared_ledger/domain/repository/ledger_repository.dart';
 import 'package:shared_ledger/domain/repository/member_photo_repository.dart';
 import 'package:shared_ledger/domain/repository/notifications_repository.dart';
+import 'package:shared_ledger/domain/repository/product_events_repository.dart';
 import 'package:shared_ledger/domain/repository/push_repository.dart';
 import 'package:shared_ledger/domain/repository/settings_repository.dart';
 import 'package:shared_ledger/domain/repository/templates_repository.dart';
@@ -32,6 +33,7 @@ import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/member.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
 import 'package:shared_ledger/domain/model/payment_method.dart';
+import 'package:shared_ledger/domain/model/product_event.dart';
 import 'package:shared_ledger/domain/model/trashed_entry.dart';
 import 'package:shared_ledger/domain/model/year_month.dart';
 
@@ -2908,6 +2910,24 @@ class FakeDeletionFeedbackRepository implements DeletionFeedbackRepository {
     }
     saved.add(feedback);
   }
+}
+
+/// 사용 기록 가짜. 남긴 이벤트를 [logged]에 순서대로 둔다.
+class FakeProductEventsRepository implements ProductEventsRepository {
+  final logged = <ProductEvent>[];
+
+  /// 화면 조회를 뺀 이벤트.
+  List<ProductEvent> get actions =>
+      logged.where((event) => event is! ScreenViewed).toList();
+
+  /// 연 화면의 경로 틀.
+  List<String> get screens => [
+    for (final event in logged)
+      if (event case ScreenViewed(:final screen)) screen,
+  ];
+
+  @override
+  void log(ProductEvent event) => logged.add(event);
 }
 
 /// 사용자와 가계부가 같은 경우에만 마지막 결제수단을 돌려준다.

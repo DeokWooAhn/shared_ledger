@@ -9,6 +9,7 @@ import '../../domain/usecase/ledger/ledger_use_cases.dart';
 import '../../domain/usecase/member_photo/member_photo_use_cases.dart';
 import '../../domain/usecase/month/month_use_cases.dart';
 import '../../domain/usecase/notification/notification_use_cases.dart';
+import '../../domain/usecase/product_event/product_event_use_cases.dart';
 import '../../domain/usecase/push/push_use_cases.dart';
 import '../../domain/usecase/settings/settings_use_cases.dart';
 import '../../domain/usecase/summary/summary_use_cases.dart';
@@ -28,6 +29,7 @@ final authUseCasesProvider = Provider<AuthUseCases>(
     ref.watch(pushRepositoryProvider),
     ref.watch(deletionFeedbackRepositoryProvider),
     ref.watch(notificationsRepositoryProvider),
+    events: ref.watch(productEventsRepositoryProvider),
   ),
 );
 
@@ -43,6 +45,7 @@ final ledgerUseCasesProvider = Provider<LedgerUseCases>(
   (ref) => LedgerUseCases(
     ref.watch(ledgerRepositoryProvider),
     ref.watch(settingsRepositoryProvider),
+    events: ref.watch(productEventsRepositoryProvider),
   ),
 );
 
@@ -62,6 +65,7 @@ final entryUseCasesProvider = Provider<EntryUseCases>(
     ref.watch(entriesRepositoryProvider),
     ref.watch(entryPreferencesRepositoryProvider),
     now: ref.watch(clockProvider),
+    events: ref.watch(productEventsRepositoryProvider),
   ),
 );
 
@@ -71,6 +75,7 @@ final monthUseCasesProvider = Provider<MonthUseCases>(
     ref.watch(ledgerRepositoryProvider),
     ref.watch(holidaysRepositoryProvider),
     now: ref.watch(clockProvider),
+    events: ref.watch(productEventsRepositoryProvider),
   ),
 );
 
@@ -78,6 +83,7 @@ final templateUseCasesProvider = Provider<TemplateUseCases>(
   (ref) => TemplateUseCases(
     ref.watch(templatesRepositoryProvider),
     ref.watch(holidaysRepositoryProvider),
+    events: ref.watch(productEventsRepositoryProvider),
   ),
 );
 
@@ -85,6 +91,7 @@ final installmentUseCasesProvider = Provider<InstallmentUseCases>(
   (ref) => InstallmentUseCases(
     ref.watch(installmentsRepositoryProvider),
     now: ref.watch(clockProvider),
+    events: ref.watch(productEventsRepositoryProvider),
   ),
 );
 
@@ -102,4 +109,8 @@ final holidayUseCasesProvider = Provider<HolidayUseCases>(
 
 final themeModeUseCasesProvider = Provider<ThemeModeUseCases>(
   (ref) => ThemeModeUseCases(ref.watch(themeModeRepositoryProvider)),
+);
+
+final productEventUseCasesProvider = Provider<ProductEventUseCases>(
+  (ref) => ProductEventUseCases(ref.watch(productEventsRepositoryProvider)),
 );

@@ -83,7 +83,7 @@ Claude Code는 `CLAUDE.md`를 통해 이 파일을 읽고, Codex 같은 다른 �
 
 - **공개 저장소다.** 실제 가계부 금액·이름·개인 이메일·실제 uid를 코드·테스트·문서·커밋에 넣지 않는다. 테스트 데이터는 가상으로 만든다.
 - 키스토어, 비밀번호, 토큰, 개인 키를 커밋하지 않는다. Firebase 설정 파일은 비밀 값이 아니다.
-- 로그와 Crashlytics에 금액·메모 같은 사용자 입력값과 개인 식별 정보를 남기지 않는다.
+- 로그·Crashlytics·Google Analytics에 금액·메모 같은 사용자 입력값과 개인 식별 정보를 남기지 않는다. 사용 기록은 정해진 선택지만 담는 `ProductEvent`로만 남긴다.
 - Firestore 보안 규칙을 넓히지 않는다. 바꿀 때는 규칙 테스트를 먼저 고치고, 같은 내용인 앱 쪽 권한 판단(`lib/domain/model/ledger.dart`)도 같이 맞춘다.
 - 서버는 Firebase Blaze(종량제)만 쓴다. 고정 월 요금이 드는 서비스(Supabase Pro 등)는 제안하지 않는다.
 
@@ -101,7 +101,7 @@ lib/
     activity/             변경 기록 한 줄 요약 규칙
     format/               원 표기(won)
   data/<영역>/           domain의 저장소를 Firebase로 구현한다. Firestore 구현 + 문서 ↔ 모델 변환 함수
-                        영역: auth, ledger, settings, entries, templates, installments, activity, holidays, push, notifications, feedback
+                        영역: auth, ledger, settings, entries, templates, installments, activity, holidays, push, notifications, feedback, analytics
                         기기 저장(app_preferences)만 shared_preferences로 구현한다(앱 테마)
   core/                 여러 기능이 같이 쓰는 것. domain만 본다
     providers/            공급자: repositories.dart(저장소 자리), usecases.dart(UseCase 홀더), clock.dart(지금 시각),
@@ -132,7 +132,7 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
 | 레이어 | import해도 되는 것 | 패키지 |
 | --- | --- | --- |
 | `domain` | domain | 없음(`dart:`만) |
-| `data` | domain, data | cloud_firestore, firebase_auth, firebase_messaging, firebase_storage, google_sign_in, rxdart, shared_preferences |
+| `data` | domain, data | cloud_firestore, firebase_analytics, firebase_auth, firebase_messaging, firebase_storage, google_sign_in, rxdart, shared_preferences |
 | `core` | domain, core | flutter, flutter_riverpod |
 | `feature/<기능>` | domain, core, 자기 기능 폴더 | flutter, flutter_riverpod, go_router (`feature/settings`만 image_picker 추가) |
 | 앱(lib 바로 아래) | 모두 | 모두 |
@@ -155,7 +155,7 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
 
 - **UseCase 하나 = 파일 하나 = `call()` 하나짜리 클래스**(`save_category_use_case.dart`). 저장소와 시간(`DateTime Function() now`)은 생성자로 받는다. 순수 Dart다.
 - **영역마다 홀더 하나**(`settings_use_cases.dart`의 `SettingsUseCases`)를 두고 홀더 공급자(`lib/core/providers/usecases.dart`)로 꺼낸다.
-  영역: auth, ledger, settings, entry, month, template, installment, activity, summary, holiday, theme_mode, push, notification.
+  영역: auth, ledger, settings, entry, month, template, installment, activity, summary, holiday, theme_mode, push, notification, product_event.
 - **입력 검사처럼 바로 답이 나오는 규칙은 domain 함수**(`nameProblemOf`, `inviteCodeProblemOf`)다. Notifier가 먼저 부르고 쓰는 UseCase도 같은 함수로 다시 검사한다.
 - 저장소의 실패(`SettingsWriteException` 등)는 UseCase가 그대로 던지고, 화면용 실패로 바꾸는 것은 Notifier다.
   입력란 문제로 보여 줄 것만 예외다 — `JoinLedgerUseCase`는 `JoinLedgerException`을 `InviteCodeProblem` 값으로 바꿔 돌려준다.

@@ -22,6 +22,7 @@ import 'data/settings/firebase_member_photo_repository.dart';
 import 'data/settings/firestore_settings_repository.dart';
 import 'data/templates/firestore_templates_repository.dart';
 import 'domain/model/app_theme_mode.dart';
+import 'domain/repository/product_events_repository.dart';
 import 'domain/repository/theme_mode_repository.dart';
 import 'domain/usecase/theme_mode/theme_mode_use_cases.dart';
 import 'firebase_options.dart';
@@ -31,10 +32,12 @@ import 'firebase_options.dart';
 /// Firebase 구현은 처음 쓸 때 만든다. Firebase를 초기화한 뒤 기다려서 [ProviderScope]의 overrides로 넘긴다(main.dart).
 /// 앱 테마는 첫 화면부터 맞는 밝기로 그리려고 여기서 기기 저장소를 한 번 읽는다([themeModeOverrides]).
 /// 항목 저장소([entries])는 앱을 켤 때 다른 Firestore 작업보다 먼저 확인할 것이 있어 시작점이 만들어 넘긴다.
+/// 사용 기록([productEvents])은 시작점이 수집을 켤지 정해서 넘긴다. 생략하면(Maestro) 아무것도 남기지 않는다.
 /// [auth]·[firestore]·[storage]를 넘기면 테스트 전용 Firebase 앱을 쓰고, 생략하면 기본 앱을 쓴다.
 /// 프로필 사진은 같은 Firebase 앱의 Firestore와 Storage를 같이 써야 한다(Storage 규칙이 그 Firestore를 읽는다).
 Future<List<Override>> repositoryOverrides({
   required FirestoreEntriesRepository entries,
+  ProductEventsRepository productEvents = const NoProductEventsRepository(),
   FirebaseAuth? auth,
   FirebaseFirestore? firestore,
   FirebaseStorage? storage,
@@ -69,6 +72,7 @@ Future<List<Override>> repositoryOverrides({
     (ref) => SharedPreferencesEntryPreferencesRepository(),
   ),
   entriesRepositoryProvider.overrideWithValue(entries),
+  productEventsRepositoryProvider.overrideWithValue(productEvents),
   templatesRepositoryProvider.overrideWith(
     (ref) =>
         FirestoreTemplatesRepository(firestore ?? FirebaseFirestore.instance),

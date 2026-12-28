@@ -1,4 +1,5 @@
 import '../../repository/ledger_repository.dart';
+import '../../repository/product_events_repository.dart';
 import '../../repository/settings_repository.dart';
 import 'create_invite_use_case.dart';
 import 'create_ledger_use_case.dart';
@@ -16,11 +17,12 @@ class LedgerUseCases {
     LedgerRepository ledgers,
     SettingsRepository settings, {
     Future<void> Function(Duration)? wait,
+    ProductEventsRepository events = const NoProductEventsRepository(),
   }) : watchMyLedgers = WatchMyLedgersUseCase(ledgers),
        selectCurrentLedger = const SelectCurrentLedgerUseCase(),
-       createLedger = CreateLedgerUseCase(ledgers),
-       joinLedger = JoinLedgerUseCase(ledgers, settings, wait: wait),
-       createInvite = CreateInviteUseCase(ledgers),
+       createLedger = CreateLedgerUseCase(ledgers, events),
+       joinLedger = JoinLedgerUseCase(ledgers, settings, events, wait: wait),
+       createInvite = CreateInviteUseCase(ledgers, events),
        renameLedger = RenameLedgerUseCase(ledgers),
        leaveLedger = LeaveLedgerUseCase(ledgers);
 
