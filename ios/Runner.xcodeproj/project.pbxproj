@@ -169,6 +169,7 @@
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
+				C7A5D1F02EF0000100C0A511 /* Upload Crashlytics Symbols */,
 			);
 			buildRules = (
 			);
@@ -277,6 +278,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" build";
+		};
+		C7A5D1F02EF0000100C0A511 /* Upload Crashlytics Symbols */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}",
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Info.plist",
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${EXECUTABLE_NAME}",
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
+			);
+			name = "Upload Crashlytics Symbols";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# 릴리스 기기 빌드의 디버그 심볼(dSYM)을 Crashlytics에 올린다. 오류를 모으지 않는 다른 빌드는 건너뛴다.\nif [ \"${CONFIGURATION}\" != \"Release\" ] || [ \"${PLATFORM_NAME}\" != \"iphoneos\" ]; then\n  exit 0\nfi\n\n# flutter build는 패키지를 BUILD_DIR 아래에, Xcode에서 바로 만든 빌드는 DerivedData 아래에 받는다.\nDERIVED_DATA=$(echo \"${BUILD_ROOT}\" | sed -E 's|(.*DerivedData/[^/]+).*|\\1|')\nfor ROOT in \"${BUILD_DIR}\" \"${DERIVED_DATA}\"; do\n  UPLOAD=\"${ROOT}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"\n  if [ -f \"${UPLOAD}\" ]; then\n    exec \"${UPLOAD}\"\n  fi\ndone\n\necho \"error: Crashlytics 심볼 업로드 스크립트를 찾지 못했습니다.\"\nexit 1\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

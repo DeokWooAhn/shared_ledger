@@ -111,6 +111,7 @@ lib/
   feature/<기능>/        화면: <이름>_screen.dart(View) + <이름>_notifier.dart(Notifier)
                           feature/home은 홈의 탭 틀(홈·내역·통계·설정)
   main.dart, app.dart   앱 시작점
+  crash_reporting.dart  처리하지 못한 오류를 Crashlytics로 보낸다. 릴리스에서만 켜고, 오류 글 대신 종류와 코드만 남긴다
   router.dart           화면 이동 규칙(go_router). feature 화면을 모은다
   di.dart               저장소 공급자에 Firebase 구현과 기기 저장 구현(data)을 넣고, 앱 테마를 첫 화면 전에 읽는다.
                         data를 아는 곳은 여기뿐이다

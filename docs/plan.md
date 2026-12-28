@@ -132,7 +132,7 @@
 | 상태 관리 / 화면 이동 | Riverpod / go_router |
 | 서버 | firebase_auth, cloud_firestore, cloud_functions |
 | 로그인 | Google, Apple(iOS), 카카오 (kakao_flutter_sdk + Cloud Functions 커스텀 토큰) |
-| 품질 | Crashlytics, Analytics, App Check |
+| 품질 | Crashlytics(2026-12-26 넣음, 릴리스 빌드에서만 수집), Analytics, App Check |
 | 테스트 | flutter_test, Firestore 에뮬레이터(보안 규칙), Maestro(E2E) |
 
 패키지는 필요한 단계에서 추가한다. Firebase 패키지는 google_sign_in과 iOS 의존성이 맞는 4.x 세대에 고정해 두었다(이유는 AGENTS.md).
@@ -147,7 +147,7 @@
 | 3. 핵심 화면 | 월 요약, 항목 입력·목록, 템플릿에서 월 생성, 설정 | 시트 없이 한 달 기록 가능 | 완료(2026-10-23, PR #9~#13). 탭 틀·설정, 월 요약, 항목 목록·입력, 고정 지출과 달 자동 만들기, 설정 편집. 기기에서 항목·고정 지출·카드 입력과 월 요약 반영을 확인했다. 휴지통 목록은 4단계로 옮겼다 |
 | 4. 공유 | 초대, 역할, 변경 기록·휴지통, 실시간 반영, 오프라인 정책 | 두 기기에서 동시에 써도 어긋나지 않음 | 완료(2026-10-23, PR #15). 초대·역할은 2단계에서 만들었다. 사용자가 실제 두 계정으로 초대 참여, 실시간 반영, 오프라인 정책(추가는 되고 수정·삭제는 막힘)을 기기에서 확인했다. 휴지통(되살리기·완전 삭제·30일 자동 삭제)과 변경 기록(쓰기와 같은 일괄 쓰기로 남기기·보기) 화면을 만들었고, 규칙과 TTL 정책 5개를 운영에 배포한 뒤 기기에서 휴지통·변경 기록을 확인했다. 초대 코드를 QR로도 주고받게 했다(2026-12-09, 초대 시트에 QR·입장 화면에서 카메라로 읽기). QR에 초대 링크를 담아 기본 카메라로 비춰도 앱이 열리고 코드가 채워진다(2026-12-09, App Links·Universal Links. 앱이 없을 때의 스토어 주소는 출시 때 채운다). 상대가 들어오면 초대 코드를 만든 관리자에게 푸시 알림이 간다(2026-12-09, FCM과 함수 `notifyMemberJoined`. iOS는 APNs 인증 키를 Firebase에 올려야 간다) |
 | 5. 실사용 | 시트 대신 앱으로 한두 달 사용 | 시트로 돌아갈 일이 없음 | |
-| 6. 출시 준비 | 카카오 로그인, 탈퇴(2026-11-10에 먼저 넣음, 가계부는 함수가 하위 문서까지 지움, `docs/firestore.md`), 개인정보처리방침, Crashlytics·App Check, 스토어 자료 | 심사 제출 | Maestro 기본 Flow 3개를 로컬 Auth·Firestore와 Android·iOS에서 검증했다. 앱 관련 변경 시 Android·iOS smoke를 CI에서 실행한다(2026-11-14, `docs/maestro.md`) |
+| 6. 출시 준비 | 카카오 로그인, 탈퇴(2026-11-10에 먼저 넣음, 가계부는 함수가 하위 문서까지 지움, `docs/firestore.md`), 개인정보처리방침, Crashlytics·App Check, 스토어 자료 | 심사 제출 | Crashlytics를 넣었다(2026-12-26). 릴리스 빌드의 오류가 콘솔에 오는지는 아직 확인하지 않았다. Maestro 기본 Flow 3개를 로컬 Auth·Firestore와 Android·iOS에서 검증했다. 앱 관련 변경 시 Android·iOS smoke를 CI에서 실행한다(2026-11-14, `docs/maestro.md`) |
 | 7. 출시 후 | 차트(통계 탭의 막대는 2026-11-02에 먼저 넣음), CSV 내보내기·가져오기, 지급일 알림, 위젯, Windows(웹) | — | |
 
 ## 출시 요건과 비용
