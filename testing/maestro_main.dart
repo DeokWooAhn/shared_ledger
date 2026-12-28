@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -32,6 +33,9 @@ Future<void> main() async {
       projectId: 'demo-shared-ledger',
     ),
   );
+  // 위에서 만든 앱과 별개로 네이티브 SDK가 운영 설정의 기본 앱을 띄운다. 같은 기기에서 릴리스가 켜 둔 사용 기록 수집이
+  // 남아 있으면 테스트 실행이 운영 기록에 섞이므로 끈다. 끄지 못하면 테스트를 시작하지 않는다.
+  await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(false);
   debugPrint('MAESTRO_STARTUP firebase-ready');
   // Android 에뮬레이터는 호스트의 loopback을 10.0.2.2로 본다. 실기기는 adb reverse를 쓴다.
   const hostOverride = String.fromEnvironment('MAESTRO_FIREBASE_HOST');

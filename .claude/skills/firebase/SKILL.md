@@ -66,7 +66,8 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 
 ## 사용 기록 (Google Analytics)
 
-- **릴리스 빌드에서만 모은다.** 네이티브 기본값은 꺼짐이고(`AndroidManifest.xml`, `Info.plist`), `lib/main.dart`가 켠다. Maestro 시작점은 아무것도 남기지 않는다.
+- **릴리스 빌드에서만 모은다.** 네이티브 기본값은 꺼짐이고(`AndroidManifest.xml`, `Info.plist`), `lib/main.dart`가 켠다.
+  Maestro 시작점은 `ProductEvent`를 버리고, 릴리스가 켜 둔 값이 기기에 남아 있어도 이어지지 않게 수집을 직접 끈다.
   한 기기에 릴리스와 디버그를 덮어 설치할 때 섞일 수 있는 것은 위의 '오류 보고'와 같다.
 - **콘솔에서 Google Analytics를 연결해야 쌓인다(2026-12-28에 아직 연결 전).** 프로젝트 소유자가 Firebase 콘솔의 프로젝트 설정 → 통합에서 연결하고,
   설정 파일을 다시 받는다(위 '설정 파일 다시 만들기'). `GoogleService-Info.plist`의 `IS_ANALYTICS_ENABLED`가 연결 전에는 `false`다.
