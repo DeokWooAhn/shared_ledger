@@ -2,7 +2,7 @@
 #
 # 이 파일이 있으면 CodeRabbit 웹 대시보드 설정보다 우선한다.
 # Flutter 앱(lib/) 하나가 Android(android/)와 iOS(ios/) 네이티브 셸 위에서 돌고, 서버 대신 Firestore 보안 규칙이
-# 권한을 검사한다. path_instructions 를 경로별로 나눠 각 층(Dart·Flutter, 레이어, 네이티브, Firebase, CI)의 기준으로
+# 권한을 검사한다. path_instructions 를 경로별로 나눠 각 층(Dart·Flutter, 레이어, 네이티브, Firebase, Cloud Functions, CI)의 기준으로
 # 리뷰하게 한다. 이 저장소의 규칙 원본은 AGENTS.md 와 .claude/skills/ 이고, knowledge_base 로 함께 읽힌다.
 language: ko-KR
 
@@ -55,11 +55,16 @@ reviews:
     - "!ios/**/*.xcworkspace/**"
     # --- Firebase ---
     - "firestore.rules"
+    - "storage.rules"
     - "firestore.indexes.json"
     - "firebase.json"
     - "firestore-tests/**/*.js"
     - "firestore-tests/package.json"
     - "!firestore-tests/node_modules/**"
+    # --- Cloud Functions (TypeScript) ---
+    - "functions/src/**/*.ts"
+    - "functions/package.json"
+    - "functions/tsconfig.json"
     # --- CI ---
     - ".github/workflows/**"
     - ".github/scripts/**"
@@ -542,6 +547,24 @@ reviews:
         - 바뀐 규칙마다 `firestore-tests/rules.test.js` 에 허용·거부 테스트가 둘 다 있는지
         - `get()`·`exists()` 는 문서 읽기 비용이 들고 요청당 횟수 제한이 있다. 같은 문서를 여러 번 읽으면 함수로 묶기 제안
         - 규칙을 넓히는 변경은 이유가 PR 설명에 있어야 한다. 배포는 PR 이 합쳐진 뒤에 한다
+    - path: "storage.rules"
+      instructions: |-
+        프로필 사진 Storage 보안 규칙 리뷰. 가계부와 이름표를 Firestore 에서 읽어 판단한다(교차 서비스 규칙).
+
+        기본 원칙:
+        - 정해진 사진 경로 밖은 모두 거부한다. 다른 경로가 열리거나 `list` 가 열리면 반드시 지적
+        - `request.auth != null` 만으로 읽기·쓰기를 여는 규칙은 반드시 지적
+        - 읽기는 같은 가계부 구성원이, 지금 그 자리에 앉은 사람의, 이름표가 지금 가리키는 사진만. 나간 사람의 사진이나 바꾸기 전 사진이 열리면 지적
+        - 올리기·지우기는 자기 자리의 자기 uid 경로만. 보기 전용도 자기 사진은 바꿀 수 있으니 이것은 지적하지 말 것
+        - 같은 경로에 덮어쓰기(`update`)가 열리면 지적. `resource == null` 검사를 빼도 지적(에뮬레이터는 덮어쓰기도 create 로 본다)
+        - 크기(512 KiB)·형식(`image/png`) 검사를 유지
+
+        이 저장소의 약속:
+        - 경로·크기는 앱(`lib/data/settings/firebase_member_photo_repository.dart`, `memberPhotoMaxBytes`)과,
+          경로는 사진을 지우는 함수(`functions/src/photos.ts`)와도 같아야 한다. 한쪽만 바뀌면 반드시 지적
+        - 자리 판단(`slotOf`·`writesOwnPhoto`)은 `firestore.rules` 의 `ownProfileSlot`, 앱의 `Ledger.canEditOwnProfile` 과 같은 내용이어야 한다
+        - 바뀐 규칙마다 `firestore-tests/storage_rules.js` 에 허용·거부 테스트가 둘 다 있는지
+        - 평가 한 번에 읽는 Firestore 문서는 2개까지다. 늘리면 지적
     - path: "firestore-tests/**"
       instructions: |-
         보안 규칙 테스트 (@firebase/rules-unit-testing + node:test).
@@ -562,6 +585,38 @@ reviews:
         - `flutterfire configure` 는 이 파일을 한 줄로 압축해 다시 쓴다. 한 줄로 바뀌었으면 펼쳐 달라고 한다
         - Firestore `location`(asia-northeast3)은 바꿀 수 없다. 바뀌면 지적
         - 에뮬레이터 포트를 바꾸면 규칙 테스트와 CI 가 같은 포트를 쓰는지
+    - path: "functions/src/**/*.ts"
+      instructions: |-
+        Cloud Functions (2세대, TypeScript, Node 22, 서울). 관리자 권한으로 돌아 보안 규칙을 거치지 않는다.
+        데이터를 지우는 함수가 있어 잘못 지우는 경로를 가장 먼저 본다.
+
+        지우기·쓰기:
+        - 지울 대상이 넓어지는 경로가 있으면 반드시 지적. 빈 id·`/` 가 든 id, `/` 로 끝나지 않는 Storage 접두사, 조건 없는 쿼리
+        - Firestore 트리거는 늦게 깨거나 같은 이벤트로 두 번 깰 수 있고 순서도 보장되지 않는다. 지우기 바로 전에 지금 상태를 다시 읽는지,
+          두 번 돌아도 결과가 같은지
+        - `retry: true` 는 두 번 해도 결과가 같은 함수에만. 새로 켜면 배포할 때 CLI 가 확인을 받는다는 점이 PR 에 있는지
+        - 묶음 쓰기는 한 번에 500건을 넘지 않게. 많은 문서를 다루면 나눠서 처리하는지
+        - 보관 기간을 바꾸면 `public/privacy/index.html`·`docs/firestore.md` 의 설명과 같은지
+
+        트리거와 비용:
+        - 트리거가 자기를 깨운 문서를 다시 고쳐 끝없이 돌 수 있으면 반드시 지적
+        - 가계부 문서 트리거는 고칠 때마다 깬다. 할 일이 없으면 읽기 전에 끝나는지
+        - Promise 를 기다리지 않고 끝내면 지적. 함수가 끝나면 남은 일이 멈출 수 있다
+
+        보안·개인정보:
+        - 로그에 uid·가계부 id(만든 사람의 uid 로 시작한다)·토큰·이메일·금액·제목·메모·탈퇴 사유 글을 남기면 반드시 지적. 건수와 종류만 남긴다
+        - 푸시 문구에 이름·가계부 이름 같은 사용자 입력값을 넣으면 지적(잠금 화면에 보인다)
+        - 비밀 값은 `defineSecret` 으로만. 코드·로그에 두면 반드시 지적
+
+        구조와 테스트:
+        - 판단 규칙은 Firebase 없이 테스트할 수 있는 순수 함수로 나누고(`ledgers.ts`·`photos.ts`), `index.ts` 에는 연결만 둔다
+        - 새 판단 규칙에는 `*.test.ts`(node:test)가 있어야 하고, 하지 않아야 하는 경우도 확인하는지
+        - Firestore 에서 읽은 값은 타입을 확인하고 쓴다. 근거 없는 `as`·`!`·`any` 는 지적
+        - 주석·로그·테스트 설명은 한국어. 영어로 바꾸라는 지적은 하지 말 것
+    - path: "functions/package.json"
+      instructions: |-
+        - 패키지를 바꾸면 `functions/package-lock.json` 도 함께 커밋됐는지 (CI 가 `npm ci` 로 설치한다)
+        - `engines.node` 를 바꾸면 CI 의 'Cloud Functions 빌드·테스트' job 의 Node 버전도 같은지
 
     # ---------------------------------------------------------------
     # CI
