@@ -84,10 +84,9 @@ Firebase 패키지는 4.x 세대에 고정했다(firebase_core 4.15, firebase_au
 
 ## 보안 규칙 배포
 
-**아직 배포하지 않은 것(2026-12-24):** 알림 내역(`users/{uid}/notifications`, 본인만 50건까지 읽고 지움, 앱에서 만들기·고치기 막음) 규칙과
-`notifications.expireAt` TTL 정책, 함수 `notifyMemberJoined`(고침)·`notifyMemberLeft`(새로 만듦). 순서는 아래 '푸시 알림 (FCM)'의 배포.
-
-저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-22, PR #83의 탈퇴 사유
+저장소의 `firestore.rules`와 `storage.rules`가 실제 프로젝트에 배포돼 있다. 마지막 배포는 2026-12-26, PR #91의 알림 내역
+(`users/{uid}/notifications`, 본인만 50건까지 읽고 지움, 앱에서 만들기·고치기 막음)이다. `notifications.expireAt` TTL 정책(TTL 정책은 7개가 됐다)과
+함수를 함께 배포했다(`--only firestore:rules,firestore:indexes,functions`). 그 전에는 2026-12-22, PR #83의 탈퇴 사유
 (`deletionFeedback`, 로그인한 사람이 정해진 모양으로 만들기만 하고 앱에서는 읽기·고치기·지우기가 모두 막힘)이다. 내용은 Firebase 콘솔에서 본다.
 새 컬렉션을 여는 넓히는 변경이라 옛 앱은 그대로 돈다. 합친 뒤에 배포해서, 그 사이 새 빌드에서 탈퇴하면 사유만 저장되지 않고 탈퇴는 됐다.
 `firestore.rules`만 배포했다(`--only firestore:rules`. `storage.rules`는 바뀌지 않았다).
@@ -193,8 +192,9 @@ firebase deploy --only hosting --project simple-shared-ledger
 앱은 `firebase_messaging`으로 토큰을 받아 `users/{uid}`에 넣고, 함수가 받는 사람의 알림 내역(`users/{uid}/notifications`)에 남긴 뒤 그 토큰으로 보낸다.
 구조와 정리 규칙은 `docs/firestore.md`의 users.
 
-- **알림 내역 배포:** 함수와 TTL 정책은 운영에 있다(2026-12-29에 함수 로그의 '알림을 남기고 보냄'으로 확인). **규칙이 올라갔는지는 아직 확인하지 못했다.**
-  콘솔의 Firestore 규칙에 `notifications`가 있는지 본다. 없으면 **새 앱을 깔거나 올리기 전에** 규칙을 배포한다. 처음부터 할 때는 규칙 → TTL 정책 → 함수 순서다.
+- **알림 내역 배포(2026-12-26에 함):** 규칙, TTL 정책, 함수를 함께 올렸다. 배포 출력의 'released rules'와 'Deploy complete!'로 확인했고,
+  TTL 정책 7개는 2026-12-29에 `firebase firestore:indexes --project simple-shared-ledger`로 다시 확인했다.
+  처음부터 다시 할 때는 **새 앱을 깔거나 올리기 전에** 규칙 → TTL 정책 → 함수 순서로 한다.
   한 번에 하려면 `firebase deploy --only firestore:rules,firestore:indexes,functions --project simple-shared-ledger`이고, 줄마다의 결과로 모두 올라갔는지 본다.
   - 규칙 없이 새 앱이 돌면 알림 화면이 '불러오지 못했어요'로 보이고, **탈퇴와 회원가입 취소도 실패한다**(알림 내역을 읽고 지우지 못하면 계정을 지우지 않는다).
   - TTL 정책(`notifications.expireAt`)이 없으면 90일이 지나도 지워지지 않는다. 배포 뒤 콘솔의 TTL 목록에 7개가 보이는지 확인한다.
