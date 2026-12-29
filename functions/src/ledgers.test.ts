@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { becameEmpty, hasNoMembers, isMember, joinOf, leaveNoticesOf } from './ledgers.js';
+import { becameEmpty, hasNoMembers, isMember, joinOf, leaveNoticesOf, leftUidsOf } from './ledgers.js';
 
 describe('becameEmpty', () => {
   test('혼자 쓰던 관리자가 나가 구성원이 비면 true', () => {
@@ -113,5 +113,27 @@ describe('leaveNoticesOf', () => {
     assert.deepEqual(leaveNoticesOf(undefined, { ownerUid: 'owner', memberUids: ['owner'] }), []);
     assert.deepEqual(leaveNoticesOf(both, undefined), []);
     assert.deepEqual(leaveNoticesOf(both, { ownerUid: 'owner' }), []);
+  });
+});
+
+describe('leftUidsOf', () => {
+  test('나가기·내보내기·관리자 넘기기에서 빠진 사람을 돌려준다', () => {
+    assert.deepEqual(leftUidsOf({ memberUids: ['owner', 'partner'] }, { memberUids: ['owner'] }), ['partner']);
+    assert.deepEqual(leftUidsOf({ memberUids: ['owner', 'partner'] }, { memberUids: ['partner'] }), ['owner']);
+  });
+
+  test('혼자 쓰던 관리자가 나가 구성원이 비어도 돌려준다', () => {
+    assert.deepEqual(leftUidsOf({ memberUids: ['owner'] }, { ownerUid: 'owner', memberUids: [] }), ['owner']);
+  });
+
+  test('들어오기·이름 바꾸기처럼 빠진 사람이 없으면 빈 목록', () => {
+    assert.deepEqual(leftUidsOf({ memberUids: ['owner'] }, { memberUids: ['owner', 'partner'] }), []);
+    assert.deepEqual(leftUidsOf({ memberUids: ['owner'] }, { memberUids: ['owner'], name: '새 이름' }), []);
+  });
+
+  test('문서나 구성원 목록이 없으면 누가 나갔는지 알 수 없어 빈 목록', () => {
+    assert.deepEqual(leftUidsOf(undefined, { memberUids: [] }), []);
+    assert.deepEqual(leftUidsOf({ memberUids: ['owner'] }, undefined), []);
+    assert.deepEqual(leftUidsOf({ memberUids: ['owner'] }, {}), []);
   });
 });

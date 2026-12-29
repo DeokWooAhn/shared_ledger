@@ -118,7 +118,7 @@ lib/
 test/                   lib와 같은 구조 + architecture_test.dart(레이어 규칙 검사), 앱 전체 흐름 테스트
 testing/                테스트에서만 쓰는 가짜 저장소와 도우미(fakes, provider_container, app). 배포하지 않는다
 firestore.rules         보안 규칙. 테스트는 firestore-tests/
-functions/              Cloud Functions(TypeScript). 공휴일 동기화(syncHolidays), 구성원이 빈 가계부 지우기(deleteClosedLedger), 참여 알림(notifyMemberJoined), 나가기 알림(notifyMemberLeft)
+functions/              Cloud Functions(TypeScript). 공휴일 동기화(syncHolidays), 구성원이 빈 가계부 지우기(deleteClosedLedger), 나간 사람의 프로필 사진 지우기(deleteLeftMemberPhotos), 오래된 탈퇴 사유 지우기(deleteOldDeletionFeedback), 참여 알림(notifyMemberJoined), 나가기 알림(notifyMemberLeft)
 ```
 
 의존 방향은 한쪽으로만 흐른다(MVVM, 단방향 데이터 흐름).
