@@ -1,12 +1,14 @@
 import { initializeApp } from 'firebase-admin/app';
-import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
+import { getStorage } from 'firebase-admin/storage';
 import { setGlobalOptions } from 'firebase-functions';
 import { onDocumentUpdated } from 'firebase-functions/firestore';
 import * as logger from 'firebase-functions/logger';
 import { defineSecret } from 'firebase-functions/params';
 import { onSchedule } from 'firebase-functions/scheduler';
 
+import { deletionFeedbackCutoff } from './feedback.js';
 import {
   type HolidayDays,
   HolidayApiError,
@@ -16,7 +18,8 @@ import {
   sameDays,
   yearInKorea,
 } from './holidays.js';
-import { becameEmpty, hasNoMembers, isMember, joinOf, leaveNoticesOf } from './ledgers.js';
+import { becameEmpty, hasNoMembers, isMember, joinOf, leaveNoticesOf, leftUidsOf } from './ledgers.js';
+import { ledgerPhotoPrefix, memberPhotoPrefixes } from './photos.js';
 import {
   type NotificationType,
   notificationData,
@@ -90,6 +93,39 @@ async function syncYear(year: number, serviceKey: string): Promise<void> {
   logger.info('공휴일을 고침', { year, count: Object.keys(days).length });
 }
 
+/** 탈퇴 사유를 한 번에 지우는 문서 수. Firestore 묶음 쓰기 한도(500) 안에서 정했다. */
+const deletionFeedbackBatchSize = 400;
+
+/**
+ * 매일 새벽 4시 30분(한국 시간)에 남긴 지 1년 지난 탈퇴 사유(`deletionFeedback`)를 지운다(2026-12-29).
+ *
+ * - 문서에 지울 때(`expireAt`)가 없어 TTL 정책을 쓸 수 없다. 넣으려면 앱과 보안 규칙을 같이 바꿔야 해서 `createdAt`으로 찾아 지운다.
+ * - 실패해도 다시 시도하지 않는다. 남은 것은 다음 날 같은 조건으로 지운다.
+ * - 직접 적은 이유(`detail`)는 읽지 않고(`select()`), 로그에는 건수만 남긴다.
+ */
+export const deleteOldDeletionFeedback = onSchedule(
+  { schedule: 'every day 04:30', timeZone: 'Asia/Seoul' },
+  async () => {
+    const db = getFirestore();
+    const old = db
+      .collection('deletionFeedback')
+      .where('createdAt', '<=', Timestamp.fromDate(deletionFeedbackCutoff(new Date())))
+      .select()
+      .limit(deletionFeedbackBatchSize);
+    let count = 0;
+    for (;;) {
+      const { docs } = await old.get();
+      if (docs.length === 0) break;
+      const batch = db.batch();
+      for (const doc of docs) batch.delete(doc.ref);
+      await batch.commit();
+      count += docs.length;
+      if (docs.length < deletionFeedbackBatchSize) break;
+    }
+    if (count > 0) logger.info('1년 지난 탈퇴 사유를 지움', { count });
+  },
+);
+
 /**
  * 혼자 쓰던 관리자가 나가 구성원이 빈 가계부를 하위 문서(설정·항목·변경 기록)까지 지운다(2026-11-10).
  *
@@ -113,6 +149,36 @@ export const deleteClosedLedger = onDocumentUpdated(
     await Promise.all(invites.docs.map((invite) => invite.ref.delete()));
     await db.recursiveDelete(ledger);
     logger.info('구성원이 빈 가계부를 지움', { invites: invites.size });
+  },
+);
+
+/**
+ * 가계부에서 나간 사람의 프로필 사진 파일을 지운다(2026-12-28). 나가기·내보내기·탈퇴·가계부 닫기가 모두 구성원 목록을 줄이므로
+ * 여기 한 곳에서 처리한다. 앱이 지우면 나간 뒤에는 권한이 없고, 도중에 앱이 꺼지면 파일이 남는다.
+ *
+ * - 구성원이 비었거나 가계부가 이미 지워졌으면([deleteClosedLedger]가 먼저 끝난 경우) 그 가계부의 사진을 모두 지운다.
+ *   전에 나간 사람이 남긴 파일까지 정리된다.
+ * - 지우기 바로 전에 가계부를 다시 읽는다. 함수가 늦게 깨는 사이 그 사람이 다시 들어왔으면 지금 쓰는 사진일 수 있어 건너뛴다.
+ * - 이름표의 사진 포인터는 그대로 둔다. 나간 사람의 사진은 원래 규칙이 막아 첫 글자로 보이고, 새로 들어온 사람이 자기 사진으로 바꾼다.
+ * - 실패하면 다시 시도한다(`retry`). 이미 지웠으면 지울 것이 없어 끝난다.
+ * - 경로에 uid와 가계부 id가 들어 있어 로그에 남기지 않는다.
+ */
+export const deleteLeftMemberPhotos = onDocumentUpdated(
+  { document: 'ledgers/{ledgerId}', retry: true },
+  async (event) => {
+    const leftUids = leftUidsOf(event.data?.before.data(), event.data?.after.data());
+    if (leftUids.length === 0) return;
+    const { ledgerId } = event.params;
+    const ledger = await getFirestore().doc(`ledgers/${ledgerId}`).get();
+    const closed = !ledger.exists || hasNoMembers(ledger.data());
+    const prefixes = closed
+      ? [ledgerPhotoPrefix(ledgerId)]
+      : leftUids
+          .filter((uid) => !isMember(ledger.data(), uid))
+          .flatMap((uid) => memberPhotoPrefixes(ledgerId, uid));
+    const bucket = getStorage().bucket();
+    await Promise.all(prefixes.map((prefix) => bucket.deleteFiles({ prefix })));
+    logger.info('나간 사람의 프로필 사진을 지움', { closed, prefixes: prefixes.length });
   },
 );
 

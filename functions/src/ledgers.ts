@@ -87,3 +87,17 @@ export function leaveNoticesOf(
   const newOwner = after?.['ownerUid'] === before?.['ownerUid'] ? undefined : after?.['ownerUid'];
   return afterUids.map((uid) => ({ uid, type: uid === newOwner ? 'becameOwner' : 'memberLeft' }));
 }
+
+/**
+ * 이번 고치기로 가계부에서 빠진 사람의 uid(2026-12-28). 스스로 나가기, 내보내기, 탈퇴, 혼자 쓰던 관리자의 나가기가 모두 든다.
+ * 들어오기·이름 바꾸기처럼 빠진 사람이 없거나 앞뒤 어느 쪽이든 구성원 목록이 없으면 빈 목록이다.
+ */
+export function leftUidsOf(
+  before: Record<string, unknown> | undefined,
+  after: Record<string, unknown> | undefined,
+): string[] {
+  const beforeUids = memberUidsOf(before)?.filter((uid) => typeof uid === 'string');
+  const afterUids = memberUidsOf(after);
+  if (beforeUids === undefined || afterUids === null) return [];
+  return beforeUids.filter((uid) => !afterUids.includes(uid));
+}

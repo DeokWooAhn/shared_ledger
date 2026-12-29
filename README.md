@@ -45,7 +45,7 @@ lib/
 testing/                테스트용 가짜 저장소와 도우미
 firestore.rules         보안 규칙
 firestore-tests/        보안 규칙 테스트 (Firestore 에뮬레이터)
-functions/              Cloud Functions (공휴일을 특일 API에서 받아 Firestore에 둔다, 구성원이 빈 가계부를 지운다)
+functions/              Cloud Functions (공휴일을 특일 API에서 받아 Firestore에 둔다, 구성원이 빈 가계부와 나간 사람의 프로필 사진, 오래된 탈퇴 사유를 지운다)
 design/                 화면 디자인(Pencil)과 내보낸 이미지
 ```
 
