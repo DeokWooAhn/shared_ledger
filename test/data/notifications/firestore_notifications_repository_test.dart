@@ -47,6 +47,18 @@ void main() {
       }
     });
 
+    test('보낼 때의 상대 닉네임을 읽고, 없거나 잘못됐으면 이름만 비운다', () {
+      String? nameOf(Map<String, dynamic>? extra) => notificationFromFirestore(
+        'n1',
+        data('memberLeft', extra),
+      )!.memberName;
+
+      expect(nameOf({'memberName': '하늘'}), '하늘');
+      expect(nameOf(null), isNull);
+      expect(nameOf({'memberName': ' '}), isNull);
+      expect(nameOf({'memberName': 3}), isNull);
+    });
+
     test('모르는 종류와, 건수가 필요한데 없거나 잘못된 문서는 건너뛴다', () {
       expect(notificationFromFirestore('n1', data('budgetOver')), isNull);
       expect(notificationFromFirestore('n1', data(null)), isNull);

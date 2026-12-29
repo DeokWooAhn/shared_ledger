@@ -155,6 +155,19 @@ final membersProvider = StreamProvider<List<Member>>((ref) {
   return ref.watch(settingsUseCasesProvider).watchMembers(ledgerId);
 });
 
+/// 지금 가계부를 함께 쓰는 상대의 닉네임. 혼자 쓰거나(아직 안 들어왔거나 나감) 이름표를 아직 받지 못했으면 null.
+///
+/// 나간 사람의 이름표도 가계부에 남아 있어서, 두 명이 다 찼을 때만 이름을 돌려준다.
+final partnerNameProvider = Provider<String?>((ref) {
+  final isFull = ref.watch(
+    currentLedgerProvider.select((ledger) => ledger?.isFull ?? false),
+  );
+  final slot = ref.watch(mySlotProvider)?.other;
+  final members = ref.watch(membersProvider).value ?? const [];
+  if (!isFull) return null;
+  return members.where((member) => member.slot == slot).firstOrNull?.name;
+});
+
 /// 지금 가계부의 지출 분류. 가계부가 없으면 빈 목록.
 final categoriesProvider = StreamProvider<List<Category>>((ref) {
   final ledgerId = ref.watch(currentLedgerProvider.select((l) => l?.id));

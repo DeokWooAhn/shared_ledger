@@ -66,11 +66,13 @@ void main() {
       DateTime at, {
       int count = 0,
       String ledgerId = 'l1',
+      String? memberName = '바다',
     }) => AppNotification(
       id: '${type.name}-$ledgerId',
       type: type,
       ledgerId: ledgerId,
       at: at,
+      memberName: memberName,
       count: count,
     );
     await pumpNotifications(
@@ -102,11 +104,11 @@ void main() {
     expect(inNotifications(find.text('알림')), findsOneWidget);
     expect(inNotifications(findSentence('90일이 지난 알림은 지워져요.')), findsOneWidget);
     for (final (id, message, time) in [
-      ('partnerEntries-l1', '상대가 내역 12건을 추가했어요.', '오전 8:05'),
+      ('partnerEntries-l1', '바다님이 내역 12건을 추가했어요.', '오전 8:05'),
       ('plannedDue-l1', '내일 나갈 고정 지출이 3건 있어요.', '오후 9:00'),
-      ('becameOwner-l1', '상대가 나가서 관리자가 됐어요.', '오전 9:00'),
-      ('memberLeft-l1', '상대가 가계부에서 나갔어요.', '오전 9:00'),
-      ('memberJoined-l1', '상대가 가계부에 들어왔어요.', '오후 9:30'),
+      ('becameOwner-l1', '바다님이 나가서 관리자가 됐어요.', '오전 9:00'),
+      ('memberLeft-l1', '바다님이 가계부에서 나갔어요.', '오전 9:00'),
+      ('memberJoined-l1', '바다님이 가계부에 들어왔어요.', '오후 9:30'),
     ]) {
       expect(inRow(id, findSentence(message)), findsOneWidget);
       expect(inRow(id, find.text(time)), findsOneWidget);

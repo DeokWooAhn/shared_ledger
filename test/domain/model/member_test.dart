@@ -157,4 +157,20 @@ void main() {
       expect(memberPhotoUidPattern.hasMatch(''), isFalse);
     });
   });
+
+  group('상대를 부르는 말', () {
+    test('닉네임에 님을 붙이고, 이미 님으로 끝나면 그대로 둔다', () {
+      expect(partnerCallName('하늘'), '하늘님');
+      expect(partnerSubject('하늘'), '하늘님이');
+      expect(partnerSubject('바다'), '바다님이');
+      expect(partnerSubject('달님'), '달님이');
+    });
+
+    test('이름을 모르거나 기본값이면 상대라고 부른다', () {
+      for (final name in [null, '', ' ', defaultPartnerName]) {
+        expect(partnerCallName(name), '상대');
+        expect(partnerSubject(name), '상대가');
+      }
+    });
+  });
 }

@@ -10,16 +10,19 @@ void main() {
   });
 
   test('값이 같으면 같은 알림이다', () {
-    AppNotification notice({int count = 2}) => AppNotification(
-      id: 'n1',
-      type: NotificationType.plannedDue,
-      ledgerId: 'l1',
-      at: DateTime(2026, 10, 15),
-      count: count,
-    );
+    AppNotification notice({int count = 2, String? memberName}) =>
+        AppNotification(
+          id: 'n1',
+          type: NotificationType.plannedDue,
+          ledgerId: 'l1',
+          at: DateTime(2026, 10, 15),
+          memberName: memberName,
+          count: count,
+        );
 
     expect(notice(), notice());
     expect(notice().hashCode, notice().hashCode);
     expect(notice(), isNot(notice(count: 3)));
+    expect(notice(memberName: '하늘'), isNot(notice()));
   });
 }

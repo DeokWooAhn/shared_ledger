@@ -1,25 +1,60 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { notificationData, pushNotificationOf, staleTokens, tokensOf } from './push.js';
+import { nicknameOf, notificationData, pushNotificationOf, staleTokens, tokensOf } from './push.js';
 
 describe('pushNotificationOf', () => {
-  test('종류마다 정해진 문구를 보낸다. 잠금 화면에 보이므로 사용자 입력값 자리가 없다', () => {
-    const title = '심플 공유 가계부';
-    assert.deepEqual(pushNotificationOf('memberJoined'), { title, body: '상대가 가계부에 들어왔어요.' });
-    assert.deepEqual(pushNotificationOf('memberLeft'), { title, body: '상대가 가계부에서 나갔어요.' });
-    assert.deepEqual(pushNotificationOf('becameOwner'), { title, body: '상대가 나가서 관리자가 됐어요.' });
+  const title = '심플 공유 가계부';
+
+  test('종류마다 상대의 닉네임을 넣은 문구를 보낸다', () => {
+    assert.deepEqual(pushNotificationOf('memberJoined', '하늘'), { title, body: '하늘님이 가계부에 들어왔어요.' });
+    assert.deepEqual(pushNotificationOf('memberLeft', '하늘'), { title, body: '하늘님이 가계부에서 나갔어요.' });
+    assert.deepEqual(pushNotificationOf('becameOwner', '하늘'), { title, body: '하늘님이 나가서 관리자가 됐어요.' });
+  });
+
+  test("닉네임을 모르면 '상대'로 보낸다", () => {
+    assert.deepEqual(pushNotificationOf('memberJoined', null), { title, body: '상대가 가계부에 들어왔어요.' });
+    assert.deepEqual(pushNotificationOf('memberLeft', null), { title, body: '상대가 가계부에서 나갔어요.' });
+    assert.deepEqual(pushNotificationOf('becameOwner', null), { title, body: '상대가 나가서 관리자가 됐어요.' });
+  });
+
+  test("이미 '님'으로 끝나는 닉네임에는 한 번 더 붙이지 않는다", () => {
+    assert.equal(pushNotificationOf('memberLeft', '달님').body, '달님이 가계부에서 나갔어요.');
+  });
+});
+
+describe('nicknameOf', () => {
+  test('앞뒤 공백을 빼고 10자까지만 쓴다. 이모지는 반으로 가르지 않는다', () => {
+    assert.equal(nicknameOf(' 하늘 '), '하늘');
+    assert.equal(nicknameOf('가나다라마바사아자차카'), '가나다라마바사아자차');
+    assert.equal(nicknameOf('가나다라마바사아자😀'), '가나다라마바사아자');
+  });
+
+  test("비었거나 문자열이 아니거나 기본값('상대')이면 null", () => {
+    for (const value of ['', '  ', '상대', ' 상대 ', undefined, null, 3]) assert.equal(nicknameOf(value), null);
   });
 });
 
 describe('notificationData', () => {
-  test('종류·가계부·보낸 때와 90일 뒤 지울 때만 적는다', () => {
-    const at = new Date('2026-10-15T00:00:00Z');
-    assert.deepEqual(notificationData({ type: 'memberLeft', ledgerId: 'ledger-1', at }), {
+  const at = new Date('2026-10-15T00:00:00Z');
+  const expireAt = new Date('2027-01-13T00:00:00Z');
+
+  test('종류·가계부·상대 닉네임·보낸 때와 90일 뒤 지울 때만 적는다', () => {
+    assert.deepEqual(notificationData({ type: 'memberLeft', ledgerId: 'ledger-1', memberName: '하늘', at }), {
+      type: 'memberLeft',
+      ledgerId: 'ledger-1',
+      memberName: '하늘',
+      at,
+      expireAt,
+    });
+  });
+
+  test('닉네임을 모르면 필드를 넣지 않는다', () => {
+    assert.deepEqual(notificationData({ type: 'memberLeft', ledgerId: 'ledger-1', memberName: null, at }), {
       type: 'memberLeft',
       ledgerId: 'ledger-1',
       at,
-      expireAt: new Date('2027-01-13T00:00:00Z'),
+      expireAt,
     });
   });
 });

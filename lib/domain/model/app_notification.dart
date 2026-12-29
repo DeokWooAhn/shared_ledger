@@ -25,13 +25,14 @@ enum NotificationType {
   };
 }
 
-/// 내가 받은 알림 하나. 이름·제목·금액은 들어 있지 않다.
+/// 내가 받은 알림 하나. 상대 닉네임 말고 가계부 이름·제목·금액은 들어 있지 않다.
 class AppNotification {
   const AppNotification({
     required this.id,
     required this.type,
     required this.ledgerId,
     required this.at,
+    this.memberName,
     this.count = 0,
   });
 
@@ -44,6 +45,9 @@ class AppNotification {
   /// 보낸 때(서버 시간).
   final DateTime at;
 
+  /// 알림을 보낼 때의 상대 닉네임. 서버가 몰랐거나 이름을 남기기 전(2026-12-29 이전)의 알림이면 null이다.
+  final String? memberName;
+
   /// 문구에 적을 건수. 건수가 없는 종류([NotificationType.needsCount]가 false)면 0이다.
   final int count;
 
@@ -54,8 +58,9 @@ class AppNotification {
       other.type == type &&
       other.ledgerId == ledgerId &&
       other.at == at &&
+      other.memberName == memberName &&
       other.count == count;
 
   @override
-  int get hashCode => Object.hash(id, type, ledgerId, at, count);
+  int get hashCode => Object.hash(id, type, ledgerId, at, memberName, count);
 }

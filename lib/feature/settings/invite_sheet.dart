@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../domain/model/invite.dart';
 import '../../domain/model/ledger.dart';
+import '../../domain/model/member.dart';
 import '../../core/providers/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widget/keep_all.dart';
@@ -20,6 +23,9 @@ String inviteExpiryText(DateTime expiresAt) {
   return '${local.month}월 ${local.day}일 $period $hour:$minute까지 쓸 수 있어요';
 }
 
+/// 상대가 들어온 뒤 이름표가 닉네임으로 바뀌기를 기다리는 시간. 참여와 이름표 바꾸기는 따로 저장돼 보통 1초 안팎이 걸린다.
+const joinedNameTimeout = Duration(seconds: 3);
+
 /// 초대 코드 만들기 시트. 들어올 사람의 역할을 고르고 코드를 만든다. 설정 탭에서 연다.
 class InviteSheet extends ConsumerStatefulWidget {
   const InviteSheet({required this.ledgerId, required this.uid, super.key});
@@ -34,6 +40,50 @@ class InviteSheet extends ConsumerStatefulWidget {
 class _InviteSheetState extends ConsumerState<InviteSheet> {
   // 복사했다는 표시는 화면에서만 쓰는 상태라 위젯이 갖는다.
   bool _copied = false;
+
+  // 상대가 들어오기 전 빈자리의 이름표 이름. 기본값('상대')이거나 전에 나간 사람의 이름이라, 이 이름에서 바뀌어야
+  // 들어온 사람의 닉네임이다.
+  String? _nameBeforeJoin;
+
+  // 상대가 들어온 뒤 닉네임을 기다리는 동안만 있다.
+  Timer? _waitingForName;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameBeforeJoin = _otherSlotName();
+  }
+
+  @override
+  void dispose() {
+    _waitingForName?.cancel();
+    super.dispose();
+  }
+
+  // 내 자리가 아닌 이름표의 이름. 이름표를 아직 받지 못했으면 null.
+  String? _otherSlotName() {
+    final slot = ref.read(mySlotProvider)?.other;
+    final members = ref.read(membersProvider).value ?? const <Member>[];
+    return members.where((member) => member.slot == slot).firstOrNull?.name;
+  }
+
+  // 상대가 들어왔을 때와 그 뒤 이름표가 바뀔 때 부른다. 닉네임이 왔으면 바로 알리고, 아니면 [joinedNameTimeout]까지 기다린다.
+  void _announceWhenNamed() {
+    final name = _otherSlotName();
+    if (name != null && name != _nameBeforeJoin) return _announceJoined(name);
+    _waitingForName ??= Timer(joinedNameTimeout, () => _announceJoined(null));
+  }
+
+  // 시트를 닫고 들어온 것을 알린다. 기다리는 사이 사용자가 시트를 닫기 시작했으면 아래 화면까지 닫지 않는다.
+  void _announceJoined(String? name) {
+    _waitingForName?.cancel();
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    messenger.showSnackBar(
+      SnackBar(content: Text(keepAll('${partnerSubject(name)} 가계부에 들어왔어요.'))),
+    );
+  }
 
   Future<void> _copy(String code) async {
     await Clipboard.setData(ClipboardData(text: code));
@@ -56,13 +106,17 @@ class _InviteSheetState extends ConsumerState<InviteSheet> {
       (wasFull, isFull) {
         // 처음 값(null)과 이미 차 있던 경우는 건너뛴다. 비어 있다가 찬 순간만 알린다.
         if ((wasFull ?? true) || !isFull) return;
-        final messenger = ScaffoldMessenger.of(context);
-        Navigator.of(context).pop();
-        messenger.showSnackBar(
-          SnackBar(content: Text(keepAll('상대가 가계부에 들어왔어요.'))),
-        );
+        _announceWhenNamed();
       },
     );
+    // 들어온 직후의 이름표는 아직 닉네임이 아니다. 기다리는 동안 바뀌면 그 이름으로 알린다.
+    ref.listen(membersProvider, (_, _) {
+      if (_waitingForName?.isActive ?? false) {
+        _announceWhenNamed();
+      } else {
+        _nameBeforeJoin ??= _otherSlotName();
+      }
+    });
     return SafeArea(
       // QR까지 들어가면 작은 화면에서 넘친다. 다른 설정 시트(SettingSheet)처럼 스크롤되게 둔다.
       child: SingleChildScrollView(
