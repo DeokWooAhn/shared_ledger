@@ -193,7 +193,8 @@ firebase deploy --only hosting --project simple-shared-ledger
 앱은 `firebase_messaging`으로 토큰을 받아 `users/{uid}`에 넣고, 함수가 받는 사람의 알림 내역(`users/{uid}/notifications`)에 남긴 뒤 그 토큰으로 보낸다.
 구조와 정리 규칙은 `docs/firestore.md`의 users.
 
-- **알림 내역 배포(2026-12-24, 아직 안 함):** PR이 합쳐진 뒤, **새 앱을 깔거나 올리기 전에** 규칙 → TTL 정책 → 함수 순서로 한다.
+- **알림 내역 배포:** 함수와 TTL 정책은 운영에 있다(2026-12-29에 함수 로그의 '알림을 남기고 보냄'으로 확인). **규칙이 올라갔는지는 아직 확인하지 못했다.**
+  콘솔의 Firestore 규칙에 `notifications`가 있는지 본다. 없으면 **새 앱을 깔거나 올리기 전에** 규칙을 배포한다. 처음부터 할 때는 규칙 → TTL 정책 → 함수 순서다.
   한 번에 하려면 `firebase deploy --only firestore:rules,firestore:indexes,functions --project simple-shared-ledger`이고, 줄마다의 결과로 모두 올라갔는지 본다.
   - 규칙 없이 새 앱이 돌면 알림 화면이 '불러오지 못했어요'로 보이고, **탈퇴와 회원가입 취소도 실패한다**(알림 내역을 읽고 지우지 못하면 계정을 지우지 않는다).
   - TTL 정책(`notifications.expireAt`)이 없으면 90일이 지나도 지워지지 않는다. 배포 뒤 콘솔의 TTL 목록에 7개가 보이는지 확인한다.
@@ -221,9 +222,9 @@ firebase deploy --only hosting --project simple-shared-ledger
 
 `functions/`(TypeScript, Node 22, 서울 지역). 공휴일을 받아 두는 `syncHolidays`(`docs/firestore.md`의 holidays),
 구성원이 빈 가계부를 하위 문서까지 지우는 Firestore 트리거 `deleteClosedLedger`(2026-11-10, `docs/firestore.md`의 '가계부 나가기'),
-나간 사람의 프로필 사진 파일을 지우는 Firestore 트리거 `deleteLeftMemberPhotos`(2026-12-28, 아직 배포 안 함. `docs/firestore.md`의 '프로필 사진'),
-1년 지난 탈퇴 사유를 매일 지우는 `deleteOldDeletionFeedback`(2026-12-29, 아직 배포 안 함. `docs/firestore.md`의 deletionFeedback),
-상대가 들어오거나 나가면 남아 있던 사람에게 알리는 Firestore 트리거 `notifyMemberJoined`(2026-12-09)·`notifyMemberLeft`(2026-12-24, 아직 배포 안 함.
+나간 사람의 프로필 사진 파일을 지우는 Firestore 트리거 `deleteLeftMemberPhotos`(2026-12-29 배포, `docs/firestore.md`의 '프로필 사진'),
+1년 지난 탈퇴 사유를 매일 지우는 `deleteOldDeletionFeedback`(2026-12-29 배포, `docs/firestore.md`의 deletionFeedback),
+상대가 들어오거나 나가면 남아 있던 사람에게 알리는 Firestore 트리거 `notifyMemberJoined`(2026-12-09)·`notifyMemberLeft`(2026-12-24,
 `docs/firestore.md`의 users)가 있다.
 
 - `deleteClosedLedger`는 규칙의 `ownerClosesAlone`과 짝이다. 규칙만 배포하고 함수를 배포하지 않으면 혼자 나간 가계부가 지워지지 않고
@@ -240,10 +241,11 @@ firebase deploy --only hosting --project simple-shared-ledger
   - 다시 시도는 실행마다 과금된다. 2세대 함수(이 프로젝트 전부)는 24시간까지, 1세대는 7일까지 다시 시도한다
     (CLI 경고의 '7 days'는 1세대 기준이다). 그 함수가 같은 일을 두 번 해도 결과가 같은지 먼저 본다(`deleteClosedLedger`는 지우기 전에 구성원이 비었는지 다시 본다).
     24시간 안에 고치지 못하면 그 이벤트는 버려진다. 실패가 이어지면 `firebase functions:log`를 그날 안에 본다.
-- **`deleteLeftMemberPhotos`·`deleteOldDeletionFeedback` 배포(아직 안 함):** PR이 합쳐진 뒤
-  `firebase deploy --only functions:deleteLeftMemberPhotos,functions:deleteOldDeletionFeedback --project simple-shared-ledger`.
-  앞의 것은 다시 시도를 새로 켜는 함수라 CLI가 확인을 받는다. 두 함수가 먼저 올라가야 개인정보처리방침(`public/privacy/`)의 삭제 설명이 맞으므로 Hosting보다 먼저 배포한다.
-  배포 뒤 시험 계정으로 사진을 올리고 가계부에서 나가 Storage에서 파일이 없어지는지, `firebase functions:log --only deleteLeftMemberPhotos`에 권한 오류가 없는지 본다.
+- **`deleteLeftMemberPhotos`·`deleteOldDeletionFeedback` 배포(2026-12-29에 함):** 두 함수만 지정해 올렸다
+  (`--only functions:deleteLeftMemberPhotos,functions:deleteOldDeletionFeedback --non-interactive --force`).
+  시험 계정으로 두 명 중 한 명이 나간 경우와 마지막 사람이 나가 닫힌 경우를 해 보고, Storage에서 사진이 없어진 것과 로그의 '나간 사람의 프로필 사진을 지움'을 확인했다.
+  `deleteOldDeletionFeedback`의 첫 실행(다음 날 04:30)은 아직 확인하지 않았다. 개인정보처리방침(`public/privacy/`)의 삭제 설명이 두 함수에 기대므로, 함수를 끄거나 기간을 바꾸면 같이 고친다.
+- `firebase functions:log`의 `-n`을 크게 주면 최신 기록이 빠지고 오래된 것만 나올 수 있다(2026-12-29에 `-n 45` 이상에서 겪었다). 방금 일은 함수 하나만 `-n 10`쯤으로 본다.
 - **배포가 일부만 될 수 있다.** 규칙과 함수를 같이 배포하면 규칙은 올라가고 함수만 실패할 수 있고, 함수 여러 개면 하나만 올라갈 수도 있다
   (2026-12-10에 규칙은 올라가고 함수는 Eventarc 권한으로 실패했다). 'Deploy complete!'가 없으면 실패한 것만 보지 말고
   줄마다의 결과(`✔ … released rules`, `✔ functions[<이름>] Successful …`)와 `firebase functions:list --project simple-shared-ledger`로
