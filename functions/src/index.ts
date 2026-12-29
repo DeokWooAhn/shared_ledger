@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { getStorage } from 'firebase-admin/storage';
@@ -18,10 +19,19 @@ import {
   sameDays,
   yearInKorea,
 } from './holidays.js';
-import { becameEmpty, hasNoMembers, isMember, joinOf, leaveNoticesOf, leftUidsOf } from './ledgers.js';
+import {
+  becameEmpty,
+  hasNoMembers,
+  isMember,
+  joinOf,
+  leaveNoticesOf,
+  leftUidsOf,
+  slotOf,
+} from './ledgers.js';
 import { ledgerPhotoPrefix, memberPhotoPrefixes } from './photos.js';
 import {
   type NotificationType,
+  nicknameOf,
   notificationData,
   pushNotificationOf,
   staleTokens,
@@ -186,6 +196,7 @@ export const deleteLeftMemberPhotos = onDocumentUpdated(
  * 초대 코드로 상대가 들어오면, 먼저 있던 구성원(초대 코드를 만든 관리자)에게 알린다(2026-12-09). 보내는 방법은 [notify].
  *
  * - 가계부 문서를 고칠 때마다 깨지만, 구성원이 한 명 늘지 않았으면 바로 끝난다.
+ * - 이름은 로그인 계정의 닉네임을 쓴다. 들어온 직후의 이름표는 아직 기본값('상대')이거나 전에 나간 사람의 이름이다.
  * - 다시 시도하지 않는다. 한 번 못 받아도 앱을 열면 상대가 보인다.
  */
 export const notifyMemberJoined = onDocumentUpdated(
@@ -193,8 +204,17 @@ export const notifyMemberJoined = onDocumentUpdated(
   async (event) => {
     const join = joinOf(event.data?.before.data(), event.data?.after.data());
     if (join === null) return;
+    const memberName = await readNickname(
+      async () => (await getAuth().getUser(join.joinedUid)).displayName,
+    );
     for (const uid of join.recipientUids) {
-      await notify({ uid, type: 'memberJoined', ledgerId: event.params.ledgerId, eventId: event.id });
+      await notify({
+        uid,
+        type: 'memberJoined',
+        memberName,
+        ledgerId: event.params.ledgerId,
+        eventId: event.id,
+      });
     }
   },
 );
@@ -203,17 +223,44 @@ export const notifyMemberJoined = onDocumentUpdated(
  * 상대가 나가면 남은 사람에게 알린다(2026-12-24). 관리자가 나가며 넘겨받았으면 관리자가 됐다고 알린다.
  *
  * - 가계부 문서를 고칠 때마다 깨지만, 구성원이 한 명 줄지 않았거나 아무도 남지 않았으면 바로 끝난다.
+ * - 이름은 나간 사람이 앉아 있던 이름표에서 읽는다. 나가도 이름표는 남고, 탈퇴했으면 로그인 계정은 이미 없을 수 있다.
  * - 다시 시도하지 않는다([notifyMemberJoined]와 같다).
  */
 export const notifyMemberLeft = onDocumentUpdated(
   { document: 'ledgers/{ledgerId}' },
   async (event) => {
-    const notices = leaveNoticesOf(event.data?.before.data(), event.data?.after.data());
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    const notices = leaveNoticesOf(before, after);
+    if (notices.length === 0) return;
+    const { ledgerId } = event.params;
+    const [leftUid] = leftUidsOf(before, after);
+    const slot = leftUid === undefined ? null : slotOf(before, leftUid);
+    const memberName =
+      slot === null
+        ? null
+        : await readNickname(async () =>
+            (await getFirestore().doc(`ledgers/${ledgerId}/members/${slot}`).get()).get('name'),
+          );
     for (const { uid, type } of notices) {
-      await notify({ uid, type, ledgerId: event.params.ledgerId, eventId: event.id });
+      await notify({ uid, type, memberName, ledgerId, eventId: event.id });
     }
   },
 );
+
+/**
+ * [read]로 상대의 닉네임을 읽는다. 읽지 못하거나 쓸 수 없는 이름이면 null이고, 알림은 '상대'로 보낸다.
+ * 이름 때문에 알림이 빠지지 않게 실패를 넘어간다. 오류 글에는 uid가 들어 있을 수 있어 코드만 로그에 남긴다.
+ */
+async function readNickname(read: () => Promise<unknown>): Promise<string | null> {
+  try {
+    return nicknameOf(await read());
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? String(error.code) : 'unknown';
+    logger.warn('상대 닉네임을 읽지 못해 이름 없이 알림', { code });
+    return null;
+  }
+}
 
 /**
  * [uid]의 알림 내역(`users/{uid}/notifications`)에 [type] 알림을 남기고, 그 사람의 기기에 푸시를 보낸다.
@@ -225,16 +272,18 @@ export const notifyMemberLeft = onDocumentUpdated(
  * - 문서 id가 [eventId]라서 같은 이벤트가 두 번 와도 한 번만 남는다. 이미 있으면 푸시도 다시 보내지 않는다.
  * - 트랜잭션 함수는 다시 실행될 수 있어 그 안에서 보내지 않고, 끝난 뒤 한 번만 보낸다.
  * - 토큰은 `users/{uid}.fcmTokens`에 있다. FCM이 등록되지 않은 토큰이라고 하면(앱을 지웠거나 로그아웃한 기기) 지운다.
- * - uid·토큰·가계부 id는 로그에 남기지 않는다.
+ * - uid·닉네임·토큰·가계부 id는 로그에 남기지 않는다.
  */
 async function notify({
   uid,
   type,
+  memberName,
   ledgerId,
   eventId,
 }: {
   uid: string;
   type: NotificationType;
+  memberName: string | null;
   ledgerId: string;
   eventId: string;
 }): Promise<void> {
@@ -242,7 +291,7 @@ async function notify({
   const ledger = db.doc(`ledgers/${ledgerId}`);
   const user = db.doc(`users/${uid}`);
   const notification = user.collection('notifications').doc(eventId);
-  const data = notificationData({ type, ledgerId, at: new Date() });
+  const data = notificationData({ type, ledgerId, memberName, at: new Date() });
   const outcome = await db.runTransaction(async (transaction) => {
     const [ledgerNow, existing] = await Promise.all([
       transaction.get(ledger),
@@ -268,7 +317,7 @@ async function notify({
   }
   const response = await getMessaging().sendEachForMulticast({
     tokens,
-    notification: pushNotificationOf(type),
+    notification: pushNotificationOf(type, memberName),
     // iOS는 소리를 따로 적어야 울린다. Android는 기본 채널이 소리를 낸다.
     apns: { payload: { aps: { sound: 'default' } } },
   });

@@ -35,7 +35,7 @@ String editFieldLabel(EntryField field, EntryKind kind) => switch (field) {
 
 /// 고치기 화면을 연 사이 상대가 같은 칸을 다르게 고쳤을 때 묻는 창. 칸마다 상대 값과 내 값을 보여준다.
 ///
-/// '내 값으로 저장'은 겹친 칸도 내 값으로, '상대 값 유지'는 겹친 칸만 상대 값으로 두고 나머지 내 변경을 저장한다.
+/// '내 값으로 저장'은 겹친 칸도 내 값으로, '(닉네임) 값 유지'는 겹친 칸만 상대 값으로 두고 나머지 내 변경을 저장한다.
 /// 겹치지 않은 칸은 어느 쪽이든 합쳐진다(내가 바꾼 칸은 내 값, 상대만 바꾼 칸은 상대 값).
 class EditConflictDialog extends ConsumerWidget {
   const EditConflictDialog({required this.conflict, super.key});
@@ -46,6 +46,7 @@ class EditConflictDialog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final members = ref.watch(membersProvider).value ?? const [];
+    final partnerName = ref.watch(partnerNameProvider);
     final categories = ref.watch(categoriesProvider).value ?? const [];
     final methods = ref.watch(paymentMethodsProvider).value ?? const [];
     final kind = conflict.mine.kind;
@@ -119,7 +120,7 @@ class EditConflictDialog extends ConsumerWidget {
     final muted = theme.textTheme.labelMedium;
     return AlertDialog(
       key: const Key('edit-conflict'),
-      title: Text(keepAll('그사이 상대가 같은 칸을 바꿨어요')),
+      title: Text(keepAll('그사이 ${partnerSubject(partnerName)} 같은 칸을 바꿨어요')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -140,7 +141,7 @@ class EditConflictDialog extends ConsumerWidget {
                       ),
                     ),
                     Text(
-                      '상대 · ${valueOf(conflict.theirs, field, dueDay: theirsDueDay, dayOff: theirsDayOff)}',
+                      '${partnerName ?? defaultPartnerName} · ${valueOf(conflict.theirs, field, dueDay: theirsDueDay, dayOff: theirsDayOff)}',
                       key: ValueKey('conflict-${field.name}-theirs'),
                       style: muted,
                     ),
@@ -163,7 +164,7 @@ class EditConflictDialog extends ConsumerWidget {
         TextButton(
           key: const Key('conflict-theirs'),
           onPressed: () => Navigator.of(context).pop(EditConflictChoice.theirs),
-          child: const Text('상대 값 유지'),
+          child: Text(keepAll('${partnerCallName(partnerName)} 값 유지')),
         ),
         TextButton(
           key: const Key('conflict-mine'),

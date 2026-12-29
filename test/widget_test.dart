@@ -13,6 +13,7 @@ import 'package:shared_ledger/feature/notifications/notifications_screen.dart';
 import 'package:shared_ledger/feature/settings/activity_screen.dart';
 import 'package:shared_ledger/domain/model/category.dart';
 import 'package:shared_ledger/domain/model/ledger.dart';
+import 'package:shared_ledger/domain/model/member.dart';
 import 'package:shared_ledger/domain/model/ledger_entries.dart';
 import 'package:shared_ledger/domain/model/month_ledger.dart';
 import 'package:shared_ledger/domain/model/payment_method.dart';
@@ -861,28 +862,76 @@ void main() {
       expect(find.byKey(const Key('invite-qr')), findsOneWidget);
     });
 
-    testWidgets('초대 시트를 띄워 둔 채 상대가 들어오면 시트를 닫고 알린다', (tester) async {
+    group('초대 시트를 띄워 둔 채 상대가 들어오면', () {
       // 앱을 보고 있을 때는 참여 푸시 알림이 화면에 뜨지 않는다. 시트가 대신 알린다.
       const solo = Ledger(id: 'l1', name: '우리 가계부', ownerUid: 'me');
-      final ledgers = FakeLedgerRepository([solo]);
-      await pumpApp(
-        tester,
-        auth: FakeAuthRepository(signedIn: me),
-        ledgers: ledgers,
-      );
-      await openTab(tester, HomeTab.settings);
-      await tapVisible(tester, const Key('create-invite'));
-      await tester.tap(find.byKey(const Key('confirm-invite')));
-      await settle(tester);
-      expect(find.byType(InviteQr), findsOneWidget);
 
-      ledgers.joinable['TESTCODE1A'] = (ledger: solo, role: MemberRole.editor);
-      await ledgers.joinWithInvite(code: 'TESTCODE1A', uid: 'partner');
-      await settle(tester);
+      // 빈자리에 전에 나간 사람('바다')의 이름표가 남은 가계부에서 초대 코드를 만들고, 상대가 들어온 직후까지 간다.
+      Future<FakeSettingsRepository> joinWhileOpen(WidgetTester tester) async {
+        final ledgers = FakeLedgerRepository([solo]);
+        final settings = FakeSettingsRepository();
+        await pumpApp(
+          tester,
+          auth: FakeAuthRepository(signedIn: me),
+          ledgers: ledgers,
+          settings: settings,
+        );
+        await openTab(tester, HomeTab.settings);
+        await tapVisible(tester, const Key('create-invite'));
+        await tester.tap(find.byKey(const Key('confirm-invite')));
+        await settle(tester);
+        expect(find.byType(InviteQr), findsOneWidget);
 
-      expect(find.byType(InviteQr), findsNothing);
-      expect(findSentence('상대가 가계부에 들어왔어요.'), findsOneWidget);
-      expect(find.text('편집자'), findsOneWidget);
+        ledgers.joinable['TESTCODE1A'] = (
+          ledger: solo,
+          role: MemberRole.editor,
+        );
+        await ledgers.joinWithInvite(code: 'TESTCODE1A', uid: 'partner');
+        await settle(tester);
+        return settings;
+      }
+
+      testWidgets('닉네임이 이름표에 들어오면 시트를 닫고 그 이름으로 알린다', (tester) async {
+        final settings = await joinWhileOpen(tester);
+        // 이름표가 아직 전에 나간 사람의 이름이라 기다린다.
+        expect(find.byType(InviteQr), findsOneWidget);
+        expect(findSentence('바다님이 가계부에 들어왔어요.'), findsNothing);
+
+        await settings.nameJoinedSlot(
+          ledgerId: 'l1',
+          slot: MemberSlot.partner,
+          name: '노을',
+          uid: 'partner',
+        );
+        await settle(tester);
+
+        expect(find.byType(InviteQr), findsNothing);
+        expect(findSentence('노을님이 가계부에 들어왔어요.'), findsOneWidget);
+        expect(find.text('편집자'), findsOneWidget);
+      });
+
+      testWidgets('닉네임이 오지 않으면 3초 뒤 시트를 닫고 상대라고 알린다', (tester) async {
+        await joinWhileOpen(tester);
+
+        await tester.pump(joinedNameTimeout);
+        await settle(tester);
+
+        expect(find.byType(InviteQr), findsNothing);
+        expect(findSentence('상대가 가계부에 들어왔어요.'), findsOneWidget);
+      });
+
+      testWidgets('기다리는 사이 시트를 닫으면 뒤늦게 아래 화면을 닫지 않는다', (tester) async {
+        await joinWhileOpen(tester);
+
+        await tester.tapAt(const Offset(10, 10));
+        await settle(tester);
+        await tester.pump(joinedNameTimeout);
+        await settle(tester);
+
+        expect(find.byType(InviteQr), findsNothing);
+        expect(find.byKey(const Key('create-invite')), findsNothing);
+        expect(find.text('편집자'), findsOneWidget);
+      });
     });
 
     testWidgets('작은 화면에서도 QR이 든 초대 시트가 넘치지 않는다', (tester) async {

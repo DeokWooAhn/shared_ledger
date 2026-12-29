@@ -4,6 +4,22 @@ const memberNameMaxLength = 10;
 /// 상대가 들어오기 전의 이름표 이름. 설정 탭에서 바꾼다.
 const defaultPartnerName = '상대';
 
+/// 문구에서 상대를 부르는 말. '하늘님'처럼 '님'을 붙이고(이미 '님'으로 끝나면 그대로), 이름을 모르거나
+/// 기본값([defaultPartnerName])이면 '상대'다.
+String partnerCallName(String? name) => switch (name?.trim()) {
+  null || '' || defaultPartnerName => defaultPartnerName,
+  final name when name.endsWith('님') => name,
+  final name => '$name님',
+};
+
+/// [partnerCallName]을 주어로 쓴 말. '하늘님이', 이름을 모르면 '상대가'.
+///
+/// 서버가 보내는 푸시 문구(`functions/src/push.ts`의 subjectOf)와 같다.
+String partnerSubject(String? name) => switch (partnerCallName(name)) {
+  defaultPartnerName => '$defaultPartnerName가',
+  final callName => '$callName이',
+};
+
 /// 새 가계부의 이름표에 쓸 내 이름. 로그인 이름을 [memberNameMaxLength]자로 자르고, 없으면 '나'.
 String ownerMemberName(String? displayName) {
   final name = displayName?.trim() ?? '';

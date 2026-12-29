@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { becameEmpty, hasNoMembers, isMember, joinOf, leaveNoticesOf, leftUidsOf } from './ledgers.js';
+import {
+  becameEmpty,
+  hasNoMembers,
+  isMember,
+  joinOf,
+  leaveNoticesOf,
+  leftUidsOf,
+  slotOf,
+} from './ledgers.js';
 
 describe('becameEmpty', () => {
   test('혼자 쓰던 관리자가 나가 구성원이 비면 true', () => {
@@ -135,5 +143,24 @@ describe('leftUidsOf', () => {
     assert.deepEqual(leftUidsOf(undefined, { memberUids: [] }), []);
     assert.deepEqual(leftUidsOf({ memberUids: ['owner'] }, undefined), []);
     assert.deepEqual(leftUidsOf({ memberUids: ['owner'] }, {}), []);
+  });
+});
+
+describe('slotOf', () => {
+  const both = { ownerUid: 'a', memberUids: ['a', 'b'] };
+
+  test('관리자는 owner, 초대로 들어온 사람은 partner 자리다', () => {
+    assert.equal(slotOf(both, 'a'), 'owner');
+    assert.equal(slotOf(both, 'b'), 'partner');
+  });
+
+  test('관리자를 넘겨받아 관리자가 partner 자리에 있으면 다른 사람이 owner 자리다', () => {
+    assert.equal(slotOf({ ...both, ownerSlot: 'partner' }, 'a'), 'partner');
+    assert.equal(slotOf({ ...both, ownerSlot: 'partner' }, 'b'), 'owner');
+  });
+
+  test('구성원이 아니거나 문서가 없으면 null', () => {
+    assert.equal(slotOf(both, 'c'), null);
+    assert.equal(slotOf(undefined, 'a'), null);
   });
 });

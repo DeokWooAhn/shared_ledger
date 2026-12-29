@@ -1113,6 +1113,35 @@ void main() {
       expect(find.byType(EntryFormScreen), findsNothing);
     });
 
+    testWidgets('함께 쓰는 사람이 있으면 겹침 창에서 상대를 닉네임으로 부른다', (tester) async {
+      final entries = FakeEntriesRepository({october: rentMonth()});
+      await pumpEntries(
+        tester,
+        ledger: const Ledger(
+          id: 'l1',
+          name: '우리 가계부',
+          ownerUid: 'me',
+          roles: {'partner': MemberRole.editor},
+        ),
+        entries: entries,
+        templates: FakeTemplatesRepository(const [rentTemplate]),
+      );
+      await tester.tap(find.text('관리비'));
+      await settleRoute(tester);
+
+      partnerSaves(entries, amount: 210000);
+      await enterInForm(tester, const Key('entry-amount'), '230000');
+      await tapInForm(tester, const Key('entry-save'));
+      await settle(tester);
+
+      expect(findSentence('그사이 바다님이 같은 칸을 바꿨어요'), findsOneWidget);
+      expect(
+        textOf(tester, const ValueKey('conflict-amount-theirs')),
+        '바다 · 210,000원',
+      );
+      expect(findSentence('바다님 값 유지'), findsOneWidget);
+    });
+
     testWidgets('겹친 칸을 내 값으로 저장하면 내 금액이 들어간다', (tester) async {
       final templates = FakeTemplatesRepository(const [rentTemplate]);
       final entries = FakeEntriesRepository({october: rentMonth()});

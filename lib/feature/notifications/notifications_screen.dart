@@ -8,15 +8,21 @@ import '../../core/widget/keep_all.dart';
 import '../../core/widget/sub_page.dart';
 import '../../core/widget/tab_page.dart';
 import '../../domain/model/app_notification.dart';
+import '../../domain/model/member.dart';
 import 'notifications_notifier.dart';
 
 /// 알림 줄의 문구. 서버가 보내는 푸시 문구(`functions/src/push.ts`)와 같게 둔다.
+/// 상대는 보낼 때의 닉네임으로 부르고, 남아 있지 않으면 '상대'다.
 String notificationMessage(AppNotification item) => switch (item.type) {
-  NotificationType.memberJoined => '상대가 가계부에 들어왔어요.',
-  NotificationType.memberLeft => '상대가 가계부에서 나갔어요.',
-  NotificationType.becameOwner => '상대가 나가서 관리자가 됐어요.',
+  NotificationType.memberJoined =>
+    '${partnerSubject(item.memberName)} 가계부에 들어왔어요.',
+  NotificationType.memberLeft =>
+    '${partnerSubject(item.memberName)} 가계부에서 나갔어요.',
+  NotificationType.becameOwner =>
+    '${partnerSubject(item.memberName)} 나가서 관리자가 됐어요.',
   NotificationType.plannedDue => '내일 나갈 고정 지출이 ${item.count}건 있어요.',
-  NotificationType.partnerEntries => '상대가 내역 ${item.count}건을 추가했어요.',
+  NotificationType.partnerEntries =>
+    '${partnerSubject(item.memberName)} 내역 ${item.count}건을 추가했어요.',
 };
 
 IconData _iconOf(NotificationType type) => switch (type) {

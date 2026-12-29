@@ -75,6 +75,7 @@ Future<void> deleteInPages<T>({
 /// Firestore 알림 내역 문서를 [AppNotification]으로 바꾼다.
 ///
 /// 모르는 종류(새 버전 함수가 남긴 것), 건수가 필요한데 없는 것, 가계부나 시간이 없는 것은 null이다.
+/// 상대 닉네임(`memberName`)은 없거나 쓸 수 없는 값이어도 알림을 남기고 이름만 비운다.
 AppNotification? notificationFromFirestore(
   String id,
   Map<String, dynamic> data,
@@ -93,6 +94,10 @@ AppNotification? notificationFromFirestore(
     type: type,
     ledgerId: ledgerId,
     at: at.toDate(),
+    memberName: switch (data['memberName']) {
+      final String name when name.trim().isNotEmpty => name.trim(),
+      _ => null,
+    },
     count: count,
   );
 }

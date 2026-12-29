@@ -101,3 +101,17 @@ export function leftUidsOf(
   if (beforeUids === undefined || afterUids === null) return [];
   return beforeUids.filter((uid) => !afterUids.includes(uid));
 }
+
+/** 이름표 자리. Firestore 이름표 문서 id(`members/owner`, `members/partner`)와 같다. */
+export type MemberSlot = 'owner' | 'partner';
+
+/**
+ * [data] 가계부에서 [uid]가 앉은 이름표 자리(2026-12-29). 관리자는 `ownerSlot`(없으면 owner), 다른 사람은 나머지 자리다.
+ * 구성원이 아니면 null이다. 앱의 Ledger.slotOf, `firestore.rules`의 ownProfileSlot과 같다.
+ */
+export function slotOf(data: Record<string, unknown> | undefined, uid: string): MemberSlot | null {
+  if (!isMember(data, uid)) return null;
+  const ownerSlot: MemberSlot = data?.['ownerSlot'] === 'partner' ? 'partner' : 'owner';
+  if (data?.['ownerUid'] === uid) return ownerSlot;
+  return ownerSlot === 'owner' ? 'partner' : 'owner';
+}
