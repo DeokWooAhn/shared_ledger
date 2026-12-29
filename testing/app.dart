@@ -13,6 +13,7 @@ import 'package:shared_ledger/core/widget/keep_all.dart';
 import 'package:shared_ledger/core/widget/month_header.dart';
 import 'package:shared_ledger/di.dart' show themeModeOverrides;
 import 'package:shared_ledger/feature/home/home_shell.dart';
+import 'package:shared_ledger/feature/settings/app_info_section.dart';
 import 'package:shared_ledger/feature/settings/member_photo_sheet.dart';
 
 import 'fakes.dart';
@@ -46,6 +47,7 @@ Future<void> pumpApp(
   FakeNotificationsRepository? notifications,
   FakeDeletionFeedbackRepository? deletionFeedback,
   FakeProductEventsRepository? productEvents,
+  FakeWebPageOpener? webPages,
   Size size = phoneSize,
   bool settleAfterPump = true,
 }) async {
@@ -75,6 +77,10 @@ Future<void> pumpApp(
         // 실제 사진 보관함 대신 테스트가 정한 결과를 돌려준다(플러그인을 부르지 않는다).
         memberPhotoPickerProvider.overrideWithValue(
           photoPicker ?? FakeMemberPhotoPicker(),
+        ),
+        // 실제 브라우저 대신 연 주소만 적어 둔다.
+        webPageOpenerProvider.overrideWithValue(
+          (webPages ?? FakeWebPageOpener()).open,
         ),
         entryPreferencesRepositoryProvider.overrideWithValue(
           entryPreferences ?? FakeEntryPreferencesRepository(),
@@ -221,6 +227,20 @@ String? monthTitle(WidgetTester tester) =>
 // 키를 단 금액 글자의 내용.
 String? textOf(WidgetTester tester, Key key) =>
     tester.widget<Text>(find.byKey(key)).data;
+
+/// 화면 테스트용 브라우저. 연 주소를 [opened]에 적고, [fails]면 열지 못한 것으로 답한다.
+class FakeWebPageOpener {
+  FakeWebPageOpener({this.fails = false});
+
+  final bool fails;
+  final List<Uri> opened = [];
+
+  Future<bool> open(Uri uri) async {
+    if (fails) return false;
+    opened.add(uri);
+    return true;
+  }
+}
 
 /// 화면 테스트용 사진 보관함. [next]를 돌려주고(기본은 취소), [hold]가 있으면 그것이 끝나기를 기다린다.
 class FakeMemberPhotoPicker implements MemberPhotoPicker {

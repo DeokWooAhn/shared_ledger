@@ -134,7 +134,7 @@ View(*_screen) ─→ Notifier(*_notifier) ─→ UseCase 홀더(core/providers/
 | `domain` | domain | 없음(`dart:`만) |
 | `data` | domain, data | cloud_firestore, firebase_analytics, firebase_auth, firebase_messaging, firebase_storage, google_sign_in, rxdart, shared_preferences |
 | `core` | domain, core | flutter, flutter_riverpod |
-| `feature/<기능>` | domain, core, 자기 기능 폴더 | flutter, flutter_riverpod, go_router (`feature/settings`만 image_picker 추가) |
+| `feature/<기능>` | domain, core, 자기 기능 폴더 | flutter, flutter_riverpod, go_router (`feature/settings`만 image_picker·url_launcher 추가) |
 | 앱(lib 바로 아래) | 모두 | 모두 |
 
 - **이 표는 `test/architecture_test.dart`가 검사한다.** 어기면 CI가 실패한다. 새 패키지를 들이면(먼저 승인) 허용 목록도 같이 고친다.

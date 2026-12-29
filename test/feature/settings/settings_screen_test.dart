@@ -122,6 +122,7 @@ Future<void> pumpSettings(
   FakeMemberPhotoRepository? memberPhotos,
   FakeMemberPhotoPicker? photoPicker,
   FakeActivityRepository? activity,
+  FakeWebPageOpener? webPages,
   Size size = phoneSize,
 }) async {
   await pumpApp(
@@ -132,6 +133,7 @@ Future<void> pumpSettings(
     memberPhotos: memberPhotos,
     photoPicker: photoPicker,
     activity: activity,
+    webPages: webPages,
     entries: entries ?? FakeEntriesRepository(),
     templates: templates ?? FakeTemplatesRepository(),
     size: size,
@@ -271,6 +273,30 @@ void main() {
           of: find.byKey(const Key('open-delete-account')),
           matching: find.byIcon(Icons.chevron_right),
         ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('개인정보처리방침 줄을 누르면 공개된 주소를 연다', (tester) async {
+      final webPages = FakeWebPageOpener();
+      await pumpSettings(tester, webPages: webPages);
+
+      await tapVisible(tester, const Key('open-privacy-policy'));
+
+      // 스토어에 적는 주소와 같아야 한다.
+      expect(webPages.opened.map((uri) => uri.toString()), [
+        'https://simple-shared-ledger.web.app/privacy/',
+      ]);
+      expect(find.byKey(const Key('privacy-policy-failure')), findsNothing);
+    });
+
+    testWidgets('개인정보처리방침을 열지 못하면 안내한다', (tester) async {
+      await pumpSettings(tester, webPages: FakeWebPageOpener(fails: true));
+
+      await tapVisible(tester, const Key('open-privacy-policy'));
+
+      expect(
+        findSentence('개인정보처리방침을 열지 못했어요.\n잠시 후 다시 시도해 주세요.'),
         findsOneWidget,
       );
     });

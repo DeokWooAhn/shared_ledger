@@ -64,6 +64,8 @@ dependencies:
   # 앱을 어떻게 쓰는지(가입 흐름, 기록 습관)를 본다. 릴리스 빌드에서만 켠다(lib/main.dart).
   # 같은 이유로 정확히 고정한다. 12.6.0이 Firebase iOS SDK 12.19.0 묶음이다.
   firebase_analytics: 12.6.0
+  # 설정에서 개인정보처리방침을 앱 안 브라우저 화면으로 연다(iOS는 Safari 화면, Android는 Custom Tabs).
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
