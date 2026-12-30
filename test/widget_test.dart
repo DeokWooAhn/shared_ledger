@@ -442,11 +442,13 @@ void main() {
       expect(find.byKey(const Key('sign-in-google')), findsOneWidget);
     });
 
-    testWidgets('가계부가 없을 때의 설정은 앱 테마와 계정(로그아웃·회원 탈퇴)만 두고, 뒤로 가면 시작 화면이다', (
+    testWidgets('가계부가 없을 때의 설정은 앱 테마·개인정보처리방침·계정만 두고, 뒤로 가면 시작 화면이다', (
       tester,
     ) async {
+      final webPages = FakeWebPageOpener();
       await pumpApp(
         tester,
+        webPages: webPages,
         auth: FakeAuthRepository(signedIn: me),
         ledgers: FakeLedgerRepository(),
       );
@@ -456,6 +458,8 @@ void main() {
       await settleRoute(tester);
 
       expect(find.byKey(const Key('theme-mode')), findsOneWidget);
+      await tapVisible(tester, const Key('open-privacy-policy'));
+      expect(webPages.opened, hasLength(1));
       await scrollTo(tester, const Key('open-delete-account'));
       expect(find.byKey(const Key('sign-out')), findsOneWidget);
       expect(find.byKey(const Key('open-delete-account')), findsOneWidget);

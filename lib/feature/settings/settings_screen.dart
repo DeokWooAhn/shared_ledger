@@ -11,6 +11,7 @@ import '../../core/widget/member_avatar.dart';
 import '../../core/widget/sign_out.dart';
 import '../../core/widget/sub_page.dart';
 import '../../core/widget/tab_page.dart';
+import 'app_info_section.dart';
 import 'invite_sheet.dart';
 import 'leave_ledger_notifier.dart';
 import 'member_photo_notifier.dart';
@@ -24,7 +25,7 @@ import 'setting_sheet.dart';
 typedef OpenSettingPage = void Function(BuildContext context);
 
 /// 설정 탭(design/app/07). 내 프로필, 함께 쓰는 사람의 이름표·역할과 초대, 가계부 관리(분류·결제수단·가계부 시작일),
-/// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 가계부 나가기, 맨 아래에 '계정' 묶음(로그아웃·회원 탈퇴, [AccountSection]).
+/// 기록 관리(변경 기록·휴지통), 내 기기 설정(앱 테마), 앱 정보(개인정보처리방침), 가계부 나가기, 맨 아래에 '계정' 묶음(로그아웃·회원 탈퇴, [AccountSection]).
 ///
 /// 묶음 제목은 카드 밖에 굵게 두고, 다른 화면으로 가는 줄은 이름 아래에 작은 설명을 단다([SettingLinkRow]).
 /// 가계부 이름은 관리자만, 이름표 이름은 관리자·편집자가 시트에서 바꾼다. 분류와 결제수단은 목록 화면에서 고친다.
@@ -100,6 +101,8 @@ class SettingsScreen extends ConsumerWidget {
         const SizedBox(height: 24),
         // 이 기기에만 적용된다. 가계부 역할과 상관없이 고를 수 있다.
         const SettingGroup(title: '내 기기 설정', children: [ThemeModeRow()]),
+        const SizedBox(height: 24),
+        const AppInfoSection(),
         const SizedBox(height: 24),
         _LeaveLedgerCard(ledger: ledger, uid: user.uid, members: members),
         const SizedBox(height: 24),
